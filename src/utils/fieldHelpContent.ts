@@ -1,4 +1,4 @@
-export interface FieldHelpEntry {
+interface FieldHelpEntry {
   title: string;
   whatToEnter: string;
   zusRule: string;

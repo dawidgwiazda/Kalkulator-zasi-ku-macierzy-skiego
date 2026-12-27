@@ -39,9 +39,8 @@ export const ValidationModal: React.FC<ValidationModalProps> = ({
     onClose,
   });
 
-  if (!open || issues.length === 0) return null;
-
   const firstIssue = issues[0];
+  if (!open || !firstIssue) return null;
 
   return (
     <div

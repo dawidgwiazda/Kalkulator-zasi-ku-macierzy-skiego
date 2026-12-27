@@ -21,10 +21,11 @@ import {
   ValidationIssue,
   formatPLN,
   getReferenceBasesForYear,
+  sanitizeMoneyInput,
 } from '../utils/maternityCalculator';
 import { FieldInfoButton } from './FieldInfoButton';
 
-export type WizardInputStep = 1 | 2 | 3;
+type WizardInputStep = 1 | 2 | 3;
 
 interface ClientSurveyPanelProps {
   step: WizardInputStep;
@@ -287,7 +288,7 @@ export const ClientSurveyPanel: React.FC<ClientSurveyPanelProps> = ({
               </div>
             </div>
 
-            {stepIssues.length > 0 && (
+            {stepIssues[0] && (
               <div
                 role="alert"
                 className="flex items-start gap-2.5 border border-red-300 bg-red-50 p-3.5 text-xs text-red-900"
@@ -409,7 +410,7 @@ export const ClientSurveyPanel: React.FC<ClientSurveyPanelProps> = ({
                     issues.some((i) => i.fieldId === 'quick-monthly-base') ? 'true' : undefined
                   }
                   onWheel={(e) => e.currentTarget.blur()}
-                  onChange={(e) => onQuickBaseChange(Math.max(0, Number(e.target.value) || 0))}
+                  onChange={(e) => onQuickBaseChange(sanitizeMoneyInput(e.target.value))}
                   className={`mt-1.5 min-h-[44px] w-full border bg-white px-3.5 text-right font-mono text-base tabular-nums text-[#1F242E] focus:border-[#0141E4] focus:outline-none disabled:bg-[#F3F5F8] disabled:text-[#69727D] sm:text-sm ${
                     issues.some((i) => i.fieldId === 'quick-monthly-base')
                       ? 'border-red-500'
@@ -443,7 +444,7 @@ export const ClientSurveyPanel: React.FC<ClientSurveyPanelProps> = ({
                   value={input.averageMonthlyIncome}
                   onWheel={(e) => e.currentTarget.blur()}
                   onChange={(e) =>
-                    onUpdate({ averageMonthlyIncome: Math.max(0, Number(e.target.value) || 0) })
+                    onUpdate({ averageMonthlyIncome: sanitizeMoneyInput(e.target.value) })
                   }
                   className="mt-1.5 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3.5 text-right font-mono text-base tabular-nums text-[#1F242E] focus:border-[#0141E4] focus:outline-none sm:text-sm"
                 />
@@ -476,7 +477,7 @@ export const ClientSurveyPanel: React.FC<ClientSurveyPanelProps> = ({
                   }
                   onWheel={(e) => e.currentTarget.blur()}
                   onChange={(e) =>
-                    onUpdate({ individualMinBase0590: Math.max(0, Number(e.target.value) || 0) })
+                    onUpdate({ individualMinBase0590: sanitizeMoneyInput(e.target.value) })
                   }
                   className={`mt-1.5 min-h-[44px] w-full max-w-xs border bg-white px-3.5 text-right font-mono text-base tabular-nums text-[#1F242E] focus:border-[#0141E4] focus:outline-none sm:text-sm ${
                     issues.some((i) => i.fieldId === 'min-base-0590')
@@ -491,7 +492,7 @@ export const ClientSurveyPanel: React.FC<ClientSurveyPanelProps> = ({
               </div>
             )}
 
-            {stepIssues.length > 0 && (
+            {stepIssues[0] && (
               <div
                 role="alert"
                 className="flex items-start gap-2.5 border border-red-300 bg-red-50 p-3.5 text-xs text-red-900"
@@ -888,7 +889,7 @@ export const SpecialCasesDrawerContent: React.FC<DrawerSubformProps> = ({ input,
                 onWheel={(e) => e.currentTarget.blur()}
                 onChange={(e) =>
                   onUpdate({
-                    currentMonthDeclaredBase: Math.max(0, Number(e.target.value) || 0),
+                    currentMonthDeclaredBase: sanitizeMoneyInput(e.target.value),
                   })
                 }
                 className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3 text-right font-mono text-base tabular-nums text-[#1F242E] focus:border-[#0141E4] focus:outline-none sm:text-sm"
@@ -1134,6 +1135,12 @@ export const LeaveTaxDrawerContent: React.FC<DrawerSubformProps> = ({ input, onU
             podwyższenia 1.000 zł (pkt 174–178, 200–203).
           </span>
         </label>
+        {input.resignFullParental && input.activeVariant !== 'flat815' && (
+          <p className="border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+            Wyrównanie do 100% dotyczy wyłącznie wariantu 81,5%. Przełącz wariant na „81,5% przez
+            cały okres”, aby zobaczyć kwotę dopłaty w Kroku 4.
+          </p>
+        )}
 
         <label className="flex min-h-[44px] cursor-pointer items-start gap-2.5 py-1">
           <input
@@ -1249,7 +1256,7 @@ export const LeaveTaxDrawerContent: React.FC<DrawerSubformProps> = ({ input, onU
             onWheel={(e) => e.currentTarget.blur()}
             onChange={(e) =>
               onUpdate({
-                otherTitleMonthlyMaternityNet: Math.max(0, Number(e.target.value) || 0),
+                otherTitleMonthlyMaternityNet: sanitizeMoneyInput(e.target.value),
               })
             }
             className="mt-1 min-h-[44px] w-44 border border-[#E1E6EF] bg-white px-3 text-right font-mono text-base tabular-nums text-[#1F242E] focus:border-[#0141E4] focus:outline-none sm:text-sm"

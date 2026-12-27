@@ -404,6 +404,18 @@ export function round2(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;
 }
 
+export const MAX_MONTHLY_MONEY_INPUT = 1_000_000;
+
+/**
+ * Normalizuje wpisy kwotowe z formularzy (odrzuca NaN/Infinity/wartości ujemne i absurdalne kwoty).
+ */
+export function sanitizeMoneyInput(raw: string | number, max = MAX_MONTHLY_MONEY_INPUT): number {
+  const numeric =
+    typeof raw === 'number' ? raw : Number(String(raw).trim().replace(',', '.'));
+  if (!Number.isFinite(numeric) || numeric <= 0) return 0;
+  return round2(Math.min(max, numeric));
+}
+
 /**
  * Pomniejszenie kwoty o 13,71% dokładnie wg metody z Komentarza ZUS (pkt 340, 352, 354, 355, 365):
  * najpierw zaokrąglamy kwotę 13,71% do 1 gr, następnie odejmujemy od podstawy.
@@ -555,7 +567,8 @@ export function getEffectiveReferenceDate(input: SurveyCalculatorInput): string 
   if (
     isValidISODate(input.plannedL4Date) &&
     input.selectedVariants.l4Pregnancy &&
-    input.gapBetweenL4AndBirth === 'none_or_under_month'
+    input.gapBetweenL4AndBirth === 'none_or_under_month' &&
+    input.plannedL4Date.trim() <= maternityStart
   ) {
     return input.plannedL4Date.trim();
   }
@@ -566,7 +579,7 @@ export function formatPLN(value: number, fractionDigits = 2): string {
   const safe = Number.isFinite(value) ? value : 0;
   const sign = safe < 0 ? '−' : '';
   const fixed = Math.abs(safe).toFixed(fractionDigits);
-  const [intPart, decPart] = fixed.split('.');
+  const [intPart = '0', decPart] = fixed.split('.');
   const groupedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, '\u00A0');
   const formatted = decPart !== undefined ? `${groupedInt},${decPart}` : groupedInt;
   return `${sign}${formatted}\u00A0zł`;
@@ -586,6 +599,13 @@ export function generateLast12Months(
     individualMinBase0590?: number;
     periods?: ContributionPeriod[];
     existingEntries?: MonthlyBaseEntry[];
+    /**
+     * 'preserve_all' (domyślnie): zachowuje istniejący wiersz bez zmian przy przesunięciu okna 12 mies.
+     * 'sync_coverage_and_min': przelicza hasSickness, status pkt 353 i minStatutoryBase, ale zachowuje
+     * ręcznie wpisaną wyższą podstawę (baseAmount) użytkowniczki zamiast zerować ją do minimum.
+     */
+    syncMode?: 'preserve_all' | 'sync_coverage_and_min';
+    fallbackDeclaredBase?: number;
   }
 ): MonthlyBaseEntry[] {
   const ref = parseISODateUTC(safeISODate(referenceDateISO, FALLBACK_ISO_DATE));
@@ -633,12 +653,49 @@ export function generateLast12Months(
 
     const prev = existingMap.get(monthKey);
 
-    if (prev) {
+    if (prev && options.syncMode !== 'sync_coverage_and_min') {
       entries.push({
         ...prev,
         label: `${POLISH_MONTHS_SHORT[m]} ${y}`,
         fullLabel: `${POLISH_MONTHS[m]} ${y}`,
         minStatutoryBase: prev.minStatutoryBase > 0 ? prev.minStatutoryBase : minStatutoryBase,
+      });
+    } else if (prev && options.syncMode === 'sync_coverage_and_min') {
+      const allows = INSURANCE_CODE_META[options.insuranceCode].allowsSickness;
+      const isCovered =
+        options.hasVoluntarySickness &&
+        allows &&
+        (!sicknessStartYearMonth || monthKey >= sicknessStartYearMonth);
+      const isPartialStart =
+        Boolean(sicknessStartYearMonth) &&
+        monthKey === sicknessStartYearMonth &&
+        sicknessStartDay > 1;
+
+      const prevMatchedOldMin =
+        prev.hasSickness &&
+        prev.minStatutoryBase > 0 &&
+        Math.abs(prev.baseAmount - prev.minStatutoryBase) < 0.01;
+      const fallbackBase =
+        options.fallbackDeclaredBase && options.fallbackDeclaredBase > 0
+          ? round2(options.fallbackDeclaredBase)
+          : minStatutoryBase;
+      const preservedBase =
+        prev.baseAmount > 0 && !prevMatchedOldMin ? prev.baseAmount : fallbackBase;
+
+      entries.push({
+        monthKey,
+        label: `${POLISH_MONTHS_SHORT[m]} ${y}`,
+        fullLabel: `${POLISH_MONTHS[m]} ${y}`,
+        hasSickness: isCovered,
+        monthStatus: isCovered
+          ? isPartialStart
+            ? 'partial'
+            : prev.hasSickness && prev.monthStatus === 'excluded_half'
+              ? 'excluded_half'
+              : 'full'
+          : 'partial',
+        baseAmount: isCovered ? preservedBase : 0,
+        minStatutoryBase,
       });
     } else if (matchedPeriod) {
       const periodMin =
@@ -835,6 +892,16 @@ export function evaluateAllowanceBasis(input: SurveyCalculatorInput): BasisBreak
   const refYear = parseISODateUTC(refDate).getUTCFullYear();
   const safeBirthDate = safeISODate(input.expectedBirthDate, FALLBACK_ISO_DATE);
 
+  if (refYear > 2026) {
+    warnings.push(
+      `Wskaźniki na rok ${refYear}: jako domyślne progi (30%, 60% i limit 250%) przyjęto orientacyjnie stawki z 2026 r. Po ogłoszeniu nowych wskaźników możesz wpisać je ręcznie w tabeli 12 miesięcy.`
+    );
+  } else if (refYear < 2023) {
+    warnings.push(
+      `Wskaźniki sprzed 2023 r. (${refYear}): dla historycznych lat sprawdź i ewentualnie wpisz dokładną najniższą podstawę z danego roku bezpośrednio w tabeli 12 miesięcy (pkt 354).`
+    );
+  }
+
   if (input.hasZusDebtOver1Percent) {
     warnings.push(
       'Pkt 25–28: Zadłużenie z tytułu składek na ubezpieczenia społeczne przekraczające 1% minimalnego wynagrodzenia (bez układu ratalnego/odroczenia) pozbawia prawa do zasiłków do czasu spłaty całości zadłużenia. Spłata w ciągu 6 miesięcy od powstania prawa przywraca wypłatę za cały okres.'
@@ -881,6 +948,26 @@ export function evaluateAllowanceBasis(input: SurveyCalculatorInput): BasisBreak
   const validSicknessStart = isValidISODate(input.sicknessStartDate)
     ? input.sicknessStartDate.trim()
     : '';
+  const preBirthWeeks =
+    input.leaveBasisType === 'birth'
+      ? Math.max(0, Math.min(6, Math.floor(Number(input.maternityWeeksBeforeBirth) || 0)))
+      : 0;
+  const maternityStartForCheck =
+    preBirthWeeks > 0 ? addDaysISO(safeBirthDate, -preBirthWeeks * 7) : safeBirthDate;
+
+  if (
+    input.hasVoluntarySickness &&
+    codeMeta.allowsSickness &&
+    preBirthWeeks > 0 &&
+    validSicknessStart &&
+    validSicknessStart > maternityStartForCheck &&
+    validSicknessStart <= safeBirthDate
+  ) {
+    warnings.push(
+      `Pkt 104 i 108: Urlop macierzyński przed porodem rozpoczyna się ${formatShortPolishDate(maternityStartForCheck)}, a dobrowolne ubezpieczenie chorobowe dopiero ${formatShortPolishDate(validSicknessStart)}. Zasiłek za okres przed porodem przysługuje dopiero od dnia objęcia chorobowym.`
+    );
+  }
+
   const sicknessActiveAtBirth =
     input.hasVoluntarySickness &&
     codeMeta.allowsSickness &&
@@ -929,6 +1016,7 @@ export function evaluateAllowanceBasis(input: SurveyCalculatorInput): BasisBreak
 
   for (let i = months.length - 1; i >= 0; i--) {
     const m = months[i];
+    if (!m) continue;
     if (!brokeChain) {
       if (m.hasSickness) {
         if (m.monthStatus === 'partial') {
@@ -1326,7 +1414,17 @@ export function evaluateL4Eligibility(
         : addDaysISO(safeL4Date, waitingLeft);
 
   const eligible = waitingLeft === 0 && !input.hasZusDebtOver1Percent;
-  const monthlyGross30 = round2(basis.dailyGross100 * 30);
+
+  // Pkt 348: po ustaniu tytułu ubezpieczenia podstawa wymiaru L4 jest ograniczona do 100% przeciętnego wynagrodzenia
+  // (dla zasiłku macierzyńskiego limit ten NIE obowiązuje – pkt 366).
+  const l4Year = parseISODateUTC(safeL4Date).getUTCFullYear();
+  const avgSalary100 = round2(getReferenceBasesForYear(l4Year).max250 / 2.5);
+  const cappedByPostTitleLimit =
+    input.l4TitleEndedBeforeEvent && basis.allowanceBasis > avgSalary100;
+  const effectiveL4Basis = cappedByPostTitleLimit ? avgSalary100 : basis.allowanceBasis;
+  const effectiveL4DailyGross100 = round2(effectiveL4Basis / 30);
+
+  const monthlyGross30 = round2(effectiveL4DailyGross100 * 30);
   const net30 = calculateMonthlyNetFromGross(monthlyGross30, {
     pitRate: input.pitRate,
     applyTaxReduction: input.applyTaxReduction,
@@ -1352,7 +1450,9 @@ export function evaluateL4Eligibility(
     }
     if (input.l4TitleEndedBeforeEvent) {
       extras.push(
-        'po ustaniu tytułu podstawa L4 ma limit 100% przeciętnego wynagrodzenia (pkt 348), ale w ciąży nie działa limit 91 dni (pkt 45)'
+        cappedByPostTitleLimit
+          ? `po ustaniu tytułu podstawa L4 została ograniczona do 100% przeciętnego wynagrodzenia (${formatPLN(avgSalary100)}, pkt 348; macierzyński bez tego limitu — pkt 366)`
+          : 'po ustaniu tytułu obowiązuje limit 100% przeciętnego wynagrodzenia dla L4 (pkt 348), a w ciąży nie działa limit 91 dni (pkt 45)'
       );
     }
     if (input.gapBetweenL4AndBirth === 'sickness_gap_pkt373') {
@@ -1374,7 +1474,7 @@ export function evaluateL4Eligibility(
     l4EligibleDate,
     daysUntilBirth,
     maxAllowancePeriodDays: PREGNANCY_MAX_L4_DAYS,
-    dailyGross100: basis.dailyGross100,
+    dailyGross100: effectiveL4DailyGross100,
     monthlyGross30: eligible ? monthlyGross30 : 0,
     monthlyPit30: eligible ? net30.pit : 0,
     monthlyNet30: eligible ? net30.net : 0,
@@ -1479,7 +1579,7 @@ function buildMonthlySchedule(
       : { pit: 0, topUp: 0, net: 0 };
 
     const phasesArr = Array.from(bucket.phases);
-    const phase: SchedulePhase = phasesArr.length === 1 ? phasesArr[0] : 'mixed';
+    const phase: SchedulePhase = phasesArr.length === 1 ? (phasesArr[0] ?? 'maternity') : 'mixed';
     const phaseLabel = phasesArr.map((p) => phaseNames[p]).join(' + ');
 
     const rateLabel = eligibleZus
@@ -1729,6 +1829,24 @@ export function validateSurveyInputDetailed(
           message: 'Planowana data przejścia na L4 nie może być późniejsza niż termin porodu.',
           hint: 'Od dnia porodu przysługuje już zasiłek macierzyński, a nie chorobowy L4 (pkt 104, 108).',
         });
+      } else if (birthValid && input.leaveBasisType === 'birth') {
+        const preBirthWeeks = Math.max(
+          0,
+          Math.min(6, Math.floor(Number(input.maternityWeeksBeforeBirth) || 0))
+        );
+        if (preBirthWeeks > 0) {
+          const maternityStartISO = addDaysISO(input.expectedBirthDate.trim(), -preBirthWeeks * 7);
+          if (input.plannedL4Date.trim() > maternityStartISO) {
+            issues.push({
+              id: 'l4-after-maternity-start',
+              step: 1,
+              fieldId: 'planned-l4-date',
+              fieldLabel: 'Planowane L4 po rozpoczęciu urlopu macierzyńskiego przed porodem',
+              message: `Planowana data L4 przypada po dacie rozpoczęcia urlopu macierzyńskiego przed porodem (${formatShortPolishDate(maternityStartISO)}).`,
+              hint: 'Cofnij datę L4 przed początek urlopu macierzyńskiego, wyczyść pole L4 albo zmniejsz liczbę tygodni urlopu przed porodem w oknie „Urlopy i PIT” (pkt 108).',
+            });
+          }
+        }
       }
       if (jdgValid && input.plannedL4Date < input.jdgStartDate) {
         issues.push({

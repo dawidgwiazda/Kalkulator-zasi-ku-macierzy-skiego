@@ -28,15 +28,18 @@ export const MonthlyScheduleTable: React.FC<MonthlyScheduleTableProps> = ({
     [rows]
   );
 
+  const effectiveFilter: PhaseFilter =
+    filter === 'secondParent' && !hasSecondParent ? 'all' : filter;
+
   const showTopUpCol = useMemo(
     () => appliedMinimumTopUp || rows.some((row) => row.topUp > 0),
     [appliedMinimumTopUp, rows]
   );
 
   const filteredRows = useMemo(() => {
-    if (filter === 'all') return rows;
-    return rows.filter((row) => row.phases.includes(filter));
-  }, [rows, filter]);
+    if (effectiveFilter === 'all') return rows;
+    return rows.filter((row) => row.phases.includes(effectiveFilter));
+  }, [rows, effectiveFilter]);
 
   const totals = useMemo(() => {
     return filteredRows.reduce(
@@ -72,7 +75,7 @@ export const MonthlyScheduleTable: React.FC<MonthlyScheduleTableProps> = ({
         <div className="no-print flex flex-wrap gap-1.5" role="tablist" aria-label="Filtr harmonogramu">
           {PHASE_FILTERS.filter((item) => item.key !== 'secondParent' || hasSecondParent).map(
             (item) => {
-              const active = filter === item.key;
+              const active = effectiveFilter === item.key;
               return (
                 <button
                   key={item.key}

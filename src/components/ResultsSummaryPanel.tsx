@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -42,16 +42,35 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
   onRequestSave,
 }) => {
   const [copied, setCopied] = useState(false);
+  const copiedTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+      }
+    };
+  }, []);
 
   const { basis, l4, durations, milestones, selected, comparison, incomeComparison } = result;
   const activeShortLabel = selected.variant === 'flat815' ? '81,5%' : '100% + 70%';
+
+  const markCopied = () => {
+    setCopied(true);
+    if (copiedTimerRef.current !== null) {
+      window.clearTimeout(copiedTimerRef.current);
+    }
+    copiedTimerRef.current = window.setTimeout(() => {
+      setCopied(false);
+      copiedTimerRef.current = null;
+    }, 2600);
+  };
 
   const handleCopyReport = async () => {
     const report = buildTextReport(input, result);
     try {
       await navigator.clipboard.writeText(report);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2600);
+      markCopied();
     } catch {
       const area = document.createElement('textarea');
       area.value = report;
@@ -61,8 +80,7 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
       area.select();
       document.execCommand('copy');
       document.body.removeChild(area);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2600);
+      markCopied();
     }
   };
 
@@ -232,7 +250,8 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
                 Dokumenty i terminy ZUS
               </span>
               <span className="mt-0.5 block text-xs text-[#69727D]">
-                Z-3b, ZAM, Z-10, termin 21 dni ({formatShortPolishDate(milestones.longApplicationDeadline)})
+                Z-3b, ZAM{input.l4TitleEndedBeforeEvent ? ', Z-10' : ''}, termin 21 dni (
+                {formatShortPolishDate(milestones.longApplicationDeadline)})
               </span>
             </div>
           </div>

@@ -35,14 +35,72 @@ test('sanitizeSavedScenarios normalizuje nieznany kod ZUS, błędne liczby i bra
   ]);
 
   assert.equal(result.length, 1);
-  assert.equal(result[0].label.length, 120);
-  assert.equal(result[0].input.insuranceCode, '0510');
-  assert.equal(result[0].input.activeVariant, 'flat815');
-  assert.equal(result[0].input.averageMonthlyIncome, 8500);
-  assert.equal(result[0].input.monthlyBases[0].monthStatus, 'full');
-  assert.ok(Number.isFinite(result[0].input.monthlyBases[0].baseAmount));
-  assert.equal(result[0].summary.phase1MonthlyNet30, 0);
-  assert.equal(result[0].summary.totalPrimaryNet, 0);
+  const first = result[0];
+  assert.ok(first);
+  assert.equal(first.label.length, 120);
+  assert.equal(first.input.insuranceCode, '0510');
+  assert.equal(first.input.activeVariant, 'flat815');
+  assert.equal(first.input.averageMonthlyIncome, 8500);
+  const firstMonth = first.input.monthlyBases[0];
+  assert.ok(firstMonth);
+  assert.equal(firstMonth.monthStatus, 'full');
+  assert.ok(Number.isFinite(firstMonth.baseAmount));
+  assert.equal(first.summary.phase1MonthlyNet30, 0);
+  assert.equal(first.summary.totalPrimaryNet, 0);
+});
+
+test('sanitizeSavedScenarios neutralizuje uszkodzone enumy, daty niebędące tekstem, okresy i rozjechany activeVariant', () => {
+  const result = sanitizeSavedScenarios([
+    {
+      id: 'tampered',
+      label: 'Test',
+      input: {
+        insuranceCode: '0510',
+        childrenCount: 99,
+        pitRate: 0.99,
+        gapType: 'evil',
+        gapBetweenL4AndBirth: 'evil',
+        leaveBasisType: 'evil',
+        taxReductionAmount: 50000,
+        maternityWeeksBeforeBirth: 25,
+        priorTitleFullMonths: 99,
+        expectedBirthDate: 123456,
+        selectedVariants: {
+          flat815: false,
+          split100_70: true,
+          l4Pregnancy: 'yes',
+          secondParent9Weeks: null,
+        },
+        activeVariant: 'flat815',
+        contributionPeriods: [
+          {
+            id: 'p-bad',
+            fromMonth: '2026-01',
+            toMonth: '2026-06',
+            code: 'INVALID_CODE',
+            baseAmount: -50,
+            minStatutoryBase: Number.NaN,
+          },
+        ],
+      },
+    },
+  ]);
+
+  assert.equal(result.length, 1);
+  const item = result[0];
+  assert.ok(item);
+  assert.equal(item.input.childrenCount, 1);
+  assert.equal(item.input.pitRate, 0.12);
+  assert.equal(item.input.gapType, 'none');
+  assert.equal(item.input.leaveBasisType, 'birth');
+  assert.equal(item.input.taxReductionAmount, 300);
+  assert.equal(item.input.maternityWeeksBeforeBirth, 0);
+  assert.equal(item.input.priorTitleFullMonths, 0);
+  assert.equal(typeof item.input.expectedBirthDate, 'string');
+  // activeVariant automatycznie przełączony na zaznaczony split100_70
+  assert.equal(item.input.activeVariant, 'split100_70');
+  assert.equal(item.input.contributionPeriods[0]?.code, '0510');
+  assert.equal(item.input.contributionPeriods[0]?.baseAmount, 0);
 });
 
 test('sanitizeSavedScenarios ogranicza liczbę zapisanych scenariuszy do 50', () => {
@@ -55,3 +113,4 @@ test('sanitizeSavedScenarios ogranicza liczbę zapisanych scenariuszy do 50', ()
   const result = sanitizeSavedScenarios(many);
   assert.equal(result.length, 50);
 });
+

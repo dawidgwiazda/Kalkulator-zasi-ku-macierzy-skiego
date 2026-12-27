@@ -122,7 +122,7 @@ export const ZusDocumentsDrawer: React.FC<ZusDocumentsDrawerProps> = ({
       deadline: 'Najpóźniej przed przystąpieniem do pracy',
       description:
         'Wniosek zawiera datę rezygnacji, żądanie jednorazowego wyrównania macierzyńskiego z 81,5% do 100% oraz oświadczenie, czy ubezpieczony ojciec dziecka będzie korzystał z urlopu rodzicielskiego za ten okres (warunek: 0 dni rodzicielskiego wykorzystanych w 1. roku życia dziecka).',
-      appliesNow: input.resignFullParental,
+      appliesNow: input.resignFullParental && input.activeVariant === 'flat815',
     },
     {
       id: 'zbieg-1000',
@@ -157,11 +157,16 @@ export const ZusDocumentsDrawer: React.FC<ZusDocumentsDrawerProps> = ({
               Najważniejsze terminy dla Twojej sytuacji (JDG)
             </p>
             <p className="mt-1 text-[#69727D]">
-              Wniosek o stawkę 81,5%: do{' '}
-              <strong className="font-mono text-[#1C244B] tabular-nums">
-                {formatShortPolishDate(result.milestones.longApplicationDeadline)}
-              </strong>{' '}
-              · Wniosek o rodzicielski: przed{' '}
+              {(input.activeVariant === 'flat815' || input.selectedVariants.flat815) && (
+                <>
+                  Wniosek o stawkę 81,5%: do{' '}
+                  <strong className="font-mono text-[#1C244B] tabular-nums">
+                    {formatShortPolishDate(result.milestones.longApplicationDeadline)}
+                  </strong>{' '}
+                  ·{' '}
+                </>
+              )}
+              Wniosek o rodzicielski: przed{' '}
               <strong className="font-mono text-[#1C244B] tabular-nums">
                 {formatShortPolishDate(result.milestones.parentalStart)}
               </strong>

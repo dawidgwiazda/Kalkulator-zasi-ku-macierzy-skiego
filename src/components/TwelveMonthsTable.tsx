@@ -11,6 +11,7 @@ import {
   generateLast12Months,
   getDefaultMinBaseForCode,
   getReferenceBasesForYear,
+  sanitizeMoneyInput,
 } from '../utils/maternityCalculator';
 import { FieldInfoButton } from './FieldInfoButton';
 
@@ -69,10 +70,17 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
     onChangeEntries(next);
   };
 
+  const hasInvalidPeriod = useMemo(
+    () => contributionPeriods.some((p) => Boolean(p.fromMonth) && Boolean(p.toMonth) && p.fromMonth > p.toMonth),
+    [contributionPeriods]
+  );
+
   const handleApplyBulkAmount = () => {
-    const numeric = Number(bulkAmount.replace(',', '.'));
+    const trimmed = bulkAmount.trim();
+    if (!trimmed) return;
+    const numeric = Number(trimmed.replace(',', '.'));
     if (!Number.isFinite(numeric) || numeric < 0) return;
-    const rounded = Math.round(numeric * 100) / 100;
+    const rounded = sanitizeMoneyInput(numeric);
     const next = entries.map((entry) =>
       entry.hasSickness ? { ...entry, baseAmount: rounded } : entry
     );
@@ -171,6 +179,7 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
   };
 
   const handleApplyPeriodsToTable = () => {
+    if (hasInvalidPeriod) return;
     const regenerated = generateLast12Months(referenceDateISO, {
       hasVoluntarySickness,
       sicknessStartDate,
@@ -261,7 +270,7 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
                     onWheel={(e) => e.currentTarget.blur()}
                     onChange={(e) =>
                       handleUpdatePeriod(period.id, {
-                        baseAmount: Math.max(0, Number(e.target.value) || 0),
+                        baseAmount: sanitizeMoneyInput(e.target.value),
                       })
                     }
                     className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-2.5 text-right font-mono text-base tabular-nums text-[#1F242E] focus:border-[#0141E4] focus:outline-none sm:text-sm"
@@ -292,7 +301,7 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
               </div>
             ))}
 
-            {contributionPeriods.some((p) => p.fromMonth && p.toMonth && p.fromMonth > p.toMonth) && (
+            {hasInvalidPeriod && (
               <div
                 role="alert"
                 className="flex items-start gap-2 border border-red-300 bg-red-50 p-3 text-xs text-red-900"
@@ -308,8 +317,9 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <button
                 type="button"
+                disabled={hasInvalidPeriod}
                 onClick={handleApplyPeriodsToTable}
-                className="min-h-[44px] bg-[#1C244B] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#0141E4]"
+                className="min-h-[44px] bg-[#1C244B] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#0141E4] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Zastosuj okresy do 12 miesięcy
               </button>
@@ -488,7 +498,7 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
                       onWheel={(e) => e.currentTarget.blur()}
                       onChange={(e) =>
                         handleEntryUpdate(idx, {
-                          baseAmount: Math.max(0, Number(e.target.value) || 0),
+                          baseAmount: sanitizeMoneyInput(e.target.value),
                         })
                       }
                       className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-2.5 text-right font-mono text-base tabular-nums text-[#1F242E] focus:border-[#0141E4] focus:outline-none sm:text-sm"
@@ -515,7 +525,7 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
                       onWheel={(e) => e.currentTarget.blur()}
                       onChange={(e) =>
                         handleEntryUpdate(idx, {
-                          minStatutoryBase: Math.max(0, Number(e.target.value) || 0),
+                          minStatutoryBase: sanitizeMoneyInput(e.target.value),
                         })
                       }
                       className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-[#F3F5F8] px-2.5 text-right font-mono text-base tabular-nums text-[#1F242E] focus:border-[#0141E4] focus:bg-white focus:outline-none sm:text-sm"

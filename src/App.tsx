@@ -34,6 +34,7 @@ import {
   generateLast12Months,
   getDefaultMinBaseForCode,
   getEffectiveReferenceDate,
+  sanitizeMoneyInput,
   validateSurveyInputDetailed,
 } from './utils/maternityCalculator';
 import {
@@ -119,6 +120,29 @@ export function App() {
   const handleUpdateInput = (patch: Partial<SurveyCalculatorInput>) => {
     setInput((prev) => {
       const next: SurveyCalculatorInput = { ...prev, ...patch };
+
+      // Synchronizacja activeVariant <-> selectedVariants, aby wybrany wariant nigdy nie był odznaczony
+      if (patch.activeVariant !== undefined) {
+        next.selectedVariants = {
+          ...next.selectedVariants,
+          [patch.activeVariant]: true,
+        };
+      } else if (patch.selectedVariants !== undefined) {
+        if (
+          next.activeVariant === 'flat815' &&
+          !next.selectedVariants.flat815 &&
+          next.selectedVariants.split100_70
+        ) {
+          next.activeVariant = 'split100_70';
+        } else if (
+          next.activeVariant === 'split100_70' &&
+          !next.selectedVariants.split100_70 &&
+          next.selectedVariants.flat815
+        ) {
+          next.activeVariant = 'flat815';
+        }
+      }
+
       const l4VariantChanged =
         patch.selectedVariants !== undefined &&
         patch.selectedVariants.l4Pregnancy !== prev.selectedVariants.l4Pregnancy;
@@ -149,7 +173,9 @@ export function App() {
           declaredAtLeast60Always: next.declaredAtLeast60Always,
           individualMinBase0590: next.individualMinBase0590,
           periods: next.contributionPeriods,
-          existingEntries: preserveExisting ? prev.monthlyBases : undefined,
+          existingEntries: prev.monthlyBases,
+          syncMode: preserveExisting ? 'preserve_all' : 'sync_coverage_and_min',
+          fallbackDeclaredBase: next.currentMonthDeclaredBase,
         });
       }
 
@@ -194,7 +220,7 @@ export function App() {
   };
 
   const handleQuickBaseChange = (amount: number) => {
-    const safeAmount = Number.isFinite(amount) && amount >= 0 ? amount : 0;
+    const safeAmount = sanitizeMoneyInput(amount);
     setInput((prev) => ({
       ...prev,
       contributionPeriods: [],
@@ -610,9 +636,15 @@ export function App() {
             </p>
           </div>
           <div>
-            <p className="text-[#69727D]">Miesięcznie netto (30 dni)</p>
+            <p className="text-[#69727D]">
+              {result.selected.variant === 'flat815'
+                ? 'Miesięcznie netto (30 dni · 81,5%)'
+                : 'Macierzyński / Rodzicielski netto (30 dni)'}
+            </p>
             <p className="font-mono text-base font-bold text-[#1C244B]">
-              {formatPLN(result.selected.phase1MonthlyNet30)}
+              {result.selected.variant === 'flat815'
+                ? formatPLN(result.selected.phase1MonthlyNet30)
+                : `${formatPLN(result.selected.phase1MonthlyNet30)} / ${formatPLN(result.selected.phase2MonthlyNet30)}`}
             </p>
           </div>
           <div>

@@ -8,6 +8,7 @@ import {
   createDefaultSurveyInput,
   generateLast12Months,
   getEffectiveReferenceDate,
+  sanitizeMoneyInput,
   validateSurveyInput,
   validateSurveyInputDetailed,
   type MonthlyBaseEntry,
@@ -607,5 +608,95 @@ test('QA: generateLast12Months zachowuje ręcznie wpisane podstawy miesięczne p
 
   assert.ok(shifted.every((m) => m.baseAmount === 10000));
 });
+
+test('Audyt pkt 348 vs pkt 366: po ustaniu tytułu L4 jest ograniczone do 100% przeciętnego wynagrodzenia, a macierzyński NIE', () => {
+  const input = createDefaultSurveyInput();
+  input.expectedBirthDate = '2026-10-15';
+  input.plannedL4Date = '2026-08-01';
+  input.selectedVariants.l4Pregnancy = true;
+  input.l4TitleEndedBeforeEvent = true;
+  // Bardzo wysoka podstawa: 20 000 zł -> po -13,71% = 17 258,00 zł (> 100% przeciętnego w 2026 = 9 420 zł)
+  input.monthlyBases = input.monthlyBases.map((m) => ({
+    ...m,
+    hasSickness: true,
+    monthStatus: 'full',
+    baseAmount: 20000,
+    minStatutoryBase: 5652,
+  }));
+
+  const res = calculateMaternityBenefit(input);
+  // Macierzyński bez limitu 100% (pkt 366): 20000 - round2(20000*0.1371 = 2742) = 17258
+  assert.equal(res.basis.allowanceBasis, 17258);
+  assert.equal(res.basis.dailyGross100, 575.27);
+  // L4 po ustaniu tytułu (pkt 348) ograniczone do 9420 zł -> dzienna 9420 / 30 = 314.00 zł
+  assert.equal(res.l4.eligible, true);
+  assert.equal(res.l4.dailyGross100, 314);
+  assert.equal(res.l4.monthlyGross30, 9420);
+  assert.ok(res.l4.note.includes('9\u00A0420,00\u00A0zł'));
+});
+
+test('Audyt chronologii: L4 po dacie rozpoczęcia urlopu macierzyńskiego przed porodem wywołuje błąd walidacji i bezpieczną datę odniesienia', () => {
+  const input = createDefaultSurveyInput();
+  input.expectedBirthDate = '2026-10-15';
+  input.leaveBasisType = 'birth';
+  input.maternityWeeksBeforeBirth = 6; // start macierzyńskiego = 2026-09-03
+  input.plannedL4Date = '2026-09-20'; // po starcie macierzyńskiego!
+  input.selectedVariants.l4Pregnancy = true;
+
+  const detailed = validateSurveyInputDetailed(input);
+  assert.equal(detailed.isValid, false);
+  assert.ok(detailed.issues.some((i) => i.id === 'l4-after-maternity-start'));
+  // getEffectiveReferenceDate nie przyjmuje L4 późniejszego niż początek macierzyńskiego
+  assert.equal(getEffectiveReferenceDate(input), '2026-09-03');
+});
+
+test('Audyt synchronizacji 12 miesięcy: zmiana sicknessStartDate / pkt 355 zachowuje ręcznie wpisane wyższe podstawy', () => {
+  const initial = generateLast12Months('2026-08-01', {
+    hasVoluntarySickness: true,
+    sicknessStartDate: '2025-01-01',
+    insuranceCode: '0570',
+  }).map((m) => ({ ...m, baseAmount: 9500 }));
+
+  const synced = generateLast12Months('2026-08-01', {
+    hasVoluntarySickness: true,
+    sicknessStartDate: '2026-02-10', // niepełny luty (pkt 353), brak przed lutym
+    insuranceCode: '0570',
+    declaredAtLeast60Always: true,
+    existingEntries: initial,
+    syncMode: 'sync_coverage_and_min',
+    fallbackDeclaredBase: 9500,
+  });
+
+  const jan = synced.find((m) => m.monthKey === '2026-01');
+  const feb = synced.find((m) => m.monthKey === '2026-02');
+  const mar = synced.find((m) => m.monthKey === '2026-03');
+
+  assert.equal(jan?.hasSickness, false);
+  assert.equal(jan?.baseAmount, 0);
+  assert.equal(feb?.hasSickness, true);
+  assert.equal(feb?.monthStatus, 'partial'); // 10. dzień -> niepełny (pkt 353)
+  assert.equal(feb?.baseAmount, 9500);
+  assert.equal(mar?.hasSickness, true);
+  assert.equal(mar?.monthStatus, 'full');
+  assert.equal(mar?.baseAmount, 9500);
+  assert.equal(mar?.minStatutoryBase, 5652); // zaktualizowana podstawa 60% z pkt 355!
+});
+
+test('Audyt założeń: rok > 2026 dodaje przejrzyste ostrzeżenie o progach orientacyjnych z 2026 r.', () => {
+  const input = createDefaultSurveyInput();
+  input.expectedBirthDate = '2027-06-15';
+  input.plannedL4Date = '';
+  const res = calculateMaternityBenefit(input);
+  assert.ok(res.basis.warnings.some((w) => w.includes('2027') && w.includes('2026')));
+});
+
+test('Audyt sanitizeMoneyInput: normalizuje przecinki, ujemne, NaN i ekstremalne kwoty', () => {
+  assert.equal(sanitizeMoneyInput('5652,50'), 5652.5);
+  assert.equal(sanitizeMoneyInput(-500), 0);
+  assert.equal(sanitizeMoneyInput('abc'), 0);
+  assert.equal(sanitizeMoneyInput(Number.POSITIVE_INFINITY), 0);
+  assert.equal(sanitizeMoneyInput(999_999_999), 1_000_000);
+});
+
 
 

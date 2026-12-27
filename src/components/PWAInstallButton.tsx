@@ -1,10 +1,21 @@
-import React, { useState } from 'react';
+import React, { useId, useRef, useState } from 'react';
 import { Download, Smartphone, WifiOff, X } from 'lucide-react';
+import { useDialogFocusTrap } from '../hooks/useDialogFocusTrap';
 import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall';
 
 export const PWAInstallButton: React.FC = () => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showGuide, setShowGuide] = useState(false);
+  const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  useDialogFocusTrap({
+    open: showGuide,
+    containerRef: dialogRef,
+    initialFocusRef: closeBtnRef,
+    onClose: () => setShowGuide(false),
+  });
 
   if (isInstalled) {
     return null;
@@ -37,22 +48,31 @@ export const PWAInstallButton: React.FC = () => {
         <div
           role="dialog"
           aria-modal="true"
-          aria-labelledby="pwa-guide-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C244B]/50 p-4 backdrop-blur-[2px]"
+          aria-labelledby={titleId}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
         >
-          <div className="w-full max-w-md border border-[#E1E6EF] bg-white p-6 shadow-xl">
+          <div
+            className="fixed inset-0 bg-[#1C244B]/50 backdrop-blur-[2px]"
+            onClick={() => setShowGuide(false)}
+            aria-hidden="true"
+          />
+          <div
+            ref={dialogRef}
+            className="relative z-10 max-h-[88vh] w-full max-w-md overflow-y-auto overscroll-contain border border-[#E1E6EF] bg-white p-6 shadow-xl"
+          >
             <div className="flex items-start justify-between gap-4">
               <h3
-                id="pwa-guide-title"
+                id={titleId}
                 className="font-display text-lg font-semibold text-[#1C244B]"
               >
                 Instalacja aplikacji na telefonie i komputerze
               </h3>
               <button
+                ref={closeBtnRef}
                 type="button"
                 onClick={() => setShowGuide(false)}
                 aria-label="Zamknij okno instalacji"
-                className="flex min-h-[40px] min-w-[40px] items-center justify-center text-[#69727D] hover:text-[#1C244B]"
+                className="flex min-h-[40px] min-w-[40px] items-center justify-center text-[#69727D] hover:text-[#1C244B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0141E4]"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>

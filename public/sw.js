@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kalkulator-km-v2';
+const CACHE_NAME = 'kalkulator-km-v3';
 const PRECACHE_URLS = ['./', './index.html', './manifest.json', './icon.svg'];
 const ALLOWED_CROSS_ORIGINS = new Set([
   'https://fonts.googleapis.com',
