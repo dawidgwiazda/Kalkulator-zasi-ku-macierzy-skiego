@@ -1,0 +1,237 @@
+import React from 'react';
+import {
+  GapType,
+  L4BirthGapType,
+  SurveyCalculatorInput,
+  sanitizeMoneyInput,
+} from '../../utils/maternityCalculator';
+import { FieldInfoButton } from '../FieldInfoButton';
+
+export interface SpecialCasesDrawerContentProps {
+  input: SurveyCalculatorInput;
+  onUpdate: (patch: Partial<SurveyCalculatorInput>) => void;
+}
+
+export const SpecialCasesDrawerContent: React.FC<SpecialCasesDrawerContentProps> = ({
+  input,
+  onUpdate,
+}) => {
+  return (
+    <div className="space-y-6 text-sm">
+      <p className="text-xs leading-relaxed text-[#69727D]">
+        Wszystkie opcje poniżej pochodzą bezpośrednio z Komentarza ZUS (sierpień 2023 r.). Zaznacz
+        tylko te okoliczności, które rzeczywiście dotyczą Twojej sytuacji.
+      </p>
+
+      {/* Ciągłość z innego tytułu */}
+      <section className="space-y-3 border border-[#E1E6EF] bg-[#F3F5F8] p-4">
+        <div className="flex items-center gap-2">
+          <h3 className="font-display text-sm font-semibold text-[#1C244B]">
+            Poprzednie ubezpieczenie chorobowe z innego tytułu (pkt 16, 356, 358–361)
+          </h3>
+          <FieldInfoButton helpKey="priorTitleContinuity" />
+        </div>
+        <label className="flex min-h-[44px] cursor-pointer items-start gap-2.5">
+          <input
+            type="checkbox"
+            checked={input.hasPriorTitleContinuity}
+            onChange={(e) => onUpdate({ hasPriorTitleContinuity: e.target.checked })}
+            className="mt-1 h-4 w-4 accent-[#0141E4]"
+          />
+          <span className="text-xs leading-relaxed text-[#1F242E]">
+            Przystąpiłam do chorobowego na JDG w ciągu 30 dni od ustania poprzedniego ubezpieczenia
+            chorobowego (np. umowy o pracę lub zlecenia) — dolicza się do 90 dni wyczekiwania oraz
+            do liczby miesięcy przy mnożeniu 1/12 nadwyżek (pkt 16, 356, 361).
+          </span>
+        </label>
+
+        {input.hasPriorTitleContinuity && (
+          <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="prior-title-months"
+                className="block text-xs font-medium text-[#1C244B]"
+              >
+                Pełne miesiące z poprzedniego tytułu (0–12)
+              </label>
+              <input
+                id="prior-title-months"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={12}
+                value={input.priorTitleFullMonths}
+                onWheel={(e) => e.currentTarget.blur()}
+                onChange={(e) =>
+                  onUpdate({
+                    priorTitleFullMonths: Math.min(
+                      12,
+                      Math.max(0, Math.floor(Number(e.target.value) || 0))
+                    ),
+                  })
+                }
+                className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3 font-mono text-base tabular-nums text-[#1F242E] focus:border-[#0141E4] focus:outline-none sm:text-sm"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="current-month-declared"
+                className="block text-xs font-medium text-[#1C244B]"
+              >
+                Uzupełniona podstawa za 1. miesiąc (pkt 359/361, zł)
+              </label>
+              <input
+                id="current-month-declared"
+                type="number"
+                inputMode="decimal"
+                min={0}
+                step="0.01"
+                value={input.currentMonthDeclaredBase}
+                onWheel={(e) => e.currentTarget.blur()}
+                onChange={(e) =>
+                  onUpdate({
+                    currentMonthDeclaredBase: sanitizeMoneyInput(e.target.value),
+                  })
+                }
+                className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3 text-right font-mono text-base tabular-nums text-[#1F242E] focus:border-[#0141E4] focus:outline-none sm:text-sm"
+              />
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Przerwy w dobrowolnym ubezpieczeniu chorobowym */}
+      <section className="space-y-3 border border-[#E1E6EF] bg-white p-4">
+        <div className="flex items-center gap-2">
+          <h3 className="font-display text-sm font-semibold text-[#1C244B]">
+            Przerwa w dobrowolnym ubezpieczeniu chorobowym (pkt 341, 357)
+          </h3>
+          <FieldInfoButton helpKey="gapType" />
+        </div>
+        <select
+          aria-label="Rodzaj przerwy w ubezpieczeniu chorobowym"
+          value={input.gapType}
+          onChange={(e) => onUpdate({ gapType: e.target.value as GapType })}
+          className="min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3 text-xs text-[#1F242E] focus:border-[#0141E4] focus:outline-none"
+        >
+          <option value="none">Brak przerwy w ubezpieczeniu chorobowym</option>
+          <option value="holiday_or_sunday_only">
+            Przerwa wyłącznie w niedzielę lub dzień ustawowo wolny (pkt 341 — ciągłość zachowana)
+          </option>
+          <option value="within_30_same_title">
+            Przerwa ≤ 30 dni (wyłączenie na wniosek przy trwającej JDG — pkt 357)
+          </option>
+          <option value="over_30_or_title_ended">
+            Przerwa &gt; 30 dni lub zawieszenie / ustanie tytułu JDG (okres liczy się od nowa)
+          </option>
+        </select>
+      </section>
+
+      {/* Przerwa między L4 w ciąży a porodem */}
+      <section className="space-y-3 border border-[#E1E6EF] bg-white p-4">
+        <div className="flex items-center gap-2">
+          <h3 className="font-display text-sm font-semibold text-[#1C244B]">
+            Przerwa między L4 w ciąży a dniem porodu (pkt 368 vs pkt 373)
+          </h3>
+          <FieldInfoButton helpKey="gapBetweenL4AndBirth" />
+        </div>
+        <select
+          aria-label="Przerwa między L4 a porodem"
+          value={input.gapBetweenL4AndBirth}
+          onChange={(e) => onUpdate({ gapBetweenL4AndBirth: e.target.value as L4BirthGapType })}
+          className="min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3 text-xs text-[#1F242E] focus:border-[#0141E4] focus:outline-none"
+        >
+          <option value="none_or_under_month">
+            Brak przerwy lub przerwa krótsza niż miesiąc kalendarzowy (ta sama podstawa — pkt 368)
+          </option>
+          <option value="sickness_gap_pkt373">
+            Przerwa w dobrowolnym chorobowym między L4 a porodem (nowa podstawa — pkt 373)
+          </option>
+          <option value="month_or_more">
+            Przerwa równa co najmniej pełnemu miesiącowi kalendarzowemu (nowa podstawa — pkt 368)
+          </option>
+        </select>
+      </section>
+
+      {/* Zadłużenie, pkt 355, wyjątki wyczekiwania i ustanie tytułu */}
+      <section className="space-y-2.5 border border-[#E1E6EF] bg-white p-4">
+        <div className="flex items-center gap-2">
+          <h3 className="font-display text-sm font-semibold text-[#1C244B]">
+            Zadłużenie ZUS, wyjątki wyczekiwania i pkt 355
+          </h3>
+          <FieldInfoButton helpKey="zusDebt" />
+          <FieldInfoButton helpKey="rulePkt355" />
+        </div>
+
+        <label className="flex min-h-[44px] cursor-pointer items-start gap-2.5 py-1">
+          <input
+            type="checkbox"
+            checked={input.hasZusDebtOver1Percent}
+            onChange={(e) => onUpdate({ hasZusDebtOver1Percent: e.target.checked })}
+            className="mt-1 h-4 w-4 accent-[#0141E4]"
+          />
+          <span className="text-xs leading-relaxed text-[#1F242E]">
+            <strong>Zadłużenie składek ZUS &gt; 1% minimalnego wynagrodzenia</strong> w dniu
+            powstania prawa (bez układu ratalnego / odroczenia) — brak prawa do zasiłku do czasu
+            spłaty; przedawnienie po 6 mies. (pkt 25–30).
+          </span>
+        </label>
+
+        <label className="flex min-h-[44px] cursor-pointer items-start gap-2.5 py-1">
+          <input
+            type="checkbox"
+            checked={input.declaredAtLeast60Always}
+            onChange={(e) => onUpdate({ declaredAtLeast60Always: e.target.checked })}
+            className="mt-1 h-4 w-4 accent-[#0141E4]"
+          />
+          <span className="text-xs leading-relaxed text-[#1F242E]">
+            <strong>Zasada pkt 355 (dla 05 70 / 05 90):</strong> przez cały okres JDG (także przed
+            chorobowym) deklarowałam składki społeczne od co najmniej 60% prognozowanego
+            wynagrodzenia — wtedy najniższą podstawą w wzorze jest 60%, a nie 30%.
+          </span>
+        </label>
+
+        <label className="flex min-h-[44px] cursor-pointer items-start gap-2.5 py-1">
+          <input
+            type="checkbox"
+            checked={input.isRecentGraduate}
+            onChange={(e) => onUpdate({ isRecentGraduate: e.target.checked })}
+            className="mt-1 h-4 w-4 accent-[#0141E4]"
+          />
+          <span className="text-xs leading-relaxed text-[#1F242E]">
+            Absolwentka szkoły, uczelni lub szkoły doktorskiej przystępująca w ciągu 90 dni od
+            ukończenia — L4 bez 90-dniowego okresu wyczekiwania (pkt 22–23).
+          </span>
+        </label>
+
+        <label className="flex min-h-[44px] cursor-pointer items-start gap-2.5 py-1">
+          <input
+            type="checkbox"
+            checked={input.isWorkCommuteAccident}
+            onChange={(e) => onUpdate({ isWorkCommuteAccident: e.target.checked })}
+            className="mt-1 h-4 w-4 accent-[#0141E4]"
+          />
+          <span className="text-xs leading-relaxed text-[#1F242E]">
+            Niezdolność wskutek wypadku w drodze do pracy lub z pracy — L4 od 1. dnia bez
+            wyczekiwania (pkt 24).
+          </span>
+        </label>
+
+        <label className="flex min-h-[44px] cursor-pointer items-start gap-2.5 py-1">
+          <input
+            type="checkbox"
+            checked={input.l4TitleEndedBeforeEvent}
+            onChange={(e) => onUpdate({ l4TitleEndedBeforeEvent: e.target.checked })}
+            className="mt-1 h-4 w-4 accent-[#0141E4]"
+          />
+          <span className="text-xs leading-relaxed text-[#1F242E]">
+            Zasiłek za okres po ustaniu tytułu ubezpieczenia (np. likwidacja JDG) — dla L4 limit
+            podstawy 100% przeciętnego wynagrodzenia (pkt 348), dla macierzyńskiego bez tego limitu
+            (pkt 366), wymagany druk Z-10 (str. 4).
+          </span>
+        </label>
+      </section>
+    </div>
+  );
+};

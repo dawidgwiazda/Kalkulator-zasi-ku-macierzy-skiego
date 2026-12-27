@@ -5,6 +5,24 @@
  * (Zakład Ubezpieczeń Społecznych, sierpień 2023 r., Załącznik do wytycznych Nr 994800/0200/16/2023).
  */
 
+import {
+  ZUS_ANNUAL_REFERENCE_BASES,
+  ZUS_LATEST_CONFIGURED_YEAR,
+  ZUS_MIN_CONFIGURED_YEAR,
+  getReferenceBasesForYear,
+  type ZusAnnualReferenceBases,
+} from './zusAnnualRates';
+
+export {
+  ZUS_ANNUAL_REFERENCE_BASES,
+  ZUS_LATEST_CONFIGURED_YEAR,
+  ZUS_MIN_CONFIGURED_YEAR,
+  getReferenceBasesForYear,
+  type ZusAnnualReferenceBases,
+};
+export { validateSurveyInput, validateSurveyInputDetailed } from './surveyValidation';
+export { buildTextReport } from './textReportGenerator';
+
 export type InsuranceCode = '0540' | '0570' | '0590' | '0510' | 'other';
 export type BenefitVariant = 'flat815' | 'split100_70';
 export type ChildrenCount = 1 | 2 | 3 | 4 | 5;
@@ -425,42 +443,6 @@ export function deduct1371(amount: number): number {
   return round2(Math.max(0, amount - deduction));
 }
 
-/**
- * Pomocnicze domyślne najniższe podstawy (użytkownik może ręcznie wpisać własną w każdym miesiącu wg pkt 354).
- */
-export function getReferenceBasesForYear(year: number): {
-  preferential30: number;
-  full60: number;
-  max250: number;
-} {
-  if (year <= 2023) {
-    return {
-      preferential30: 1080.0, // 30% z 3600 zł (od VII 2023 – pkt 319)
-      full60: 4161.0,
-      max250: 17337.5,
-    };
-  }
-  if (year === 2024) {
-    return {
-      preferential30: 1290.0,
-      full60: 4694.4,
-      max250: 19560.0,
-    };
-  }
-  if (year === 2025) {
-    return {
-      preferential30: 1399.8,
-      full60: 5203.8,
-      max250: 21682.5,
-    };
-  }
-  return {
-    preferential30: 1441.8,
-    full60: 5652.0,
-    max250: 23550.0,
-  };
-}
-
 export function getDefaultMinBaseForCode(
   code: InsuranceCode,
   year: number,
@@ -573,6 +555,210 @@ export function getEffectiveReferenceDate(input: SurveyCalculatorInput): string 
     return input.plannedL4Date.trim();
   }
   return maternityStart;
+}
+
+export function isRealisticISODate(iso: string): boolean {
+  if (!isValidISODate(iso)) return false;
+  const year = Number(iso.trim().slice(0, 4));
+  return year >= 1990 && year <= 2100;
+}
+
+export function isRealisticMonthKey(monthKey: string): boolean {
+  if (!/^\d{4}-\d{2}$/.test(monthKey)) return false;
+  const [yStr, mStr] = monthKey.split('-');
+  const y = Number(yStr);
+  const m = Number(mStr);
+  return y >= 1990 && y <= 2100 && m >= 1 && m <= 12;
+}
+
+export function getMonthKeyFromISO(iso: string): string {
+  if (!isRealisticISODate(iso)) return '';
+  return iso.trim().slice(0, 7);
+}
+
+/**
+ * Wyznacza najwcześniejszy dopuszczalny miesiąc (YYYY-MM) dla okresu opłacania składek na JDG.
+ * - Żaden okres składek na JDG nie może zaczynać się przed datą rozpoczęcia działalności (jdgStartDate).
+ * - Okres z zaznaczoną dobrowolną składką chorobową (periodHasSickness = true) nie może zaczynać się
+ *   przed datą przystąpienia do dobrowolnego chorobowego (sicknessStartDate), ani przed startem JDG.
+ */
+export function getEarliestPeriodMonth(options: {
+  jdgStartDate: string;
+  sicknessStartDate: string;
+  hasVoluntarySickness: boolean;
+  periodHasSickness: boolean;
+}): string {
+  const jdgMonth = getMonthKeyFromISO(options.jdgStartDate);
+  const sicknessMonth = getMonthKeyFromISO(options.sicknessStartDate);
+  if (options.hasVoluntarySickness && options.periodHasSickness && sicknessMonth) {
+    return jdgMonth && sicknessMonth < jdgMonth ? jdgMonth : sicknessMonth;
+  }
+  return jdgMonth;
+}
+
+/**
+ * Zwraca granice 12-miesięcznego okna podstawy wymiaru (YYYY-MM) poprzedzającego miesiąc zdarzenia (pkt 339).
+ */
+export function getWindowMonthBounds(referenceDateISO: string): {
+  windowStart: string;
+  windowEnd: string;
+} {
+  const ref = parseISODateUTC(safeISODate(referenceDateISO, FALLBACK_ISO_DATE));
+  const refYear = ref.getUTCFullYear();
+  const refMonth = ref.getUTCMonth();
+  const startDate = new Date(Date.UTC(refYear, refMonth - 12, 1));
+  const endDate = new Date(Date.UTC(refYear, refMonth - 1, 1));
+  return {
+    windowStart: `${startDate.getUTCFullYear()}-${String(startDate.getUTCMonth() + 1).padStart(2, '0')}`,
+    windowEnd: `${endDate.getUTCFullYear()}-${String(endDate.getUTCMonth() + 1).padStart(2, '0')}`,
+  };
+}
+
+/**
+ * Synchronizuje okresy opłacania składek z datami z Kroku 1 (start JDG, start chorobowego, data zdarzenia):
+ * - usuwa okresy kończące się przed startem JDG / chorobowego,
+ * - przycina lub wyrównuje początek 1. okresu do daty z Kroku 1,
+ * - wydłuża ostatni okres do końca nowego 12-miesięcznego okna, jeśli wcześniej kończył się na końcu starego okna,
+ * - tworzy domyślny pierwszy okres, gdy wszystkie poprzednie stały się nieaktualne.
+ */
+export function syncContributionPeriods(
+  periods: ContributionPeriod[],
+  options: {
+    jdgStartDate: string;
+    sicknessStartDate: string;
+    hasVoluntarySickness: boolean;
+    insuranceCode: InsuranceCode;
+    declaredAtLeast60Always?: boolean;
+    individualMinBase0590?: number;
+    referenceDateISO: string;
+    prevReferenceDateISO?: string;
+    currentMonthDeclaredBase?: number;
+    startDateChanged?: boolean;
+    ensureFirstPeriod?: boolean;
+  }
+): ContributionPeriod[] {
+  const { windowStart, windowEnd } = getWindowMonthBounds(options.referenceDateISO);
+  const prevWindowEnd = options.prevReferenceDateISO
+    ? getWindowMonthBounds(options.prevReferenceDateISO).windowEnd
+    : '';
+  const minSicknessMonth = getEarliestPeriodMonth({
+    jdgStartDate: options.jdgStartDate,
+    sicknessStartDate: options.sicknessStartDate,
+    hasVoluntarySickness: options.hasVoluntarySickness,
+    periodHasSickness: true,
+  });
+  const minJdgMonth = getMonthKeyFromISO(options.jdgStartDate);
+
+  const synced: ContributionPeriod[] = [];
+  for (const period of periods) {
+    const floorMonth = getEarliestPeriodMonth({
+      jdgStartDate: options.jdgStartDate,
+      sicknessStartDate: options.sicknessStartDate,
+      hasVoluntarySickness: options.hasVoluntarySickness,
+      periodHasSickness: period.hasSickness,
+    });
+
+    if (floorMonth && period.toMonth && period.toMonth < floorMonth) {
+      continue;
+    }
+
+    let nextFrom = period.fromMonth;
+    let nextTo = period.toMonth;
+    let nextMin = period.minStatutoryBase;
+    let nextBase = period.baseAmount;
+
+    if (floorMonth && (!nextFrom || nextFrom < floorMonth)) {
+      const oldMin = period.minStatutoryBase;
+      const matchedOldMin =
+        period.hasSickness && oldMin > 0 && Math.abs(period.baseAmount - oldMin) < 0.01;
+      nextFrom = floorMonth;
+      const newYear = Number(floorMonth.slice(0, 4)) || Number(windowEnd.slice(0, 4)) || 2026;
+      nextMin = getDefaultMinBaseForCode(period.code, newYear, {
+        declaredAtLeast60Always: options.declaredAtLeast60Always,
+        individualMinBase0590: options.individualMinBase0590,
+      });
+      if (matchedOldMin) {
+        nextBase = nextMin;
+      }
+    }
+
+    if (nextFrom && nextTo && nextTo < nextFrom) {
+      nextTo = nextFrom;
+    }
+
+    synced.push({
+      ...period,
+      fromMonth: nextFrom,
+      toMonth: nextTo,
+      minStatutoryBase: nextMin,
+      baseAmount: nextBase,
+    });
+  }
+
+  if (options.startDateChanged && synced.length > 0) {
+    const first = synced[0];
+    if (first) {
+      const firstFloor =
+        first.hasSickness && options.hasVoluntarySickness ? minSicknessMonth : minJdgMonth;
+      if (firstFloor && first.fromMonth !== firstFloor) {
+        const oldMin = first.minStatutoryBase;
+        const matchedOldMin =
+          first.hasSickness && oldMin > 0 && Math.abs(first.baseAmount - oldMin) < 0.01;
+        const newYear = Number(firstFloor.slice(0, 4)) || Number(windowEnd.slice(0, 4)) || 2026;
+        const newMin = getDefaultMinBaseForCode(first.code, newYear, {
+          declaredAtLeast60Always: options.declaredAtLeast60Always,
+          individualMinBase0590: options.individualMinBase0590,
+        });
+        synced[0] = {
+          ...first,
+          fromMonth: firstFloor,
+          toMonth: first.toMonth && first.toMonth < firstFloor ? firstFloor : first.toMonth,
+          minStatutoryBase: newMin,
+          baseAmount: matchedOldMin ? newMin : first.baseAmount,
+        };
+      }
+    }
+  }
+
+  if (synced.length > 0 && prevWindowEnd && windowEnd !== prevWindowEnd) {
+    const lastIdx = synced.length - 1;
+    const last = synced[lastIdx];
+    if (last && last.toMonth === prevWindowEnd && windowEnd >= last.fromMonth) {
+      synced[lastIdx] = {
+        ...last,
+        toMonth: windowEnd,
+      };
+    }
+  }
+
+  if (synced.length === 0 && (options.ensureFirstPeriod ?? true)) {
+    const allows = INSURANCE_CODE_META[options.insuranceCode].allowsSickness;
+    const activeSickness = allows && options.hasVoluntarySickness;
+    const startMonth = (activeSickness ? minSicknessMonth : minJdgMonth) || windowStart;
+    const endMonth = windowEnd >= startMonth ? windowEnd : startMonth;
+    const startYear = Number(startMonth.slice(0, 4)) || Number(windowEnd.slice(0, 4)) || 2026;
+    const minBase = getDefaultMinBaseForCode(options.insuranceCode, startYear, {
+      declaredAtLeast60Always: options.declaredAtLeast60Always,
+      individualMinBase0590: options.individualMinBase0590,
+    });
+    const baseAmount = activeSickness
+      ? options.currentMonthDeclaredBase && options.currentMonthDeclaredBase > 0
+        ? round2(options.currentMonthDeclaredBase)
+        : minBase
+      : 0;
+
+    synced.push({
+      id: `period-auto-${startMonth}`,
+      fromMonth: startMonth,
+      toMonth: endMonth,
+      code: options.insuranceCode,
+      hasSickness: activeSickness,
+      baseAmount,
+      minStatutoryBase: minBase,
+    });
+  }
+
+  return synced;
 }
 
 export function formatPLN(value: number, fractionDigits = 2): string {
@@ -1741,271 +1927,6 @@ function buildVariantSummary(
   };
 }
 
-export function validateSurveyInputDetailed(
-  input: SurveyCalculatorInput
-): DetailedValidationResult {
-  const issues: ValidationIssue[] = [];
-
-  const birthValid = isValidISODate(input.expectedBirthDate);
-  const jdgValid = isValidISODate(input.jdgStartDate);
-  const sicknessValid = isValidISODate(input.sicknessStartDate);
-  const l4Provided = Boolean(input.plannedL4Date && input.plannedL4Date.trim().length > 0);
-  const l4Valid = l4Provided && isValidISODate(input.plannedL4Date);
-
-  // KROK 1: Działalność i daty
-  if (!jdgValid) {
-    issues.push({
-      id: 'jdg-start-date',
-      step: 1,
-      fieldId: 'jdg-start-date',
-      fieldLabel: 'Data rozpoczęcia działalności gospodarczej',
-      message: 'Wpisz prawidłową datę rozpoczęcia działalności gospodarczej.',
-      hint: 'Datę znajdziesz we wpisie CEIDG lub na zgłoszeniu ZUS ZUA. Pozwala ona zweryfikować chronologię ubezpieczenia.',
-    });
-  }
-
-  if (!birthValid) {
-    issues.push({
-      id: 'expected-birth-date',
-      step: 1,
-      fieldId: 'expected-birth-date',
-      fieldLabel: 'Przewidywany termin porodu / przyjęcia dziecka',
-      message: 'Wybierz prawidłowy przewidywany termin porodu (lub przyjęcia dziecka).',
-      hint: 'Od tej daty ZUS liczy termin 21 dni na długi wniosek o 81,5% (pkt 169, 171) oraz daty urlopu macierzyńskiego i rodzicielskiego.',
-    });
-  }
-
-  if (jdgValid && birthValid && input.jdgStartDate > input.expectedBirthDate) {
-    issues.push({
-      id: 'jdg-after-birth',
-      step: 1,
-      fieldId: 'jdg-start-date',
-      fieldLabel: 'Data rozpoczęcia JDG późniejsza niż poród',
-      message: 'Data rozpoczęcia działalności nie może być późniejsza niż przewidywany termin porodu.',
-      hint: 'Aby nabyć prawo do zasiłku z JDG, działalność i ubezpieczenie chorobowe muszą trwać w dniu porodu (pkt 104).',
-    });
-  }
-
-  if (input.hasVoluntarySickness) {
-    if (!sicknessValid) {
-      issues.push({
-        id: 'sickness-start-date',
-        step: 1,
-        fieldId: 'sickness-start-date',
-        fieldLabel: 'Data przystąpienia do dobrowolnego chorobowego',
-        message: 'Wpisz datę, od kiedy opłacasz dobrowolną składkę na ubezpieczenie chorobowe.',
-        hint: 'Sprawdź datę objęcia dobrowolnym chorobowym na formularzu ZUS ZUA lub na koncie PUE ZUS (pkt 13, 353).',
-      });
-    } else if (jdgValid && input.sicknessStartDate < input.jdgStartDate) {
-      issues.push({
-        id: 'sickness-before-jdg',
-        step: 1,
-        fieldId: 'sickness-start-date',
-        fieldLabel: 'Chorobowe przed rozpoczęciem działalności',
-        message:
-          'Data dobrowolnego chorobowego na JDG nie może być wcześniejsza niż data rozpoczęcia działalności.',
-        hint: 'Jeśli wcześniej podlegałaś chorobowemu z etatu lub zlecenia (przerwa ≤ 30 dni), wpisz tu datę przystąpienia na JDG, a poprzedni okres zaznacz w oknie „Przypadki szczególne” (pkt 16, 356).',
-      });
-    }
-  }
-
-  if (l4Provided) {
-    if (!l4Valid) {
-      issues.push({
-        id: 'planned-l4-date-invalid',
-        step: 1,
-        fieldId: 'planned-l4-date',
-        fieldLabel: 'Planowana data L4 w ciąży',
-        message: 'Wybierz prawidłową datę planowanego L4 albo wyczyść to pole.',
-        hint: 'Jeśli nie planujesz zwolnienia lekarskiego przed porodem, kliknij przycisk „X” obok pola daty L4.',
-      });
-    } else {
-      if (birthValid && input.plannedL4Date > input.expectedBirthDate) {
-        issues.push({
-          id: 'l4-after-birth',
-          step: 1,
-          fieldId: 'planned-l4-date',
-          fieldLabel: 'Planowane L4 po dacie porodu',
-          message: 'Planowana data przejścia na L4 nie może być późniejsza niż termin porodu.',
-          hint: 'Od dnia porodu przysługuje już zasiłek macierzyński, a nie chorobowy L4 (pkt 104, 108).',
-        });
-      } else if (birthValid && input.leaveBasisType === 'birth') {
-        const preBirthWeeks = Math.max(
-          0,
-          Math.min(6, Math.floor(Number(input.maternityWeeksBeforeBirth) || 0))
-        );
-        if (preBirthWeeks > 0) {
-          const maternityStartISO = addDaysISO(input.expectedBirthDate.trim(), -preBirthWeeks * 7);
-          if (input.plannedL4Date.trim() > maternityStartISO) {
-            issues.push({
-              id: 'l4-after-maternity-start',
-              step: 1,
-              fieldId: 'planned-l4-date',
-              fieldLabel: 'Planowane L4 po rozpoczęciu urlopu macierzyńskiego przed porodem',
-              message: `Planowana data L4 przypada po dacie rozpoczęcia urlopu macierzyńskiego przed porodem (${formatShortPolishDate(maternityStartISO)}).`,
-              hint: 'Cofnij datę L4 przed początek urlopu macierzyńskiego, wyczyść pole L4 albo zmniejsz liczbę tygodni urlopu przed porodem w oknie „Urlopy i PIT” (pkt 108).',
-            });
-          }
-        }
-      }
-      if (jdgValid && input.plannedL4Date < input.jdgStartDate) {
-        issues.push({
-          id: 'l4-before-jdg',
-          step: 1,
-          fieldId: 'planned-l4-date',
-          fieldLabel: 'Planowane L4 przed założeniem JDG',
-          message: 'Planowana data L4 nie może przypadać przed rozpoczęciem działalności gospodarczej.',
-          hint: 'Popraw datę L4 lub datę rozpoczęcia działalności gospodarczej.',
-        });
-      }
-    }
-  }
-
-  // KROK 2: Kod ZUS, podstawy składek i dochód
-  if (
-    input.insuranceCode === '0590' &&
-    (!Number.isFinite(input.individualMinBase0590) || input.individualMinBase0590 <= 0)
-  ) {
-    issues.push({
-      id: 'min-base-0590',
-      step: 2,
-      fieldId: 'min-base-0590',
-      fieldLabel: 'Indywidualna najniższa podstawa dla kodu 05 90',
-      message: 'Podaj indywidualną najniższą podstawę wymiaru składek dla Małego ZUS Plus (większą od 0 zł).',
-      hint: 'Znajdziesz ją na deklaracji ZUS DRA cz. II (wyliczona z dochodu za poprzedni rok — między 30% min. a 60% prognozowanego wynagrodzenia, pkt 354 przykład 2).',
-    });
-  }
-
-  if (input.hasVoluntarySickness && INSURANCE_CODE_META[input.insuranceCode].allowsSickness) {
-    const activeFullWithZero = input.monthlyBases.filter(
-      (m) => m.hasSickness && m.monthStatus === 'full' && (!Number.isFinite(m.baseAmount) || m.baseAmount <= 0)
-    );
-    if (activeFullWithZero.length > 0) {
-      issues.push({
-        id: 'zero-monthly-base',
-        step: 2,
-        fieldId: 'quick-monthly-base',
-        fieldLabel: 'Zadeklarowana podstawa chorobowego (0 zł)',
-        message: `W ${activeFullWithZero.length} pełnych miesiącach z chorobowym wpisana podstawa wynosi 0 zł.`,
-        hint: 'Wpisz zadeklarowaną miesięczną podstawę wymiaru składek społecznych z deklaracji ZUS DRA (nie może być niższa niż minimum dla wybranego kodu, pkt 339, 354).',
-      });
-    }
-
-    const activeMonthsCount = input.monthlyBases.filter(
-      (m) => m.hasSickness && m.monthStatus === 'full'
-    ).length;
-    if (
-      activeMonthsCount === 0 &&
-      input.hasPriorTitleContinuity &&
-      (!Number.isFinite(input.currentMonthDeclaredBase) || input.currentMonthDeclaredBase <= 0)
-    ) {
-      issues.push({
-        id: 'current-month-declared-zero',
-        step: 2,
-        drawer: 'specialCases',
-        fieldId: 'current-month-declared',
-        fieldLabel: 'Uzupełniona podstawa za 1. miesiąc (pkt 359/361)',
-        message: 'Podaj zadeklarowaną podstawę za 1. miesiąc ubezpieczenia na JDG (większą od 0 zł).',
-        hint: 'Gdy zdarzenie powstaje przed upływem 1. pełnego miesiąca przy ciągłości ≤ 30 dni z poprzedniego tytułu, ZUS przyjmuje uzupełnioną podstawę z 1. miesiąca (pkt 358–361).',
-      });
-    }
-  }
-
-  if (!Number.isFinite(input.averageMonthlyIncome) || input.averageMonthlyIncome < 0) {
-    issues.push({
-      id: 'average-monthly-income',
-      step: 2,
-      fieldId: 'average-monthly-income',
-      fieldLabel: 'Średniomiesięczny dochód z działalności',
-      message: 'Średniomiesięczny dochód z działalności nie może być ujemny.',
-      hint: 'Wpisz 0 zł lub swój średni dochód (przychód minus koszty) — pole służy wyłącznie do pokazania wskaźnika zastąpienia dochodu.',
-    });
-  }
-
-  const invalidPeriod = input.contributionPeriods.find(
-    (p) => Boolean(p.fromMonth) && Boolean(p.toMonth) && p.fromMonth > p.toMonth
-  );
-  if (invalidPeriod) {
-    issues.push({
-      id: 'invalid-contribution-period',
-      step: 2,
-      drawer: 'months',
-      fieldLabel: 'Okresy opłacania składek (Od > Do)',
-      message: `W jednym z okresów składek miesiąc początkowy (${invalidPeriod.fromMonth}) jest późniejszy niż końcowy (${invalidPeriod.toMonth}).`,
-      hint: 'Otwórz tabelę 12 miesięcy i popraw zakres „Od” – „Do” w sekcji okresów opłacania składek.',
-    });
-  }
-
-  // KROK 3: Wariant, urlopy i podatki PIT
-  if (!input.selectedVariants.flat815 && !input.selectedVariants.split100_70) {
-    issues.push({
-      id: 'no-variant-selected',
-      step: 3,
-      fieldLabel: 'Warianty wypłaty w raporcie',
-      message: 'Zaznacz co najmniej jeden wariant wypłaty zasiłku (81,5% lub 100% + 70%).',
-      hint: 'W Kroku 3 zaznacz wariant 81,5% (wniosek do 21 dni – pkt 169) i/lub 100% + 70% (pkt 168).',
-    });
-  }
-
-  if (
-    !Number.isInteger(input.maternityWeeksBeforeBirth) ||
-    input.maternityWeeksBeforeBirth < 0 ||
-    input.maternityWeeksBeforeBirth > 6
-  ) {
-    issues.push({
-      id: 'weeks-before-birth',
-      step: 3,
-      drawer: 'leaveTax',
-      fieldId: 'weeks-before-birth',
-      fieldLabel: 'Tygodnie urlopu macierzyńskiego przed porodem',
-      message: 'Urlop macierzyński przed porodem może wynosić od 0 do 6 tygodni (pkt 108).',
-      hint: 'Wpisz pełną liczbę całkowitą z przedziału 0–6 w oknie „Urlopy specjalne i podatki PIT”.',
-    });
-  }
-
-  if (
-    input.applyTaxReduction &&
-    (!Number.isFinite(input.taxReductionAmount) ||
-      input.taxReductionAmount < 0 ||
-      input.taxReductionAmount > 300)
-  ) {
-    issues.push({
-      id: 'tax-reduction-amount',
-      step: 3,
-      drawer: 'leaveTax',
-      fieldId: 'tax-reduction-amount',
-      fieldLabel: 'Miesięczna kwota zmniejszająca podatek (PIT-2)',
-      message: 'Miesięczna kwota zmniejszająca podatek musi mieścić się w przedziale 0–300 zł.',
-      hint: 'Pełna 1/12 kwoty zmniejszającej podatek to 300 zł (albo 150 zł / 100 zł przy podziale na płatników — pkt 195).',
-    });
-  }
-
-  if (
-    !Number.isFinite(input.otherTitleMonthlyMaternityNet) ||
-    input.otherTitleMonthlyMaternityNet < 0
-  ) {
-    issues.push({
-      id: 'other-title-net',
-      step: 3,
-      drawer: 'leaveTax',
-      fieldId: 'other-title-net',
-      fieldLabel: 'Zasiłek macierzyński netto z innego tytułu',
-      message: 'Kwota zasiłku z innego tytułu nie może być ujemna.',
-      hint: 'Wpisz 0 zł, jeśli JDG jest Twoim jedynym tytułem ubezpieczenia (pkt 193).',
-    });
-  }
-
-  return {
-    isValid: issues.length === 0,
-    issues,
-  };
-}
-
-export function validateSurveyInput(input: SurveyCalculatorInput): string | null {
-  const detailed = validateSurveyInputDetailed(input);
-  return detailed.issues[0]?.message ?? null;
-}
-
 export function calculateMaternityBenefit(input: SurveyCalculatorInput): CalculationResult {
   const safeBirthDate = safeISODate(input.expectedBirthDate, FALLBACK_ISO_DATE);
   const durations = getLeaveDurations(
@@ -2159,7 +2080,7 @@ export function createDefaultSurveyInput(): SurveyCalculatorInput {
   const defaultPeriods: ContributionPeriod[] = [
     {
       id: 'period-1',
-      fromMonth: '2025-08',
+      fromMonth: '2025-01',
       toMonth: '2025-12',
       code: '0510',
       hasSickness: true,
@@ -2223,94 +2144,4 @@ export function createDefaultSurveyInput(): SurveyCalculatorInput {
     plannedL4Date,
     expectedBirthDate,
   };
-}
-
-export function buildTextReport(
-  input: SurveyCalculatorInput,
-  result: CalculationResult
-): string {
-  const codeInfo = INSURANCE_CODE_META[input.insuranceCode];
-  const pitLabel =
-    input.pitRate === 0
-      ? '0% (ulga podatkowa)'
-      : `${Math.round(input.pitRate * 100)}%${input.applyTaxReduction ? ` z kwotą zmniejszającą (-${input.taxReductionAmount} zł/mies.)` : ' bez kwoty zmniejszającej'}`;
-
-  const leaveBasisLabels: Record<LeaveBasisType, string> = {
-    birth: 'Urodzenie dziecka (pkt 108, 129)',
-    adoption_foster: 'Przyjęcie na wychowanie / przysposobienie — pełny wymiar (pkt 122, 131)',
-    adoption_foster_age_limited:
-      'Przyjęcie dziecka przed granicą wieku 7/10/14 lat — min. 9 + 38 tyg. (pkt 126, 132)',
-  };
-
-  const lines = [
-    'KALKULATOR ZASIŁKU MACIERZYŃSKIEGO (JDG) — RAPORT WG KOMENTARZA ZUS (SIERPIEŃ 2023)',
-    '==================================================================================',
-    '',
-    '1. ANKIETA POMOCNICZA KLIENTKI:',
-    `- Data rozpoczęcia działalności gospodarczej: ${input.jdgStartDate ? formatShortPolishDate(input.jdgStartDate) : 'nie podano'}`,
-    `- Dobrowolna składka chorobowa: ${input.hasVoluntarySickness ? `Tak, od ${formatShortPolishDate(input.sicknessStartDate)}` : 'Nie'}`,
-    `- Poprzedni tytuł ubezpieczenia (przerwa ≤ 30 dni): ${input.hasPriorTitleContinuity ? `Tak (${input.priorTitleFullMonths} pełn. mies.)` : 'Nie'}`,
-    `- Aktualny kod tytułu ubezpieczenia: ${codeInfo.name}`,
-    `- Zadłużenie ZUS > 1% płacy minimalnej (pkt 25): ${input.hasZusDebtOver1Percent ? 'TAK (wstrzymuje wypłatę do spłaty)' : 'Nie'}`,
-    `- Średniomiesięczny dochód z JDG: ${formatPLN(input.averageMonthlyIncome, 0)}`,
-    `- Planowane L4 w ciąży: ${input.plannedL4Date ? formatShortPolishDate(input.plannedL4Date) : 'nie planowano'}`,
-    `- Przewidywany termin porodu / przyjęcia: ${formatShortPolishDate(input.expectedBirthDate)}`,
-    `- Podstawa urlopu: ${leaveBasisLabels[input.leaveBasisType]}${input.leaveBasisType === 'birth' && input.maternityWeeksBeforeBirth > 0 ? ` (w tym ${input.maternityWeeksBeforeBirth} tyg. przed porodem – pkt 108/172)` : ''}`,
-    `- Liczba dzieci: ${input.childrenCount === 5 ? '5 lub więcej' : input.childrenCount}${input.zaZyciem ? ' (zaświadczenie „Za życiem” – pkt 130/133)' : ''}`,
-    `- Rozliczenie PIT (pkt 194–195): ${pitLabel}${input.otherTitleMonthlyMaternityNet > 0 ? ` | Zbieg tytułów: +${formatPLN(input.otherTitleMonthlyMaternityNet)} netto/mies. (pkt 193)` : ''}`,
-    '',
-    '2. PODSTAWA WYMIARU ZASIŁKU:',
-    `- Zastosowana zasada: ${result.basis.caseTitle} (${result.basis.commentaryPoints})`,
-    `- Uwzględnione pełne miesiące z 12-mies. okresu: ${result.basis.countedFullMonths}`,
-    `- Przeciętna podstawa minimalna po -13,71%: ${formatPLN(result.basis.averageMinPartAfter1371)}`,
-    `- Udział 1/12 nadwyżek (pkt 352/356/361): +${formatPLN(result.basis.excessProductAdded)}`,
-    `- Podstawa wymiaru zasiłku: ${formatPLN(result.basis.allowanceBasis)}`,
-    `- Stawka dzienna brutto (100%): ${formatPLN(result.basis.dailyGross100)}`,
-    '',
-    '3. WYLICZENIE NETTO (PO POTRĄCENIU ZALICZKI PIT):',
-  ];
-
-  if (result.l4.planned) {
-    lines.push(
-      `- Zasiłek chorobowy L4 w ciąży (100%, pkt 53): ${result.l4.eligible ? `${formatPLN(result.l4.monthlyNet30)} netto / 30 dni` : `Brak prawa (${result.l4.note})`}`
-    );
-  }
-
-  if (input.selectedVariants.flat815) {
-    lines.push(
-      `- Wariant 81,5% (wniosek do 21 dni – pkt 169, 171): ${formatPLN(result.comparison.flat815.phase1MonthlyNet30)} netto / 30 dni (łącznie ${formatPLN(result.comparison.flat815.totalPrimaryNet)} netto za ${result.durations.totalPrimaryWeeks} tyg.)`
-    );
-  }
-  if (input.selectedVariants.split100_70) {
-    lines.push(
-      `- Wariant 100% + 70% (pkt 168): ${formatPLN(result.comparison.split100_70.phase1MonthlyNet30)} netto (I faza) -> ${formatPLN(result.comparison.split100_70.phase2MonthlyNet30)} netto (rodzicielski), łącznie ${formatPLN(result.comparison.split100_70.totalPrimaryNet)} netto`
-    );
-  }
-  if (input.selectedVariants.secondParent9Weeks && result.basis.eligibleForMaternityZus) {
-    lines.push(
-      `- 9 tygodni dla drugiego rodzica (70%, pkt 170): ${formatPLN(result.selected.secondParentMonthlyNet30)} netto / 30 dni (przy tej samej podstawie)`
-    );
-  }
-  if (result.resignationEqualization.enabled) {
-    lines.push(
-      `- Rezygnacja z pełnego rodzicielskiego na 81,5% (pkt 174–178): jednorazowa dopłata za ${result.resignationEqualization.maternityDays} dni macierzyńskiego ok. ${formatPLN(result.resignationEqualization.netDifferenceBeforeTopUpCheck)} netto (brutto ${formatPLN(result.resignationEqualization.grossDifference)})`
-    );
-  }
-  if (result.paternity2Weeks.enabled) {
-    lines.push(
-      `- Urlop ojcowski 2 tygodnie (14 dni, 100%, bez dopłaty 1.000 zł – pkt 161, 186): ${formatPLN(result.paternity2Weeks.net14Days)} netto (brutto ${formatPLN(result.paternity2Weeks.gross14Days)})`
-    );
-  }
-
-  lines.push(
-    '',
-    '4. KLUCZOWE DATY I DOKUMENTY (PKT 4, 69, 169, 210, 229):',
-    `- Termin złożenia wniosku o 81,5% (21 dni po porodzie/przyjęciu): ${formatShortPolishDate(result.milestones.longApplicationDeadline)}`,
-    `- Urlop macierzyński / na warunkach (${result.durations.maternityWeeks} tyg.): ${formatShortPolishDate(result.milestones.maternityStart)} – ${formatShortPolishDate(result.milestones.maternityEnd)}`,
-    `- Urlop rodzicielski (${result.durations.primaryParentalWeeks} tyg.): ${formatShortPolishDate(result.milestones.parentalStart)} – ${formatShortPolishDate(result.milestones.parentalEnd)}`,
-    `- Powrót po urlopie: ${formatShortPolishDate(result.milestones.returnToWorkDate)}`,
-    `- Podstawowe dokumenty JDG do ZUS: Z-3b, skrócony odpis aktu urodzenia / dokumenty przysposobienia, wniosek przed rozpoczęciem urlopu rodzicielskiego${input.l4TitleEndedBeforeEvent ? ', druk Z-10 (po ustaniu tytułu)' : ''} (pkt 4b, 69, 210, 213–214, 229).`
-  );
-
-  return lines.join('\n');
 }

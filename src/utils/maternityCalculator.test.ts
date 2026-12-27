@@ -7,8 +7,10 @@ import {
   calculateProRatedParentalFloorPkt192,
   createDefaultSurveyInput,
   generateLast12Months,
+  getEarliestPeriodMonth,
   getEffectiveReferenceDate,
   sanitizeMoneyInput,
+  syncContributionPeriods,
   validateSurveyInput,
   validateSurveyInputDetailed,
   type MonthlyBaseEntry,
@@ -697,6 +699,97 @@ test('Audyt sanitizeMoneyInput: normalizuje przecinki, ujemne, NaN i ekstremalne
   assert.equal(sanitizeMoneyInput(Number.POSITIVE_INFINITY), 0);
   assert.equal(sanitizeMoneyInput(999_999_999), 1_000_000);
 });
+
+test('Okresy składek: getEarliestPeriodMonth pilnuje daty JDG i chorobowego', () => {
+  assert.equal(
+    getEarliestPeriodMonth({
+      jdgStartDate: '2026-01-01',
+      sicknessStartDate: '2026-01-01',
+      hasVoluntarySickness: true,
+      periodHasSickness: true,
+    }),
+    '2026-01'
+  );
+  // Jeśli chorobowe rozpoczęło się później niż JDG: okres z chorobowym od sicknessStart, bez chorobowego od jdgStart
+  assert.equal(
+    getEarliestPeriodMonth({
+      jdgStartDate: '2025-07-01',
+      sicknessStartDate: '2026-01-01',
+      hasVoluntarySickness: true,
+      periodHasSickness: true,
+    }),
+    '2026-01'
+  );
+  assert.equal(
+    getEarliestPeriodMonth({
+      jdgStartDate: '2025-07-01',
+      sicknessStartDate: '2026-01-01',
+      hasVoluntarySickness: true,
+      periodHasSickness: false,
+    }),
+    '2025-07'
+  );
+});
+
+test('Okresy składek: syncContributionPeriods usuwa przestarzałe okresy 2025 i ustawia 1. okres od daty z Kroku 1', () => {
+  const defaults = createDefaultSurveyInput();
+  const synced = syncContributionPeriods(defaults.contributionPeriods, {
+    jdgStartDate: '2026-01-01',
+    sicknessStartDate: '2026-01-01',
+    hasVoluntarySickness: true,
+    insuranceCode: '0510',
+    referenceDateISO: '2027-04-01',
+    prevReferenceDateISO: '2026-08-01',
+    currentMonthDeclaredBase: 5652,
+    startDateChanged: true,
+    ensureFirstPeriod: true,
+  });
+
+  assert.equal(synced.length, 1);
+  assert.equal(synced[0]?.fromMonth, '2026-01');
+  assert.equal(synced[0]?.toMonth, '2027-03');
+  assert.equal(synced[0]?.baseAmount, 5652);
+});
+
+test('Okresy składek: syncContributionPeriods tworzy nowy 1. okres gdy start JDG wyprzedza wszystkie poprzednie okresy', () => {
+  const defaults = createDefaultSurveyInput();
+  const synced = syncContributionPeriods(defaults.contributionPeriods, {
+    jdgStartDate: '2026-09-01',
+    sicknessStartDate: '2026-09-01',
+    hasVoluntarySickness: true,
+    insuranceCode: '0510',
+    referenceDateISO: '2027-04-01',
+    prevReferenceDateISO: '2026-08-01',
+    currentMonthDeclaredBase: 5652,
+    startDateChanged: true,
+    ensureFirstPeriod: true,
+  });
+
+  assert.equal(synced.length, 1);
+  assert.equal(synced[0]?.fromMonth, '2026-09');
+  assert.equal(synced[0]?.toMonth, '2027-03');
+});
+
+test('Walidacja wykrywa okres składek wcześniejszy niż start JDG / chorobowego (period-before-start)', () => {
+  const input = createDefaultSurveyInput();
+  input.jdgStartDate = '2026-01-01';
+  input.sicknessStartDate = '2026-01-01';
+  input.contributionPeriods = [
+    {
+      id: 'legacy-early',
+      fromMonth: '2025-08',
+      toMonth: '2026-05',
+      code: '0510',
+      hasSickness: true,
+      baseAmount: 5652,
+      minStatutoryBase: 5652,
+    },
+  ];
+  const res = validateSurveyInputDetailed(input);
+  assert.equal(res.isValid, false);
+  assert.ok(res.issues.some((i) => i.id === 'period-before-start'));
+});
+
 
 
 

@@ -1,0 +1,290 @@
+import React from 'react';
+import { AlertCircle, ArrowLeft, ArrowRight, Calendar } from 'lucide-react';
+import {
+  BenefitVariant,
+  ChildrenCount,
+  SurveyCalculatorInput,
+  ValidationIssue,
+  formatPLN,
+} from '../../utils/maternityCalculator';
+import { FieldInfoButton } from '../FieldInfoButton';
+
+const CHILDREN_OPTIONS: { value: ChildrenCount; label: string }[] = [
+  { value: 1, label: '1 dziecko' },
+  { value: 2, label: '2 (bliźnięta)' },
+  { value: 3, label: '3 (trojaczki)' },
+  { value: 4, label: '4 (czworaczki)' },
+  { value: 5, label: '5 lub więcej' },
+];
+
+export interface SurveyStep3VariantAndLeaveProps {
+  input: SurveyCalculatorInput;
+  issues: ValidationIssue[];
+  onUpdate: (patch: Partial<SurveyCalculatorInput>) => void;
+  onPrevStep: () => void;
+  onNextStep: () => void;
+  onOpenDrawer: (drawer: 'months' | 'specialCases' | 'leaveTax') => void;
+}
+
+export const SurveyStep3VariantAndLeave: React.FC<SurveyStep3VariantAndLeaveProps> = ({
+  input,
+  issues,
+  onUpdate,
+  onPrevStep,
+  onNextStep,
+  onOpenDrawer,
+}) => {
+  const leaveTaxSummary = (() => {
+    const parts: string[] = [];
+    if (input.leaveBasisType === 'adoption_foster') {
+      parts.push('przysposobienie / rodzina zastępcza');
+    }
+    if (input.leaveBasisType === 'adoption_foster_age_limited') {
+      parts.push('skrócony wiekiem (9+38 tyg.)');
+    }
+    if (input.maternityWeeksBeforeBirth > 0) {
+      parts.push(`${input.maternityWeeksBeforeBirth} tyg. przed porodem`);
+    }
+    if (input.zaZyciem) parts.push('„Za życiem” (65/67 tyg.)');
+    if (input.resignFullParental) parts.push('rezygnacja z rodzicielskiego');
+    if (input.includePaternity2Weeks) parts.push('ojcowski 2 tyg.');
+    parts.push(`PIT ${Math.round(input.pitRate * 100)}%`);
+    parts.push(
+      input.applyTaxReduction ? `ulga −${input.taxReductionAmount} zł` : 'bez kwoty zmniejszającej'
+    );
+    if (input.otherTitleMonthlyMaternityNet > 0) {
+      parts.push(`inny tytuł ${formatPLN(input.otherTitleMonthlyMaternityNet, 0)}`);
+    }
+    return parts.join(' · ');
+  })();
+
+  return (
+    <div className="p-5 sm:p-7">
+      <div className="border-b border-[#E1E6EF] pb-4">
+        <p className="text-xs font-medium text-[#0141E4]">Krok 3 z 4 · Wariant i urlop</p>
+        <h2 className="mt-1 font-display text-xl font-semibold text-[#1C244B] sm:text-2xl">
+          Wariant wypłaty zasiłku i liczba dzieci
+        </h2>
+        <p className="mt-1.5 text-sm leading-relaxed text-[#69727D]">
+          Wybierz preferowany sposób wypłaty (81,5% lub 100% + 70%) oraz liczbę dzieci. W wyniku i
+          tak pokażemy porównanie obu wariantów obok siebie.
+        </p>
+      </div>
+
+      <div className="mt-6 space-y-5">
+        {/* Wariant główny */}
+        <fieldset>
+          <div className="flex items-center gap-2">
+            <legend className="font-display text-sm font-semibold text-[#1C244B]">
+              Główny wariant wypłaty zasiłku (pkt 168–171)
+            </legend>
+            <FieldInfoButton helpKey="activeVariant" />
+          </div>
+          <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {(
+              [
+                {
+                  value: 'flat815' as BenefitVariant,
+                  title: '81,5% przez cały okres',
+                  desc: 'Długi wniosek złożony do 21 dni po porodzie (macierzyński + rodzicielski).',
+                },
+                {
+                  value: 'split100_70' as BenefitVariant,
+                  title: '100% macierzyński + 70% rodzicielski',
+                  desc: 'Oddzielne wnioski lub wniosek złożony po upływie 21 dni od porodu.',
+                },
+              ] as const
+            ).map((option) => {
+              const active = input.activeVariant === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  onClick={() => onUpdate({ activeVariant: option.value })}
+                  aria-pressed={active}
+                  className={`min-h-[44px] border p-4 text-left transition-colors ${
+                    active
+                      ? 'border-[#0141E4] bg-[#0141E4] text-white'
+                      : 'border-[#E1E6EF] bg-white text-[#1C244B] hover:border-[#0141E4]'
+                  }`}
+                >
+                  <span className="block font-display text-sm font-semibold">{option.title}</span>
+                  <span
+                    className={`mt-1 block text-xs leading-relaxed ${
+                      active ? 'text-white/90' : 'text-[#69727D]'
+                    }`}
+                  >
+                    {option.desc}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+
+        {/* Liczba dzieci */}
+        <fieldset>
+          <div className="flex items-center gap-2">
+            <legend className="font-display text-sm font-semibold text-[#1C244B]">
+              Liczba dzieci przy jednym porodzie / przyjęciu (pkt 108, 129)
+            </legend>
+            <FieldInfoButton helpKey="childrenCount" />
+          </div>
+          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
+            {CHILDREN_OPTIONS.map((option) => {
+              const active = input.childrenCount === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  onClick={() => onUpdate({ childrenCount: option.value })}
+                  aria-pressed={active}
+                  className={`min-h-[44px] border px-3 py-2.5 text-center text-xs font-medium transition-colors ${
+                    active
+                      ? 'border-[#1C244B] bg-[#1C244B] text-white'
+                      : 'border-[#E1E6EF] bg-white text-[#1C244B] hover:border-[#0141E4]'
+                  }`}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+
+        {/* Jakie warianty uwzględnić w wyliczeniach */}
+        <fieldset className="border-t border-[#E1E6EF] pt-5">
+          <div className="flex items-center gap-2">
+            <legend className="font-display text-sm font-semibold text-[#1C244B]">
+              Jakie elementy uwzględnić w raporcie i porównaniu?
+            </legend>
+            <FieldInfoButton helpKey="secondParent9Weeks" />
+          </div>
+          <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 border border-[#E1E6EF] bg-white px-3.5 py-2.5 text-sm text-[#1F242E]">
+              <input
+                type="checkbox"
+                checked={input.selectedVariants.flat815}
+                onChange={(e) =>
+                  onUpdate({
+                    selectedVariants: {
+                      ...input.selectedVariants,
+                      flat815: e.target.checked,
+                    },
+                  })
+                }
+                className="h-4 w-4 accent-[#0141E4]"
+              />
+              <span>Wariant 81,5% (wniosek do 21 dni)</span>
+            </label>
+
+            <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 border border-[#E1E6EF] bg-white px-3.5 py-2.5 text-sm text-[#1F242E]">
+              <input
+                type="checkbox"
+                checked={input.selectedVariants.split100_70}
+                onChange={(e) =>
+                  onUpdate({
+                    selectedVariants: {
+                      ...input.selectedVariants,
+                      split100_70: e.target.checked,
+                    },
+                  })
+                }
+                className="h-4 w-4 accent-[#0141E4]"
+              />
+              <span>Wariant 100% + 70%</span>
+            </label>
+
+            <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 border border-[#E1E6EF] bg-white px-3.5 py-2.5 text-sm text-[#1F242E]">
+              <input
+                type="checkbox"
+                checked={input.selectedVariants.l4Pregnancy}
+                onChange={(e) =>
+                  onUpdate({
+                    selectedVariants: {
+                      ...input.selectedVariants,
+                      l4Pregnancy: e.target.checked,
+                    },
+                  })
+                }
+                className="h-4 w-4 accent-[#0141E4]"
+              />
+              <span>Zasiłek chorobowy L4 w ciąży (100%)</span>
+            </label>
+
+            <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 border border-[#E1E6EF] bg-white px-3.5 py-2.5 text-sm text-[#1F242E]">
+              <input
+                type="checkbox"
+                checked={input.selectedVariants.secondParent9Weeks}
+                onChange={(e) =>
+                  onUpdate({
+                    selectedVariants: {
+                      ...input.selectedVariants,
+                      secondParent9Weeks: e.target.checked,
+                    },
+                  })
+                }
+                className="h-4 w-4 accent-[#0141E4]"
+              />
+              <span>9 tygodni dla drugiego rodzica (70%, pkt 170)</span>
+            </label>
+          </div>
+        </fieldset>
+
+        {issues.length > 0 && (
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 border border-red-300 bg-red-50 p-3.5 text-xs text-red-900"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" aria-hidden="true" />
+            <span>
+              Wykryto {issues.length}{' '}
+              {issues.length === 1 ? 'problem do poprawy' : 'problemy do poprawy'} — kliknij „Oblicz
+              i zobacz wynik”, aby zobaczyć dokładną listę brakujących pól.
+            </span>
+          </div>
+        )}
+
+        {/* Odnośnik do okna bocznego: Urlopy specjalne i podatki PIT */}
+        <div className="border-t border-[#E1E6EF] pt-5">
+          <button
+            type="button"
+            onClick={() => onOpenDrawer('leaveTax')}
+            className="flex min-h-[44px] w-full items-center justify-between gap-3 border border-[#E1E6EF] bg-[#F3F5F8] p-4 text-left transition-colors hover:border-[#0141E4] hover:bg-white"
+          >
+            <div className="flex items-start gap-3">
+              <Calendar className="mt-0.5 h-5 w-5 shrink-0 text-[#0141E4]" aria-hidden="true" />
+              <div>
+                <span className="block font-display text-sm font-semibold text-[#1C244B]">
+                  Urlopy specjalne i podatki PIT („Za życiem”, ojcowski, stawka PIT)
+                </span>
+                <span className="mt-0.5 block text-xs text-[#69727D]">{leaveTaxSummary}</span>
+              </div>
+            </div>
+            <ArrowRight className="h-4 w-4 shrink-0 text-[#0141E4]" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+
+      {/* Nawigacja krok 3 */}
+      <div className="mt-7 flex flex-col-reverse gap-3 border-t border-[#E1E6EF] pt-5 sm:flex-row sm:items-center sm:justify-between">
+        <button
+          type="button"
+          onClick={onPrevStep}
+          className="inline-flex min-h-[44px] items-center justify-center gap-2 border border-[#E1E6EF] bg-white px-5 py-3 text-sm font-medium text-[#1C244B] transition-colors hover:border-[#1C244B]"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          <span>Wstecz</span>
+        </button>
+        <button
+          type="button"
+          onClick={onNextStep}
+          className="inline-flex min-h-[44px] items-center justify-center gap-2 bg-[#0141E4] px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-[#1C244B]"
+        >
+          <span>Oblicz i zobacz wynik</span>
+          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+  );
+};

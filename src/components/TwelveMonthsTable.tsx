@@ -10,7 +10,10 @@ import {
   formatPLN,
   generateLast12Months,
   getDefaultMinBaseForCode,
+  getEarliestPeriodMonth,
   getReferenceBasesForYear,
+  getWindowMonthBounds,
+  isRealisticMonthKey,
   sanitizeMoneyInput,
 } from '../utils/maternityCalculator';
 import { FieldInfoButton } from './FieldInfoButton';
@@ -20,6 +23,7 @@ interface TwelveMonthsTableProps {
   contributionPeriods: ContributionPeriod[];
   insuranceCode: InsuranceCode;
   hasVoluntarySickness: boolean;
+  jdgStartDate: string;
   sicknessStartDate: string;
   declaredAtLeast60Always: boolean;
   individualMinBase0590: number;
@@ -35,6 +39,7 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
   contributionPeriods,
   insuranceCode,
   hasVoluntarySickness,
+  jdgStartDate,
   sicknessStartDate,
   declaredAtLeast60Always,
   individualMinBase0590,
@@ -70,9 +75,34 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
     onChangeEntries(next);
   };
 
+  const minSicknessMonth = useMemo(
+    () =>
+      getEarliestPeriodMonth({
+        jdgStartDate,
+        sicknessStartDate,
+        hasVoluntarySickness,
+        periodHasSickness: true,
+      }),
+    [jdgStartDate, sicknessStartDate, hasVoluntarySickness]
+  );
+
   const hasInvalidPeriod = useMemo(
     () => contributionPeriods.some((p) => Boolean(p.fromMonth) && Boolean(p.toMonth) && p.fromMonth > p.toMonth),
     [contributionPeriods]
+  );
+
+  const hasPeriodBeforeStart = useMemo(
+    () =>
+      contributionPeriods.some((p) => {
+        const earliest = getEarliestPeriodMonth({
+          jdgStartDate,
+          sicknessStartDate,
+          hasVoluntarySickness,
+          periodHasSickness: p.hasSickness,
+        });
+        return Boolean(earliest) && Boolean(p.fromMonth) && p.fromMonth < earliest;
+      }),
+    [contributionPeriods, jdgStartDate, sicknessStartDate, hasVoluntarySickness]
   );
 
   const handleApplyBulkAmount = () => {
@@ -130,19 +160,28 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
   };
 
   const handleAddPeriod = () => {
-    const firstKey = entries[0]?.monthKey ?? `${defaultYear - 1}-01`;
-    const lastKey = entries[entries.length - 1]?.monthKey ?? `${defaultYear}-12`;
-    const minBase = getDefaultMinBaseForCode(insuranceCode, defaultYear, {
+    const { windowStart, windowEnd } = getWindowMonthBounds(referenceDateISO);
+    const activeSickness = INSURANCE_CODE_META[insuranceCode].allowsSickness && hasVoluntarySickness;
+    const minForNew = getEarliestPeriodMonth({
+      jdgStartDate,
+      sicknessStartDate,
+      hasVoluntarySickness,
+      periodHasSickness: activeSickness,
+    });
+    const startMonth = minForNew || entries[0]?.monthKey || windowStart;
+    const endMonth = windowEnd >= startMonth ? windowEnd : startMonth;
+    const startYear = Number(startMonth.slice(0, 4)) || defaultYear;
+    const minBase = getDefaultMinBaseForCode(insuranceCode, startYear, {
       declaredAtLeast60Always,
       individualMinBase0590,
     });
     const newPeriod: ContributionPeriod = {
       id: `period-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      fromMonth: firstKey,
-      toMonth: lastKey,
+      fromMonth: startMonth,
+      toMonth: endMonth,
       code: insuranceCode,
-      hasSickness: INSURANCE_CODE_META[insuranceCode].allowsSickness && hasVoluntarySickness,
-      baseAmount: minBase,
+      hasSickness: activeSickness,
+      baseAmount: activeSickness ? minBase : 0,
       minStatutoryBase: minBase,
     };
     onChangePeriods([...contributionPeriods, newPeriod]);
@@ -150,6 +189,7 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
   };
 
   const handleUpdatePeriod = (id: string, patch: Partial<ContributionPeriod>) => {
+    let clampedMessage: string | null = null;
     const next = contributionPeriods.map((period) => {
       if (period.id !== id) return period;
       const updated = { ...period, ...patch };
@@ -167,10 +207,36 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
           updated.baseAmount = suggestedMin;
         }
       }
+
+      const periodMinMonth = getEarliestPeriodMonth({
+        jdgStartDate,
+        sicknessStartDate,
+        hasVoluntarySickness,
+        periodHasSickness: updated.hasSickness,
+      });
+
+      if (periodMinMonth) {
+        if (isRealisticMonthKey(updated.fromMonth) && updated.fromMonth < periodMinMonth) {
+          updated.fromMonth = periodMinMonth;
+          clampedMessage = `Okres składek nie może zaczynać się wcześniej niż miesiąc z Kroku 1 (${periodMinMonth}).`;
+        }
+        if (isRealisticMonthKey(updated.toMonth) && updated.toMonth < periodMinMonth) {
+          updated.toMonth = periodMinMonth;
+          clampedMessage = `Koniec okresu składek nie może być wcześniejszy niż miesiąc z Kroku 1 (${periodMinMonth}).`;
+        }
+        if (
+          isRealisticMonthKey(updated.fromMonth) &&
+          isRealisticMonthKey(updated.toMonth) &&
+          updated.toMonth < updated.fromMonth
+        ) {
+          updated.toMonth = updated.fromMonth;
+        }
+      }
+
       return updated;
     });
     onChangePeriods(next);
-    setPeriodsFeedback(null);
+    setPeriodsFeedback(clampedMessage);
   };
 
   const handleRemovePeriod = (id: string) => {
@@ -179,7 +245,7 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
   };
 
   const handleApplyPeriodsToTable = () => {
-    if (hasInvalidPeriod) return;
+    if (hasInvalidPeriod || hasPeriodBeforeStart) return;
     const regenerated = generateLast12Months(referenceDateISO, {
       hasVoluntarySickness,
       sicknessStartDate,
@@ -206,6 +272,16 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
             <p className="mt-1 text-xs leading-relaxed text-[#69727D]">
               Jeśli w ostatnich 12 miesiącach zmieniałaś kod ZUS (np. z 05 70 na 05 10 lub 05 90)
               albo wysokość podstawy, wpisz okresy i przenieś je do tabeli (pkt 354 przykład 2).
+              {minSicknessMonth && (
+                <>
+                  {' '}
+                  Najwcześniejszy miesiąc okresu składek (wg Kroku 1):{' '}
+                  <strong className="whitespace-nowrap font-mono text-[#1C244B]">
+                    {minSicknessMonth}
+                  </strong>
+                  .
+                </>
+              )}
             </p>
           </div>
           <button
@@ -220,7 +296,19 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
 
         {contributionPeriods.length > 0 && (
           <div className="mt-4 space-y-3">
-            {contributionPeriods.map((period) => (
+            {contributionPeriods.map((period) => {
+              const periodMinMonth = getEarliestPeriodMonth({
+                jdgStartDate,
+                sicknessStartDate,
+                hasVoluntarySickness,
+                periodHasSickness: period.hasSickness,
+              });
+              const toMinMonth =
+                period.fromMonth && (!periodMinMonth || period.fromMonth >= periodMinMonth)
+                  ? period.fromMonth
+                  : periodMinMonth;
+
+              return (
               <div
                 key={period.id}
                 className="grid grid-cols-1 gap-2.5 border border-[#E1E6EF] bg-white p-3 sm:grid-cols-12 sm:items-end"
@@ -229,8 +317,14 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
                   <label className="block text-xs font-medium text-[#69727D]">Od (RRRR-MM)</label>
                   <input
                     type="month"
+                    min={periodMinMonth || undefined}
                     value={period.fromMonth}
                     onChange={(e) => handleUpdatePeriod(period.id, { fromMonth: e.target.value })}
+                    onBlur={(e) => {
+                      if (periodMinMonth && e.target.value && e.target.value < periodMinMonth) {
+                        handleUpdatePeriod(period.id, { fromMonth: periodMinMonth });
+                      }
+                    }}
                     className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-2.5 text-sm font-mono text-[#1F242E] focus:border-[#0141E4] focus:outline-none"
                   />
                 </div>
@@ -238,8 +332,14 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
                   <label className="block text-xs font-medium text-[#69727D]">Do (RRRR-MM)</label>
                   <input
                     type="month"
+                    min={toMinMonth || undefined}
                     value={period.toMonth}
                     onChange={(e) => handleUpdatePeriod(period.id, { toMonth: e.target.value })}
+                    onBlur={(e) => {
+                      if (toMinMonth && e.target.value && e.target.value < toMinMonth) {
+                        handleUpdatePeriod(period.id, { toMonth: toMinMonth });
+                      }
+                    }}
                     className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-2.5 text-sm font-mono text-[#1F242E] focus:border-[#0141E4] focus:outline-none"
                   />
                 </div>
@@ -299,17 +399,19 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
                   </button>
                 </div>
               </div>
-            ))}
+              );
+            })}
 
-            {hasInvalidPeriod && (
+            {(hasInvalidPeriod || hasPeriodBeforeStart) && (
               <div
                 role="alert"
                 className="flex items-start gap-2 border border-red-300 bg-red-50 p-3 text-xs text-red-900"
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" aria-hidden="true" />
                 <span>
-                  W co najmniej jednym okresie miesiąc początkowy („Od”) jest późniejszy niż końcowy
-                  („Do”). Popraw zakres przed zastosowaniem do tabeli.
+                  {hasInvalidPeriod
+                    ? 'W co najmniej jednym okresie miesiąc początkowy („Od”) jest późniejszy niż końcowy („Do”). Popraw zakres przed zastosowaniem do tabeli.'
+                    : 'Co najmniej jeden okres składek zaczyna się wcześniej niż data rozpoczęcia JDG lub ubezpieczenia chorobowego z Kroku 1. Popraw datę początkową („Od”).'}
                 </span>
               </div>
             )}
@@ -317,7 +419,7 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <button
                 type="button"
-                disabled={hasInvalidPeriod}
+                disabled={hasInvalidPeriod || hasPeriodBeforeStart}
                 onClick={handleApplyPeriodsToTable}
                 className="min-h-[44px] bg-[#1C244B] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#0141E4] disabled:cursor-not-allowed disabled:opacity-50"
               >
