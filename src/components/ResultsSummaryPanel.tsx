@@ -44,8 +44,7 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
   const [copied, setCopied] = useState(false);
 
   const { basis, l4, durations, milestones, selected, comparison, incomeComparison } = result;
-  const activeLabel =
-    selected.variant === 'flat815' ? '81,5% przez cały okres' : '100% macierzyński + 70% rodzicielski';
+  const activeShortLabel = selected.variant === 'flat815' ? '81,5%' : '100% + 70%';
 
   const handleCopyReport = async () => {
     const report = buildTextReport(input, result);
@@ -150,13 +149,17 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
             <p className="mt-1 text-xs text-white/70">
               {l4.blockedByDebt
                 ? 'Zablokowane zadłużeniem ZUS > 1%'
-                : l4.eligible
-                  ? l4.planned
-                    ? `Do porodu: ${l4.daysUntilBirth} dni (limit 270 dni)`
-                    : 'Prawo do L4 100% spełnione (pkt 13, 53)'
-                  : l4.waitingPeriodDaysLeft > 0
-                    ? `Brakuje ${l4.waitingPeriodDaysLeft} dni z 90-dniowego wyczekiwania`
-                    : 'Brak aktywnego chorobowego'}
+                : !l4.planned
+                  ? basis.eligibleForMaternityZus
+                    ? 'Nie planowano L4 przed porodem'
+                    : 'Brak aktywnego chorobowego'
+                  : l4.eligible
+                    ? `Do urlopu: ${l4.daysUntilBirth} dni (limit 270 dni)`
+                    : l4.waitingPeriodDaysLeft > 0
+                      ? `Brakuje ${l4.waitingPeriodDaysLeft} dni z 90-dniowego wyczekiwania`
+                      : basis.eligibleForMaternityZus
+                        ? 'Data L4 przypada przed objęciem chorobowym'
+                        : 'Brak aktywnego chorobowego'}
             </p>
           </div>
 
@@ -504,7 +507,7 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
             className="inline-flex min-h-[44px] items-center gap-1.5 border border-[#E1E6EF] bg-white px-3.5 py-2 text-xs font-medium text-[#1C244B] hover:border-[#0141E4] hover:text-[#0141E4]"
           >
             <Printer className="h-4 w-4" aria-hidden="true" />
-            Drukuj ({activeLabel.slice(0, 5)}…)
+            Drukuj ({activeShortLabel})
           </button>
         </div>
       </section>

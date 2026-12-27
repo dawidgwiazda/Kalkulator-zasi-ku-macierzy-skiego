@@ -1,12 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildTextReport,
   calculateMaternityBenefit,
   calculateMonthlyNetFromGross,
   calculateProRatedParentalFloorPkt192,
   createDefaultSurveyInput,
   generateLast12Months,
+  getEffectiveReferenceDate,
   validateSurveyInput,
+  validateSurveyInputDetailed,
   type MonthlyBaseEntry,
 } from './maternityCalculator';
 
@@ -346,4 +349,263 @@ test('PDF pkt 373 oraz pkt 45/52/348: przerwa w chorobowym między L4 a porodem 
   assert.ok(res.basis.warnings.some((w) => w.includes('373')));
   assert.ok(res.basis.warnings.some((w) => w.includes('348') || w.includes('52') || w.includes('366')));
 });
+
+test('QA: puste lub błędne daty nie powodują awarii obliczeń ani raportu, a walidacja zwraca listę braków', () => {
+  const input = createDefaultSurveyInput();
+  input.expectedBirthDate = '';
+  input.jdgStartDate = '';
+  input.sicknessStartDate = '';
+  input.plannedL4Date = 'invalid-date';
+
+  const res = calculateMaternityBenefit(input);
+  assert.ok(Number.isFinite(res.basis.allowanceBasis));
+  assert.ok(Number.isFinite(res.selected.totalPrimaryNet));
+  const report = buildTextReport(input, res);
+  assert.ok(report.length > 50);
+
+  const detailed = validateSurveyInputDetailed(input);
+  assert.equal(detailed.isValid, false);
+  const ids = detailed.issues.map((i) => i.id);
+  assert.ok(ids.includes('expected-birth-date'));
+  assert.ok(ids.includes('jdg-start-date'));
+  assert.ok(ids.includes('sickness-start-date'));
+  assert.ok(ids.includes('planned-l4-date-invalid'));
+});
+
+test('QA: walidacja chronologii dat wykrywa JDG po porodzie, chorobowe przed JDG oraz L4 po porodzie / przed JDG', () => {
+  const base = createDefaultSurveyInput();
+
+  const jdgAfterBirth = validateSurveyInputDetailed({
+    ...base,
+    jdgStartDate: '2026-12-01',
+    expectedBirthDate: '2026-10-15',
+  });
+  assert.ok(jdgAfterBirth.issues.some((i) => i.id === 'jdg-after-birth'));
+
+  const sicknessBeforeJdg = validateSurveyInputDetailed({
+    ...base,
+    jdgStartDate: '2025-05-01',
+    sicknessStartDate: '2025-01-01',
+  });
+  assert.ok(sicknessBeforeJdg.issues.some((i) => i.id === 'sickness-before-jdg'));
+
+  const l4AfterBirth = validateSurveyInputDetailed({
+    ...base,
+    selectedVariants: { ...base.selectedVariants, l4Pregnancy: true },
+    plannedL4Date: '2026-11-01',
+    expectedBirthDate: '2026-10-15',
+  });
+  assert.ok(l4AfterBirth.issues.some((i) => i.id === 'l4-after-birth'));
+
+  const l4BeforeJdg = validateSurveyInputDetailed({
+    ...base,
+    selectedVariants: { ...base.selectedVariants, l4Pregnancy: true },
+    jdgStartDate: '2026-05-01',
+    sicknessStartDate: '2026-05-01',
+    plannedL4Date: '2026-03-01',
+  });
+  assert.ok(l4BeforeJdg.issues.some((i) => i.id === 'l4-before-jdg'));
+});
+
+test('QA: walidacja szczegółowa wykrywa brak najniższej podstawy 0590, zerowe podstawy, zły okres składek, brak wariantu i błędną kwotę PIT', () => {
+  const base = createDefaultSurveyInput();
+
+  const missing0590 = validateSurveyInputDetailed({
+    ...base,
+    insuranceCode: '0590',
+    individualMinBase0590: 0,
+  });
+  assert.ok(missing0590.issues.some((i) => i.id === 'min-base-0590'));
+
+  const zeroBases = validateSurveyInputDetailed({
+    ...base,
+    monthlyBases: base.monthlyBases.map((m) => ({ ...m, hasSickness: true, monthStatus: 'full', baseAmount: 0 })),
+  });
+  assert.ok(zeroBases.issues.some((i) => i.id === 'zero-monthly-base'));
+
+  const badPeriod = validateSurveyInputDetailed({
+    ...base,
+    contributionPeriods: [
+      {
+        id: 'bad',
+        fromMonth: '2026-08',
+        toMonth: '2026-02',
+        code: '0510',
+        hasSickness: true,
+        baseAmount: 6000,
+        minStatutoryBase: 5652,
+      },
+    ],
+  });
+  assert.ok(badPeriod.issues.some((i) => i.id === 'invalid-contribution-period'));
+
+  const noVariant = validateSurveyInputDetailed({
+    ...base,
+    selectedVariants: { ...base.selectedVariants, flat815: false, split100_70: false },
+  });
+  assert.ok(noVariant.issues.some((i) => i.id === 'no-variant-selected'));
+
+  const badTax = validateSurveyInputDetailed({
+    ...base,
+    taxReductionAmount: 500,
+  });
+  assert.ok(badTax.issues.some((i) => i.id === 'tax-reduction-amount'));
+});
+
+test('QA: L4 nie przysługuje przed datą objęcia dobrowolnym chorobowym nawet przy wyjątku absolwenta/wypadku', () => {
+  const input = createDefaultSurveyInput();
+  input.hasVoluntarySickness = true;
+  input.selectedVariants.l4Pregnancy = true;
+  input.jdgStartDate = '2026-01-01';
+  input.sicknessStartDate = '2026-08-01';
+  input.plannedL4Date = '2026-07-10';
+  input.expectedBirthDate = '2026-10-15';
+  input.isRecentGraduate = true;
+  input.isWorkCommuteAccident = true;
+
+  const res = calculateMaternityBenefit(input);
+  assert.equal(res.l4.eligible, false);
+  assert.equal(res.l4.l4EligibleDate, '2026-08-01');
+  assert.equal(res.l4.estimatedTotalNet, 0);
+});
+
+test('QA: L4 kończy się z dniem rozpoczęcia urlopu macierzyńskiego przed porodem (brak nakładania się dni)', () => {
+  const input = createDefaultSurveyInput();
+  input.expectedBirthDate = '2026-10-15';
+  input.plannedL4Date = '2026-09-01';
+  input.selectedVariants.l4Pregnancy = true;
+  input.maternityWeeksBeforeBirth = 4; // start macierzyńskiego 2026-09-17 (16 dni od 2026-09-01)
+
+  const res = calculateMaternityBenefit(input);
+  assert.equal(res.milestones.maternityStart, '2026-09-17');
+  assert.equal(res.l4.daysUntilBirth, 16);
+  assert.ok(res.l4.estimatedTotalNet > 0);
+});
+
+test('QA: getEffectiveReferenceDate przełącza datę odniesienia 12 miesięcy przy wyłączonym L4 lub przerwie', () => {
+  const input = createDefaultSurveyInput();
+  input.expectedBirthDate = '2026-10-15';
+  input.plannedL4Date = '2026-08-01';
+  input.selectedVariants.l4Pregnancy = true;
+  input.gapBetweenL4AndBirth = 'none_or_under_month';
+  assert.equal(getEffectiveReferenceDate(input), '2026-08-01');
+
+  assert.equal(
+    getEffectiveReferenceDate({
+      ...input,
+      selectedVariants: { ...input.selectedVariants, l4Pregnancy: false },
+    }),
+    '2026-10-15'
+  );
+  assert.equal(
+    getEffectiveReferenceDate({ ...input, gapBetweenL4AndBirth: 'month_or_more' }),
+    '2026-10-15'
+  );
+  assert.equal(
+    getEffectiveReferenceDate({
+      ...input,
+      selectedVariants: { ...input.selectedVariants, l4Pregnancy: false },
+      maternityWeeksBeforeBirth: 2,
+    }),
+    '2026-10-01'
+  );
+});
+
+test('QA: Za życiem + przysposobienie/rodzina zastępcza przed granicą wieku daje 62 tyg. rodzicielskiego (pkt 133)', () => {
+  const input = createDefaultSurveyInput();
+  input.leaveBasisType = 'adoption_foster_age_limited';
+  input.zaZyciem = true;
+  input.childrenCount = 1;
+
+  const res = calculateMaternityBenefit(input);
+  assert.equal(res.durations.maternityWeeks, 9);
+  assert.equal(res.durations.parentalTotalWeeks, 62);
+  assert.equal(res.durations.primaryParentalWeeks, 53);
+  assert.equal(res.durations.secondParentWeeks, 9);
+});
+
+test('QA: rezygnacja z pełnego rodzicielskiego nie liczy wyrównania gdy wybrany jest wariant 100% + 70%', () => {
+  const input = createDefaultSurveyInput();
+  input.resignFullParental = true;
+  input.activeVariant = 'split100_70';
+
+  const res = calculateMaternityBenefit(input);
+  assert.equal(res.resignationEqualization.enabled, false);
+  assert.equal(res.resignationEqualization.grossDifference, 0);
+});
+
+test('QA: harmonogram oznacza dokładnie fazy w każdym miesiącu (przejście rodzicielski -> 9 tyg. ojca nie ma fazy maternity)', () => {
+  const input = createDefaultSurveyInput();
+  input.selectedVariants.secondParent9Weeks = true;
+  const res = calculateMaternityBenefit(input);
+
+  const mixedRows = res.selected.schedule.filter((r) => r.phase === 'mixed');
+  assert.ok(mixedRows.length >= 1);
+  // Miesiąc przejścia rodzicielski -> 9 tyg. drugiego rodzica nie powinien zawierać fazy 'maternity'
+  const secondParentTransition = mixedRows.find((r) => r.phases.includes('secondParent'));
+  assert.ok(secondParentTransition);
+  assert.equal(secondParentTransition.phases.includes('maternity'), false);
+  assert.equal(secondParentTransition.phases.includes('parental'), true);
+});
+
+test('QA: pkt 352 + pkt 343 przy krótkim stażu z miesiącem wyłączonym (<1/2) liczy mnożnik 1/12 od pełnych miesięcy kalendarzowych w ciągu', () => {
+  const input = createDefaultSurveyInput();
+  input.sicknessStartDate = '2026-02-01';
+  input.plannedL4Date = '2026-08-01';
+  input.expectedBirthDate = '2026-10-15';
+  input.hasPriorTitleContinuity = false;
+
+  const months = generateLast12Months('2026-08-01', {
+    hasVoluntarySickness: true,
+    sicknessStartDate: '2026-02-01',
+    insuranceCode: '0510',
+  });
+  // 6 pełnych miesięcy w ciągu (2026-02..2026-07), z czego 1 wyłączony (<1/2 miesiąca)
+  input.monthlyBases = months.map((m) => {
+    if (m.monthKey === '2026-04') {
+      return { ...m, hasSickness: true, monthStatus: 'excluded_half', baseAmount: 1000, minStatutoryBase: 5652 };
+    }
+    if (m.monthKey >= '2026-02') {
+      return { ...m, hasSickness: true, monthStatus: 'full', baseAmount: 8000, minStatutoryBase: 5652 };
+    }
+    return { ...m, hasSickness: false, monthStatus: 'partial', baseAmount: 0, minStatutoryBase: 5652 };
+  });
+
+  const res = calculateMaternityBenefit(input);
+  assert.equal(res.basis.caseType, 'short_period_pkt352');
+  assert.equal(res.basis.countedFullMonths, 5);
+  assert.equal(res.basis.streakCalendarMonths, 6);
+  assert.equal(res.basis.effectiveMonthsForExcess, 6);
+});
+
+test('QA: generateLast12Months zachowuje ręcznie wpisane podstawy miesięczne przy przesunięciu daty mimo istnienia periods', () => {
+  const periods = [
+    {
+      id: 'p1',
+      fromMonth: '2025-01',
+      toMonth: '2026-12',
+      code: '0510' as const,
+      hasSickness: true,
+      baseAmount: 5652,
+      minStatutoryBase: 5652,
+    },
+  ];
+  const initial = generateLast12Months('2026-08-01', {
+    hasVoluntarySickness: true,
+    sicknessStartDate: '2024-01-01',
+    insuranceCode: '0510',
+    periods,
+  });
+  const customized = initial.map((m) => ({ ...m, baseAmount: 10000 }));
+  const shifted = generateLast12Months('2026-08-20', {
+    hasVoluntarySickness: true,
+    sicknessStartDate: '2024-01-01',
+    insuranceCode: '0510',
+    periods,
+    existingEntries: customized,
+  });
+
+  assert.ok(shifted.every((m) => m.baseAmount === 10000));
+});
+
 

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { MonthlyPayoutRow, SchedulePhase, formatPLN } from '../utils/maternityCalculator';
+import { MonthlyPayoutRow, formatPLN } from '../utils/maternityCalculator';
 
 interface MonthlyScheduleTableProps {
   rows: MonthlyPayoutRow[];
@@ -35,14 +35,7 @@ export const MonthlyScheduleTable: React.FC<MonthlyScheduleTableProps> = ({
 
   const filteredRows = useMemo(() => {
     if (filter === 'all') return rows;
-    return rows.filter((row) => {
-      if (filter === 'maternity') return row.phase === 'maternity' || row.phase === 'mixed';
-      if (filter === 'parental') return row.phase === 'parental' || row.phase === 'mixed';
-      if (filter === 'secondParent') {
-        return row.phase === 'secondParent' || row.includesSecondParent;
-      }
-      return true;
-    });
+    return rows.filter((row) => row.phases.includes(filter));
   }, [rows, filter]);
 
   const totals = useMemo(() => {
@@ -57,19 +50,6 @@ export const MonthlyScheduleTable: React.FC<MonthlyScheduleTableProps> = ({
       { days: 0, gross: 0, pit: 0, topUp: 0, net: 0 }
     );
   }, [filteredRows]);
-
-  const phaseDotLabel = (phase: SchedulePhase): string => {
-    switch (phase) {
-      case 'maternity':
-        return 'Macierzyński';
-      case 'parental':
-        return 'Rodzicielski';
-      case 'secondParent':
-        return '2. rodzic (9 tyg.)';
-      case 'mixed':
-        return 'Przejście etapów';
-    }
-  };
 
   if (rows.length === 0) {
     return (
@@ -137,7 +117,7 @@ export const MonthlyScheduleTable: React.FC<MonthlyScheduleTableProps> = ({
               <tr key={row.monthKey} className="hover:bg-[#F3F5F8]/60">
                 <td className="px-3 py-2.5 font-medium text-[#1C244B]">{row.monthLabel}</td>
                 <td className="px-3 py-2.5 text-[#69727D]">
-                  <span className="text-[#1F242E]">{row.phaseLabel || phaseDotLabel(row.phase)}</span>
+                  <span className="text-[#1F242E]">{row.phaseLabel}</span>
                   {' · '}
                   <span className="font-mono text-[#0141E4]">{row.rateLabel}</span>
                 </td>

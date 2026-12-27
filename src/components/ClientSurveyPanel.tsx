@@ -18,16 +18,18 @@ import {
   LeaveBasisType,
   PitRateOption,
   SurveyCalculatorInput,
+  ValidationIssue,
   formatPLN,
   getReferenceBasesForYear,
-  validateSurveyInput,
 } from '../utils/maternityCalculator';
+import { FieldInfoButton } from './FieldInfoButton';
 
 export type WizardInputStep = 1 | 2 | 3;
 
 interface ClientSurveyPanelProps {
   step: WizardInputStep;
   input: SurveyCalculatorInput;
+  issues: ValidationIssue[];
   onUpdate: (patch: Partial<SurveyCalculatorInput>) => void;
   onQuickBaseChange: (amount: number) => void;
   onCodeChange: (code: InsuranceCode) => void;
@@ -48,6 +50,7 @@ const CHILDREN_OPTIONS: { value: ChildrenCount; label: string }[] = [
 export const ClientSurveyPanel: React.FC<ClientSurveyPanelProps> = ({
   step,
   input,
+  issues,
   onUpdate,
   onQuickBaseChange,
   onCodeChange,
@@ -55,8 +58,8 @@ export const ClientSurveyPanel: React.FC<ClientSurveyPanelProps> = ({
   onNextStep,
   onOpenDrawer,
 }) => {
-  const validationError = validateSurveyInput(input);
-  const birthYear = Number(input.expectedBirthDate.slice(0, 4)) || 2025;
+  const stepIssues = issues.filter((item) => item.step === step);
+  const birthYear = Number(input.expectedBirthDate.slice(0, 4)) || 2026;
   const yearRef = getReferenceBasesForYear(birthYear);
 
   const coveredMonths = input.monthlyBases.filter((m) => m.hasSickness);
@@ -66,7 +69,9 @@ export const ClientSurveyPanel: React.FC<ClientSurveyPanelProps> = ({
           (coveredMonths.reduce((sum, item) => sum + item.baseAmount, 0) / coveredMonths.length) *
             100
         ) / 100
-      : 0;
+      : input.hasVoluntarySickness && INSURANCE_CODE_META[input.insuranceCode].allowsSickness
+        ? input.currentMonthDeclaredBase
+        : 0;
 
   const specialCasesSummary = (() => {
     const parts: string[] = [];
@@ -117,12 +122,15 @@ export const ClientSurveyPanel: React.FC<ClientSurveyPanelProps> = ({
           <div className="mt-6 space-y-5">
             {/* Pytanie 1: Data rozpoczęcia JDG */}
             <div>
-              <label
-                htmlFor="jdg-start-date"
-                className="block font-display text-sm font-semibold text-[#1C244B]"
-              >
-                Od kiedy prowadzona jest działalność gospodarcza?
-              </label>
+              <div className="flex items-center gap-2">
+                <label
+                  htmlFor="jdg-start-date"
+                  className="font-display text-sm font-semibold text-[#1C244B]"
+                >
+                  Od kiedy prowadzona jest działalność gospodarcza?
+                </label>
+                <FieldInfoButton helpKey="jdgStartDate" />
+              </div>
               <input
                 id="jdg-start-date"
                 type="date"
@@ -134,9 +142,12 @@ export const ClientSurveyPanel: React.FC<ClientSurveyPanelProps> = ({
 
             {/* Pytanie 2: Dobrowolne chorobowe */}
             <fieldset>
-              <legend className="font-display text-sm font-semibold text-[#1C244B]">
-                Czy opłacana jest dobrowolna składka na ubezpieczenie chorobowe?
-              </legend>
+              <div className="flex items-center gap-2">
+                <legend className="font-display text-sm font-semibold text-[#1C244B]">
+                  Czy opłacana jest dobrowolna składka na ubezpieczenie chorobowe?
+                </legend>
+                <FieldInfoButton helpKey="voluntarySickness" />
+              </div>
               <div className="mt-2 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <button
                   type="button"
@@ -166,12 +177,15 @@ export const ClientSurveyPanel: React.FC<ClientSurveyPanelProps> = ({
 
               {input.hasVoluntarySickness ? (
                 <div className="mt-3.5">
-                  <label
-                    htmlFor="sickness-start-date"
-                    className="block text-sm font-medium text-[#1F242E]"
-                  >
-                    Od kiedy opłacana jest dobrowolna składka chorobowa?
-                  </label>
+                  <div className="flex items-center gap-2">
+                    <label
+                      htmlFor="sickness-start-date"
+                      className="text-sm font-medium text-[#1F242E]"
+                    >
+                      Od kiedy opłacana jest dobrowolna składka chorobowa?
+                    </label>
+                    <FieldInfoButton helpKey="sicknessStartDate" />
+                  </div>
                   <input
                     id="sickness-start-date"
                     type="date"
@@ -196,12 +210,15 @@ export const ClientSurveyPanel: React.FC<ClientSurveyPanelProps> = ({
             {/* Pytanie 7: Daty L4 i porodu */}
             <div className="grid grid-cols-1 gap-4 border-t border-[#E1E6EF] pt-5 sm:grid-cols-2">
               <div>
-                <label
-                  htmlFor="expected-birth-date"
-                  className="block font-display text-sm font-semibold text-[#1C244B]"
-                >
-                  Przewidywany termin porodu / przyjęcia dziecka
-                </label>
+                <div className="flex items-center gap-2">
+                  <label
+                    htmlFor="expected-birth-date"
+                    className="font-display text-sm font-semibold text-[#1C244B]"
+                  >
+                    Przewidywany termin porodu / przyjęcia dziecka
+                  </label>
+                  <FieldInfoButton helpKey="expectedBirthDate" />
+                </div>
                 <input
                   id="expected-birth-date"
                   type="date"
@@ -212,12 +229,15 @@ export const ClientSurveyPanel: React.FC<ClientSurveyPanelProps> = ({
               </div>
 
               <div>
-                <label
-                  htmlFor="planned-l4-date"
-                  className="block font-display text-sm font-semibold text-[#1C244B]"
-                >
-                  Planowane przejście na L4 w ciąży (opcjonalnie)
-                </label>
+                <div className="flex items-center gap-2">
+                  <label
+                    htmlFor="planned-l4-date"
+                    className="font-display text-sm font-semibold text-[#1C244B]"
+                  >
+                    Planowane przejście na L4 w ciąży (opcjonalnie)
+                  </label>
+                  <FieldInfoButton helpKey="plannedL4Date" />
+                </div>
                 <div className="mt-1.5 flex items-center gap-2">
                   <input
                     id="planned-l4-date"
@@ -243,13 +263,13 @@ export const ClientSurveyPanel: React.FC<ClientSurveyPanelProps> = ({
               </div>
             </div>
 
-            {validationError && (
+            {stepIssues.length > 0 && (
               <div
                 role="alert"
                 className="flex items-start gap-2.5 border border-red-300 bg-red-50 p-3.5 text-xs text-red-900"
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" aria-hidden="true" />
-                <span>{validationError}</span>
+                <span>{stepIssues[0].message}</span>
               </div>
             )}
           </div>
@@ -259,8 +279,7 @@ export const ClientSurveyPanel: React.FC<ClientSurveyPanelProps> = ({
             <button
               type="button"
               onClick={onNextStep}
-              disabled={Boolean(validationError)}
-              className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 bg-[#0141E4] px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-[#1C244B] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 bg-[#0141E4] px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-[#1C244B] sm:w-auto"
             >
               <span>Dalej: Kod ZUS i składki</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -286,9 +305,12 @@ export const ClientSurveyPanel: React.FC<ClientSurveyPanelProps> = ({
           <div className="mt-6 space-y-5">
             {/* Pytanie 3: Kod tytułu ubezpieczenia */}
             <fieldset>
-              <legend className="font-display text-sm font-semibold text-[#1C244B]">
-                Aktualny kod tytułu ubezpieczenia ZUS
-              </legend>
+              <div className="flex items-center gap-2">
+                <legend className="font-display text-sm font-semibold text-[#1C244B]">
+                  Aktualny kod tytułu ubezpieczenia ZUS
+                </legend>
+                <FieldInfoButton helpKey="insuranceCode" />
+              </div>
               <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {INSURANCE_CODE_LIST.map((code) => {
                   const meta = INSURANCE_CODE_META[code];
@@ -322,17 +344,35 @@ export const ClientSurveyPanel: React.FC<ClientSurveyPanelProps> = ({
               <p className="mt-2 text-xs leading-relaxed text-[#69727D]">
                 {INSURANCE_CODE_META[input.insuranceCode].description}
               </p>
+
+              {!input.hasVoluntarySickness && INSURANCE_CODE_META[input.insuranceCode].allowsSickness && (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
+                  <span>
+                    W Kroku 1 wyłączono dobrowolną składkę chorobową — pole podstawy jest zablokowane.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onUpdate({ hasVoluntarySickness: true })}
+                    className="min-h-[36px] bg-[#0141E4] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#1C244B]"
+                  >
+                    Włącz dobrowolne chorobowe
+                  </button>
+                </div>
+              )}
             </fieldset>
 
             {/* Szybka podstawa + średni dochód */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <label
-                  htmlFor="quick-monthly-base"
-                  className="block font-display text-sm font-semibold text-[#1C244B]"
-                >
-                  Zadeklarowana miesięczna podstawa chorobowego (zł)
-                </label>
+                <div className="flex items-center gap-2">
+                  <label
+                    htmlFor="quick-monthly-base"
+                    className="font-display text-sm font-semibold text-[#1C244B]"
+                  >
+                    Zadeklarowana miesięczna podstawa chorobowego (zł)
+                  </label>
+                  <FieldInfoButton helpKey="quickMonthlyBase" />
+                </div>
                 <input
                   id="quick-monthly-base"
                   type="number"
@@ -352,12 +392,15 @@ export const ClientSurveyPanel: React.FC<ClientSurveyPanelProps> = ({
               </div>
 
               <div>
-                <label
-                  htmlFor="average-monthly-income"
-                  className="block font-display text-sm font-semibold text-[#1C244B]"
-                >
-                  Średniomiesięczny dochód z działalności (zł)
-                </label>
+                <div className="flex items-center gap-2">
+                  <label
+                    htmlFor="average-monthly-income"
+                    className="font-display text-sm font-semibold text-[#1C244B]"
+                  >
+                    Średniomiesięczny dochód z działalności (zł)
+                  </label>
+                  <FieldInfoButton helpKey="averageMonthlyIncome" />
+                </div>
                 <input
                   id="average-monthly-income"
                   type="number"
@@ -377,12 +420,15 @@ export const ClientSurveyPanel: React.FC<ClientSurveyPanelProps> = ({
 
             {input.insuranceCode === '0590' && (
               <div className="border border-[#E1E6EF] bg-[#F3F5F8] p-4">
-                <label
-                  htmlFor="min-base-0590"
-                  className="block font-display text-sm font-semibold text-[#1C244B]"
-                >
-                  Indywidualna najniższa podstawa dla kodu 05 90 (Mały ZUS Plus, zł)
-                </label>
+                <div className="flex items-center gap-2">
+                  <label
+                    htmlFor="min-base-0590"
+                    className="font-display text-sm font-semibold text-[#1C244B]"
+                  >
+                    Indywidualna najniższa podstawa dla kodu 05 90 (Mały ZUS Plus, zł)
+                  </label>
+                  <FieldInfoButton helpKey="individualMinBase0590" />
+                </div>
                 <input
                   id="min-base-0590"
                   type="number"
@@ -398,6 +444,16 @@ export const ClientSurveyPanel: React.FC<ClientSurveyPanelProps> = ({
                   Wyliczona z dochodu za poprzedni rok (pomiędzy 30% min. wynagrodzenia a 60%
                   prognozowanego wynagrodzenia — pkt 354 przykład 2).
                 </p>
+              </div>
+            )}
+
+            {stepIssues.length > 0 && (
+              <div
+                role="alert"
+                className="flex items-start gap-2.5 border border-red-300 bg-red-50 p-3.5 text-xs text-red-900"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" aria-hidden="true" />
+                <span>{stepIssues[0].message}</span>
               </div>
             )}
 
@@ -491,9 +547,12 @@ export const ClientSurveyPanel: React.FC<ClientSurveyPanelProps> = ({
           <div className="mt-6 space-y-5">
             {/* Wariant główny */}
             <fieldset>
-              <legend className="font-display text-sm font-semibold text-[#1C244B]">
-                Główny wariant wypłaty zasiłku (pkt 168–171)
-              </legend>
+              <div className="flex items-center gap-2">
+                <legend className="font-display text-sm font-semibold text-[#1C244B]">
+                  Główny wariant wypłaty zasiłku (pkt 168–171)
+                </legend>
+                <FieldInfoButton helpKey="activeVariant" />
+              </div>
               <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {(
                   [
@@ -540,9 +599,12 @@ export const ClientSurveyPanel: React.FC<ClientSurveyPanelProps> = ({
 
             {/* Liczba dzieci */}
             <fieldset>
-              <legend className="font-display text-sm font-semibold text-[#1C244B]">
-                Liczba dzieci przy jednym porodzie / przyjęciu (pkt 108, 129)
-              </legend>
+              <div className="flex items-center gap-2">
+                <legend className="font-display text-sm font-semibold text-[#1C244B]">
+                  Liczba dzieci przy jednym porodzie / przyjęciu (pkt 108, 129)
+                </legend>
+                <FieldInfoButton helpKey="childrenCount" />
+              </div>
               <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
                 {CHILDREN_OPTIONS.map((option) => {
                   const active = input.childrenCount === option.value;
@@ -567,9 +629,12 @@ export const ClientSurveyPanel: React.FC<ClientSurveyPanelProps> = ({
 
             {/* Jakie warianty uwzględnić w wyliczeniach */}
             <fieldset className="border-t border-[#E1E6EF] pt-5">
-              <legend className="font-display text-sm font-semibold text-[#1C244B]">
-                Jakie elementy uwzględnić w raporcie i porównaniu?
-              </legend>
+              <div className="flex items-center gap-2">
+                <legend className="font-display text-sm font-semibold text-[#1C244B]">
+                  Jakie elementy uwzględnić w raporcie i porównaniu?
+                </legend>
+                <FieldInfoButton helpKey="secondParent9Weeks" />
+              </div>
               <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 border border-[#E1E6EF] bg-white px-3.5 py-2.5 text-sm text-[#1F242E]">
                   <input
@@ -641,6 +706,20 @@ export const ClientSurveyPanel: React.FC<ClientSurveyPanelProps> = ({
               </div>
             </fieldset>
 
+            {issues.length > 0 && (
+              <div
+                role="alert"
+                className="flex items-start gap-2.5 border border-red-300 bg-red-50 p-3.5 text-xs text-red-900"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" aria-hidden="true" />
+                <span>
+                  Wykryto {issues.length}{' '}
+                  {issues.length === 1 ? 'problem do poprawy' : 'problemy do poprawy'} — kliknij
+                  „Oblicz i zobacz wynik”, aby zobaczyć dokładną listę brakujących pól.
+                </span>
+              </div>
+            )}
+
             {/* Odnośnik do okna bocznego: Urlopy specjalne i podatki PIT */}
             <div className="border-t border-[#E1E6EF] pt-5">
               <button
@@ -675,8 +754,7 @@ export const ClientSurveyPanel: React.FC<ClientSurveyPanelProps> = ({
             <button
               type="button"
               onClick={onNextStep}
-              disabled={Boolean(validationError)}
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 bg-[#0141E4] px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-[#1C244B] disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 bg-[#0141E4] px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-[#1C244B]"
             >
               <span>Oblicz i zobacz wynik</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -703,9 +781,12 @@ export const SpecialCasesDrawerContent: React.FC<DrawerSubformProps> = ({ input,
 
       {/* Ciągłość z innego tytułu */}
       <section className="space-y-3 border border-[#E1E6EF] bg-[#F3F5F8] p-4">
-        <h3 className="font-display text-sm font-semibold text-[#1C244B]">
-          Poprzednie ubezpieczenie chorobowe z innego tytułu (pkt 16, 356, 358–361)
-        </h3>
+        <div className="flex items-center gap-2">
+          <h3 className="font-display text-sm font-semibold text-[#1C244B]">
+            Poprzednie ubezpieczenie chorobowe z innego tytułu (pkt 16, 356, 358–361)
+          </h3>
+          <FieldInfoButton helpKey="priorTitleContinuity" />
+        </div>
         <label className="flex min-h-[44px] cursor-pointer items-start gap-2.5">
           <input
             type="checkbox"
@@ -737,7 +818,7 @@ export const SpecialCasesDrawerContent: React.FC<DrawerSubformProps> = ({ input,
                 value={input.priorTitleFullMonths}
                 onChange={(e) =>
                   onUpdate({
-                    priorTitleFullMonths: Math.min(12, Math.max(0, Number(e.target.value) || 0)),
+                    priorTitleFullMonths: Math.min(12, Math.max(0, Math.floor(Number(e.target.value) || 0))),
                   })
                 }
                 className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3 font-mono text-sm text-[#1F242E]"
@@ -771,9 +852,12 @@ export const SpecialCasesDrawerContent: React.FC<DrawerSubformProps> = ({ input,
 
       {/* Przerwy w dobrowolnym ubezpieczeniu chorobowym */}
       <section className="space-y-3 border border-[#E1E6EF] bg-white p-4">
-        <h3 className="font-display text-sm font-semibold text-[#1C244B]">
-          Przerwa w dobrowolnym ubezpieczeniu chorobowym (pkt 341, 357)
-        </h3>
+        <div className="flex items-center gap-2">
+          <h3 className="font-display text-sm font-semibold text-[#1C244B]">
+            Przerwa w dobrowolnym ubezpieczeniu chorobowym (pkt 341, 357)
+          </h3>
+          <FieldInfoButton helpKey="gapType" />
+        </div>
         <select
           aria-label="Rodzaj przerwy w ubezpieczeniu chorobowym"
           value={input.gapType}
@@ -795,9 +879,12 @@ export const SpecialCasesDrawerContent: React.FC<DrawerSubformProps> = ({ input,
 
       {/* Przerwa między L4 w ciąży a porodem */}
       <section className="space-y-3 border border-[#E1E6EF] bg-white p-4">
-        <h3 className="font-display text-sm font-semibold text-[#1C244B]">
-          Przerwa między L4 w ciąży a dniem porodu (pkt 368 vs pkt 373)
-        </h3>
+        <div className="flex items-center gap-2">
+          <h3 className="font-display text-sm font-semibold text-[#1C244B]">
+            Przerwa między L4 w ciąży a dniem porodu (pkt 368 vs pkt 373)
+          </h3>
+          <FieldInfoButton helpKey="gapBetweenL4AndBirth" />
+        </div>
         <select
           aria-label="Przerwa między L4 a porodem"
           value={input.gapBetweenL4AndBirth}
@@ -818,9 +905,13 @@ export const SpecialCasesDrawerContent: React.FC<DrawerSubformProps> = ({ input,
 
       {/* Zadłużenie, pkt 355, wyjątki wyczekiwania i ustanie tytułu */}
       <section className="space-y-2.5 border border-[#E1E6EF] bg-white p-4">
-        <h3 className="font-display text-sm font-semibold text-[#1C244B]">
-          Zadłużenie ZUS, wyjątki wyczekiwania i pkt 355
-        </h3>
+        <div className="flex items-center gap-2">
+          <h3 className="font-display text-sm font-semibold text-[#1C244B]">
+            Zadłużenie ZUS, wyjątki wyczekiwania i pkt 355
+          </h3>
+          <FieldInfoButton helpKey="zusDebt" />
+          <FieldInfoButton helpKey="rulePkt355" />
+        </div>
 
         <label className="flex min-h-[44px] cursor-pointer items-start gap-2.5 py-1">
           <input
@@ -904,9 +995,12 @@ export const LeaveTaxDrawerContent: React.FC<DrawerSubformProps> = ({ input, onU
 
       {/* Tytuł do urlopu */}
       <section className="space-y-3 border border-[#E1E6EF] bg-[#F3F5F8] p-4">
-        <h3 className="font-display text-sm font-semibold text-[#1C244B]">
-          Podstawa prawa do zasiłku macierzyńskiego
-        </h3>
+        <div className="flex items-center gap-2">
+          <h3 className="font-display text-sm font-semibold text-[#1C244B]">
+            Podstawa prawa do zasiłku macierzyńskiego
+          </h3>
+          <FieldInfoButton helpKey="leaveBasisType" />
+        </div>
         <select
           aria-label="Podstawa prawa do urlopu"
           value={input.leaveBasisType}
@@ -925,12 +1019,15 @@ export const LeaveTaxDrawerContent: React.FC<DrawerSubformProps> = ({ input, onU
 
         {input.leaveBasisType === 'birth' && (
           <div>
-            <label
-              htmlFor="weeks-before-birth"
-              className="block text-xs font-medium text-[#1C244B]"
-            >
-              Tygodnie urlopu macierzyńskiego przed przewidywanym porodem (0–6 tyg., pkt 108, 172)
-            </label>
+            <div className="flex items-center gap-2">
+              <label
+                htmlFor="weeks-before-birth"
+                className="text-xs font-medium text-[#1C244B]"
+              >
+                Tygodnie urlopu macierzyńskiego przed przewidywanym porodem (0–6 tyg., pkt 108, 172)
+              </label>
+              <FieldInfoButton helpKey="weeksBeforeBirth" />
+            </div>
             <input
               id="weeks-before-birth"
               type="number"
@@ -939,7 +1036,10 @@ export const LeaveTaxDrawerContent: React.FC<DrawerSubformProps> = ({ input, onU
               value={input.maternityWeeksBeforeBirth}
               onChange={(e) =>
                 onUpdate({
-                  maternityWeeksBeforeBirth: Math.min(6, Math.max(0, Number(e.target.value) || 0)),
+                  maternityWeeksBeforeBirth: Math.min(
+                    6,
+                    Math.max(0, Math.floor(Number(e.target.value) || 0))
+                  ),
                 })
               }
               className="mt-1 min-h-[44px] w-28 border border-[#E1E6EF] bg-white px-3 font-mono text-sm text-[#1F242E]"
@@ -950,9 +1050,12 @@ export const LeaveTaxDrawerContent: React.FC<DrawerSubformProps> = ({ input, onU
 
       {/* Opcje urlopowe szczególne */}
       <section className="space-y-2.5 border border-[#E1E6EF] bg-white p-4">
-        <h3 className="font-display text-sm font-semibold text-[#1C244B]">
-          Szczególne uprawnienia urlopowe
-        </h3>
+        <div className="flex items-center gap-2">
+          <h3 className="font-display text-sm font-semibold text-[#1C244B]">
+            Szczególne uprawnienia urlopowe
+          </h3>
+          <FieldInfoButton helpKey="specialLeaves" />
+        </div>
 
         <label className="flex min-h-[44px] cursor-pointer items-start gap-2.5 py-1">
           <input
@@ -963,7 +1066,8 @@ export const LeaveTaxDrawerContent: React.FC<DrawerSubformProps> = ({ input, onU
           />
           <span className="text-xs leading-relaxed text-[#1F242E]">
             <strong>Ustawa „Za życiem”</strong> (zaświadczenie z art. 4 ust. 3) — urlop rodzicielski
-            wydłużony do 65 tygodni (1 dziecko) lub 67 tygodni (poród mnogi) (pkt 130, 133).
+            wydłużony do 65 tygodni (1 dziecko), 67 tygodni (poród mnogi) lub 62 tygodni (przyjęcie
+            przed limitem wieku) (pkt 130, 133).
           </span>
         </label>
 
@@ -997,9 +1101,12 @@ export const LeaveTaxDrawerContent: React.FC<DrawerSubformProps> = ({ input, onU
 
       {/* Podatek dochodowy PIT i równoległy tytuł */}
       <section className="space-y-4 border border-[#E1E6EF] bg-white p-4">
-        <h3 className="font-display text-sm font-semibold text-[#1C244B]">
-          Zaliczka PIT i podwyższenie do 1.000 zł (pkt 184, 193–195)
-        </h3>
+        <div className="flex items-center gap-2">
+          <h3 className="font-display text-sm font-semibold text-[#1C244B]">
+            Zaliczka PIT i podwyższenie do 1.000 zł (pkt 184, 193–195)
+          </h3>
+          <FieldInfoButton helpKey="pitAndTopUp" />
+        </div>
 
         <div>
           <span className="block text-xs font-medium text-[#1C244B]">
@@ -1053,7 +1160,7 @@ export const LeaveTaxDrawerContent: React.FC<DrawerSubformProps> = ({ input, onU
                 htmlFor="tax-reduction-amount"
                 className="block text-xs font-medium text-[#69727D]"
               >
-                Miesięczna kwota zmniejszająca podatek (domyślnie 300 zł)
+                Miesięczna kwota zmniejszająca podatek (0–300 zł, domyślnie 300 zł)
               </label>
               <input
                 id="tax-reduction-amount"
@@ -1063,7 +1170,9 @@ export const LeaveTaxDrawerContent: React.FC<DrawerSubformProps> = ({ input, onU
                 step="50"
                 value={input.taxReductionAmount}
                 onChange={(e) =>
-                  onUpdate({ taxReductionAmount: Math.max(0, Number(e.target.value) || 0) })
+                  onUpdate({
+                    taxReductionAmount: Math.min(300, Math.max(0, Number(e.target.value) || 0)),
+                  })
                 }
                 className="mt-1 min-h-[44px] w-32 border border-[#E1E6EF] bg-white px-3 text-right font-mono text-sm text-[#1F242E]"
               />

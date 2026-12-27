@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { CalendarRange, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { AlertCircle, CalendarRange, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import {
   ContributionPeriod,
   InsuranceCode,
@@ -12,6 +12,7 @@ import {
   getDefaultMinBaseForCode,
   getReferenceBasesForYear,
 } from '../utils/maternityCalculator';
+import { FieldInfoButton } from './FieldInfoButton';
 
 interface TwelveMonthsTableProps {
   entries: MonthlyBaseEntry[];
@@ -79,6 +80,10 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
   };
 
   const handleResetToMinimum = () => {
+    const defaultMin = getDefaultMinBaseForCode(insuranceCode, defaultYear, {
+      declaredAtLeast60Always,
+      individualMinBase0590,
+    });
     const next = entries.map((entry) => {
       const year = Number(entry.monthKey.slice(0, 4)) || defaultYear;
       const minBase = getDefaultMinBaseForCode(insuranceCode, year, {
@@ -91,6 +96,7 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
         baseAmount: entry.hasSickness ? minBase : 0,
       };
     });
+    setBulkAmount(String(defaultMin));
     onChangeEntries(next);
   };
 
@@ -107,7 +113,7 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
       return {
         ...entry,
         hasSickness: active,
-        monthStatus: active ? entry.monthStatus : 'full',
+        monthStatus: active ? (entry.hasSickness ? entry.monthStatus : 'full') : 'partial',
         baseAmount: active ? (entry.baseAmount > 0 ? entry.baseAmount : minBase) : 0,
         minStatutoryBase: minBase,
       };
@@ -185,7 +191,8 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
           <div>
             <h3 className="flex items-center gap-2 font-display text-sm font-semibold text-[#1C244B]">
               <CalendarRange className="h-4 w-4 text-[#0141E4]" aria-hidden="true" />
-              Okresy opłacania składek (zmiany kodu lub podstawy)
+              <span>Okresy opłacania składek (zmiany kodu lub podstawy)</span>
+              <FieldInfoButton helpKey="contributionPeriods" />
             </h3>
             <p className="mt-1 text-xs leading-relaxed text-[#69727D]">
               Jeśli w ostatnich 12 miesiącach zmieniałaś kod ZUS (np. z 05 70 na 05 10 lub 05 90)
@@ -282,6 +289,19 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
                 </div>
               </div>
             ))}
+
+            {contributionPeriods.some((p) => p.fromMonth && p.toMonth && p.fromMonth > p.toMonth) && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 border border-red-300 bg-red-50 p-3 text-xs text-red-900"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" aria-hidden="true" />
+                <span>
+                  W co najmniej jednym okresie miesiąc początkowy („Od”) jest późniejszy niż końcowy
+                  („Do”). Popraw zakres przed zastosowaniem do tabeli.
+                </span>
+              </div>
+            )}
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <button
@@ -388,15 +408,18 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
                   <input
                     type="checkbox"
                     checked={entry.hasSickness}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      const checked = e.target.checked;
                       handleEntryUpdate(idx, {
-                        hasSickness: e.target.checked,
-                        baseAmount:
-                          e.target.checked && entry.baseAmount === 0
-                            ? entry.minStatutoryBase
-                            : entry.baseAmount,
-                      })
-                    }
+                        hasSickness: checked,
+                        monthStatus: checked ? 'full' : 'partial',
+                        baseAmount: checked
+                          ? entry.baseAmount > 0
+                            ? entry.baseAmount
+                            : entry.minStatutoryBase
+                          : 0,
+                      });
+                    }}
                     className="h-4 w-4 accent-[#0141E4]"
                   />
                   <span className="font-display text-sm font-semibold text-[#1C244B]">
@@ -421,12 +444,15 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
               {entry.hasSickness && (
                 <div className="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-12">
                   <div className="sm:col-span-5">
-                    <label
-                      htmlFor={`status-${entry.monthKey}`}
-                      className="block text-xs text-[#69727D]"
-                    >
-                      Status miesiąca (pkt 343, 353)
-                    </label>
+                    <div className="flex items-center gap-1.5">
+                      <label
+                        htmlFor={`status-${entry.monthKey}`}
+                        className="block text-xs text-[#69727D]"
+                      >
+                        Status miesiąca (pkt 343, 353)
+                      </label>
+                      {idx === 0 && <FieldInfoButton helpKey="monthStatus" />}
+                    </div>
                     <select
                       id={`status-${entry.monthKey}`}
                       value={entry.monthStatus}
@@ -464,12 +490,15 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
                   </div>
 
                   <div className="sm:col-span-3">
-                    <label
-                      htmlFor={`min-${entry.monthKey}`}
-                      className="block text-xs text-[#69727D]"
-                    >
-                      Najniższa (pkt 354)
-                    </label>
+                    <div className="flex items-center gap-1.5">
+                      <label
+                        htmlFor={`min-${entry.monthKey}`}
+                        className="block text-xs text-[#69727D]"
+                      >
+                        Najniższa (pkt 354)
+                      </label>
+                      {idx === 0 && <FieldInfoButton helpKey="minStatutoryBase" />}
+                    </div>
                     <input
                       id={`min-${entry.monthKey}`}
                       type="number"

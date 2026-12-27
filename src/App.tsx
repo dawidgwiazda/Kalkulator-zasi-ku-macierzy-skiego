@@ -1,9 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   BookmarkPlus,
   Calculator,
-  CalendarDays,
   FileCheck2,
   Lock,
   RotateCcw,
@@ -22,16 +21,20 @@ import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButto
 import { ResultsSummaryPanel } from './components/ResultsSummaryPanel';
 import { SideDrawer } from './components/SideDrawer';
 import { TwelveMonthsTable } from './components/TwelveMonthsTable';
+import { ValidationModal } from './components/ValidationModal';
 import { ZusDocumentsDrawer } from './components/ZusDocumentsDrawer';
 import {
   InsuranceCode,
   INSURANCE_CODE_META,
   SurveyCalculatorInput,
+  ValidationIssue,
   calculateMaternityBenefit,
   createDefaultSurveyInput,
   formatPLN,
   generateLast12Months,
   getDefaultMinBaseForCode,
+  getEffectiveReferenceDate,
+  validateSurveyInputDetailed,
 } from './utils/maternityCalculator';
 import {
   SavedScenario,
@@ -76,17 +79,32 @@ export function App() {
   const [savedScenarios, setSavedScenarios] = useState<SavedScenario[]>(() => loadSavedScenarios());
   const [saveName, setSaveName] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [validationModalIssues, setValidationModalIssues] = useState<ValidationIssue[]>([]);
+  const toastTimerRef = useRef<number | null>(null);
 
+  const validation = useMemo(() => validateSurveyInputDetailed(input), [input]);
   const result = useMemo(() => calculateMaternityBenefit(input), [input]);
 
-  const referenceDateISO = input.plannedL4Date || input.expectedBirthDate;
+  const referenceDateISO = useMemo(() => getEffectiveReferenceDate(input), [input]);
 
   const showToast = (message: string) => {
     setToastMessage(message);
-    window.setTimeout(() => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
       setToastMessage((prev) => (prev === message ? null : prev));
+      toastTimerRef.current = null;
     }, 3200);
   };
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!isUnlocked || typeof window === 'undefined') return;
@@ -101,16 +119,23 @@ export function App() {
   const handleUpdateInput = (patch: Partial<SurveyCalculatorInput>) => {
     setInput((prev) => {
       const next: SurveyCalculatorInput = { ...prev, ...patch };
+      const l4VariantChanged =
+        patch.selectedVariants !== undefined &&
+        patch.selectedVariants.l4Pregnancy !== prev.selectedVariants.l4Pregnancy;
       const shouldRegenerateMonths =
         patch.expectedBirthDate !== undefined ||
         patch.plannedL4Date !== undefined ||
         patch.hasVoluntarySickness !== undefined ||
         patch.sicknessStartDate !== undefined ||
         patch.declaredAtLeast60Always !== undefined ||
-        patch.individualMinBase0590 !== undefined;
+        patch.individualMinBase0590 !== undefined ||
+        patch.gapBetweenL4AndBirth !== undefined ||
+        patch.leaveBasisType !== undefined ||
+        patch.maternityWeeksBeforeBirth !== undefined ||
+        l4VariantChanged;
 
       if (shouldRegenerateMonths && !patch.monthlyBases) {
-        const nextRefDate = next.plannedL4Date || next.expectedBirthDate;
+        const nextRefDate = getEffectiveReferenceDate(next);
         const preserveExisting =
           patch.hasVoluntarySickness === undefined &&
           patch.sicknessStartDate === undefined &&
@@ -135,9 +160,14 @@ export function App() {
   const handleCodeChange = (code: InsuranceCode) => {
     setInput((prev) => {
       const allowsSickness = INSURANCE_CODE_META[code].allowsSickness;
-      const nextHasSickness = allowsSickness ? prev.hasVoluntarySickness : false;
-      const refDate = prev.plannedL4Date || prev.expectedBirthDate;
-      const year = Number(refDate.slice(0, 4)) || 2025;
+      const switchingFromNoSicknessCode = !INSURANCE_CODE_META[prev.insuranceCode].allowsSickness;
+      const nextHasSickness = allowsSickness
+        ? switchingFromNoSicknessCode
+          ? true
+          : prev.hasVoluntarySickness
+        : false;
+      const refDate = getEffectiveReferenceDate(prev);
+      const year = Number(refDate.slice(0, 4)) || 2026;
       const minBase = getDefaultMinBaseForCode(code, year, {
         declaredAtLeast60Always: prev.declaredAtLeast60Always,
         individualMinBase0590: prev.individualMinBase0590,
@@ -149,13 +179,14 @@ export function App() {
         insuranceCode: code,
         declaredAtLeast60Always: prev.declaredAtLeast60Always,
         individualMinBase0590: prev.individualMinBase0590,
-        periods: prev.contributionPeriods,
+        periods: [],
       });
 
       return {
         ...prev,
         insuranceCode: code,
         hasVoluntarySickness: nextHasSickness,
+        contributionPeriods: [],
         currentMonthDeclaredBase: nextHasSickness ? minBase : 0,
         monthlyBases: regenerated,
       };
@@ -163,17 +194,20 @@ export function App() {
   };
 
   const handleQuickBaseChange = (amount: number) => {
+    const safeAmount = Number.isFinite(amount) && amount >= 0 ? amount : 0;
     setInput((prev) => ({
       ...prev,
-      currentMonthDeclaredBase: amount,
+      contributionPeriods: [],
+      currentMonthDeclaredBase: safeAmount,
       monthlyBases: prev.monthlyBases.map((entry) =>
-        entry.hasSickness ? { ...entry, baseAmount: amount } : entry
+        entry.hasSickness ? { ...entry, baseAmount: safeAmount } : entry
       ),
     }));
   };
 
   const handleResetAll = () => {
     setInput(createDefaultSurveyInput());
+    setValidationModalIssues([]);
     setStep(1);
     showToast('Przywrócono domyślne dane przykładowe.');
   };
@@ -220,10 +254,37 @@ export function App() {
     persistSavedScenarios(updated);
   };
 
-  const goToStep = (nextStep: WizardStep) => {
+  const goToStep = (nextStep: WizardStep, options?: { validateCurrentStep?: boolean }) => {
+    if (nextStep === 4) {
+      if (!validation.isValid) {
+        setValidationModalIssues(validation.issues);
+        return;
+      }
+    } else if (options?.validateCurrentStep && step !== 4) {
+      const currentStepIssues = validation.issues.filter((issue) => issue.step === step);
+      if (currentStepIssues.length > 0) {
+        setValidationModalIssues(currentStepIssues);
+        return;
+      }
+    }
     setStep(nextStep);
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handleJumpToIssue = (issue: ValidationIssue) => {
+    setValidationModalIssues([]);
+    setStep(issue.step);
+    setActiveDrawer(issue.drawer ?? null);
+    if (issue.fieldId && typeof window !== 'undefined') {
+      window.setTimeout(() => {
+        const el = document.getElementById(issue.fieldId as string);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          el.focus();
+        }
+      }, 120);
     }
   };
 
@@ -369,11 +430,12 @@ export function App() {
               <ClientSurveyPanel
                 step={step}
                 input={input}
+                issues={validation.issues}
                 onUpdate={handleUpdateInput}
                 onQuickBaseChange={handleQuickBaseChange}
                 onCodeChange={handleCodeChange}
                 onPrevStep={() => goToStep((step - 1) as WizardStep)}
-                onNextStep={() => goToStep((step + 1) as WizardStep)}
+                onNextStep={() => goToStep((step + 1) as WizardStep, { validateCurrentStep: true })}
                 onOpenDrawer={(drawer) => setActiveDrawer(drawer)}
               />
             </div>
@@ -559,7 +621,7 @@ export function App() {
         </div>
       </section>
 
-      {/* OKNA BOCZNE (Slide-Over Drawers) */}
+      {/* OKNA BOCZNE (Slide-Over Drawers — leniwe renderowanie zawartości) */}
       <SideDrawer
         open={activeDrawer === 'months'}
         onClose={() => setActiveDrawer(null)}
@@ -567,18 +629,20 @@ export function App() {
         title="Podstawa wymiaru za 12 miesięcy i okresy składek"
         subtitle="Edytuj poszczególne miesiące, zmiany kodów ZUS oraz statusy miesięcy (pkt 339–355)."
       >
-        <TwelveMonthsTable
-          entries={input.monthlyBases}
-          contributionPeriods={input.contributionPeriods}
-          insuranceCode={input.insuranceCode}
-          hasVoluntarySickness={input.hasVoluntarySickness}
-          sicknessStartDate={input.sicknessStartDate}
-          declaredAtLeast60Always={input.declaredAtLeast60Always}
-          individualMinBase0590={input.individualMinBase0590}
-          referenceDateISO={referenceDateISO}
-          onChangeEntries={(monthlyBases) => handleUpdateInput({ monthlyBases })}
-          onChangePeriods={(contributionPeriods) => handleUpdateInput({ contributionPeriods })}
-        />
+        {activeDrawer === 'months' && (
+          <TwelveMonthsTable
+            entries={input.monthlyBases}
+            contributionPeriods={input.contributionPeriods}
+            insuranceCode={input.insuranceCode}
+            hasVoluntarySickness={input.hasVoluntarySickness}
+            sicknessStartDate={input.sicknessStartDate}
+            declaredAtLeast60Always={input.declaredAtLeast60Always}
+            individualMinBase0590={input.individualMinBase0590}
+            referenceDateISO={referenceDateISO}
+            onChangeEntries={(monthlyBases) => handleUpdateInput({ monthlyBases })}
+            onChangePeriods={(contributionPeriods) => handleUpdateInput({ contributionPeriods })}
+          />
+        )}
       </SideDrawer>
 
       <SideDrawer
@@ -587,7 +651,9 @@ export function App() {
         title="Przerwy, ciągłość, zadłużenie ZUS i przypadki szczególne"
         subtitle="Wszystkie wyjątkowe sytuacje z Komentarza ZUS (pkt 13–52, 341–373)."
       >
-        <SpecialCasesDrawerContent input={input} onUpdate={handleUpdateInput} />
+        {activeDrawer === 'specialCases' && (
+          <SpecialCasesDrawerContent input={input} onUpdate={handleUpdateInput} />
+        )}
       </SideDrawer>
 
       <SideDrawer
@@ -596,7 +662,9 @@ export function App() {
         title="Urlopy specjalne i podatki PIT"
         subtitle="Przysposobienie, ustawa „Za życiem”, rezygnacja, urlop ojcowski, stawka PIT i ulgi."
       >
-        <LeaveTaxDrawerContent input={input} onUpdate={handleUpdateInput} />
+        {activeDrawer === 'leaveTax' && (
+          <LeaveTaxDrawerContent input={input} onUpdate={handleUpdateInput} />
+        )}
       </SideDrawer>
 
       <SideDrawer
@@ -606,7 +674,7 @@ export function App() {
         title="Wzór i szczegółowe wyliczenie podstawy ZUS"
         subtitle="Krok po kroku: odliczenie 13,71%, 1/12 nadwyżek, stawka dzienna, PIT i dopłata do 1.000 zł."
       >
-        <BasisFormulaDrawer input={input} result={result} />
+        {activeDrawer === 'formula' && <BasisFormulaDrawer input={input} result={result} />}
       </SideDrawer>
 
       <SideDrawer
@@ -616,11 +684,13 @@ export function App() {
         title="Harmonogram wypłat miesiąc po miesiącu"
         subtitle={`Aktywny wariant: ${activeVariantLabel}. Kwoty netto po zaliczce PIT.`}
       >
-        <MonthlyScheduleTable
-          rows={result.selected.schedule}
-          variantLabel={activeVariantLabel}
-          appliedMinimumTopUp={result.selected.appliedMinimumTopUp}
-        />
+        {activeDrawer === 'schedule' && (
+          <MonthlyScheduleTable
+            rows={result.selected.schedule}
+            variantLabel={activeVariantLabel}
+            appliedMinimumTopUp={result.selected.appliedMinimumTopUp}
+          />
+        )}
       </SideDrawer>
 
       <SideDrawer
@@ -629,7 +699,7 @@ export function App() {
         title="Dokumenty i terminy ZUS dla Twojej sytuacji"
         subtitle="Lista druków i terminów wynikająca wprost z Komentarza ZUS (sierpień 2023 r.)."
       >
-        <ZusDocumentsDrawer input={input} result={result} />
+        {activeDrawer === 'documents' && <ZusDocumentsDrawer input={input} result={result} />}
       </SideDrawer>
 
       <SideDrawer
@@ -639,44 +709,46 @@ export function App() {
         subtitle="Zapisywane lokalnie w Twojej przeglądarce — możesz porównywać różne scenariusze składek."
         footerNote="Dane są przechowywane wyłącznie na Twoim urządzeniu."
       >
-        <div className="space-y-6">
-          <form onSubmit={handleSaveScenario} className="space-y-3 border border-[#E1E6EF] bg-[#F3F5F8] p-4">
-            <label
-              htmlFor="scenario-name-input"
-              className="block font-display text-sm font-semibold text-[#1C244B]"
+        {activeDrawer === 'saved' && (
+          <div className="space-y-6">
+            <form
+              onSubmit={handleSaveScenario}
+              className="space-y-3 border border-[#E1E6EF] bg-[#F3F5F8] p-4"
             >
-              Zapisz bieżący scenariusz
-            </label>
-            <input
-              id="scenario-name-input"
-              type="text"
-              value={saveName}
-              onChange={(e) => setSaveName(e.target.value)}
-              placeholder="np. Pełny ZUS 0510 — podstawa 6000 zł"
-              className="min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3 text-sm text-[#1F242E] focus:border-[#0141E4] focus:outline-none"
-            />
-            <button
-              type="submit"
-              className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 bg-[#0141E4] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#1C244B]"
-            >
-              <BookmarkPlus className="h-4 w-4" aria-hidden="true" />
-              Zapisz wariant ({formatPLN(result.selected.phase1MonthlyNet30, 0)} / mies. netto)
-            </button>
-          </form>
+              <label
+                htmlFor="scenario-name-input"
+                className="block font-display text-sm font-semibold text-[#1C244B]"
+              >
+                Zapisz bieżący scenariusz
+              </label>
+              <input
+                id="scenario-name-input"
+                type="text"
+                value={saveName}
+                onChange={(e) => setSaveName(e.target.value)}
+                placeholder="np. Pełny ZUS 0510 — podstawa 6000 zł"
+                className="min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3 text-sm text-[#1F242E] focus:border-[#0141E4] focus:outline-none"
+              />
+              <button
+                type="submit"
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 bg-[#0141E4] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#1C244B]"
+              >
+                <BookmarkPlus className="h-4 w-4" aria-hidden="true" />
+                Zapisz wariant ({formatPLN(result.selected.phase1MonthlyNet30, 0)} / mies. netto)
+              </button>
+            </form>
 
-          <div className="space-y-2.5">
-            <h3 className="font-display text-sm font-semibold text-[#1C244B]">
-              Twoja lista ({savedScenarios.length})
-            </h3>
-            {savedScenarios.length === 0 ? (
-              <p className="border border-[#E1E6EF] bg-white p-4 text-xs text-[#69727D]">
-                Nie masz jeszcze zapisanych wariantów. Zapisz bieżące ustawienia powyżej, aby
-                wrócić do nich później.
-              </p>
-            ) : (
-              savedScenarios.map((item) => {
-                const preview = calculateMaternityBenefit(item.input);
-                return (
+            <div className="space-y-2.5">
+              <h3 className="font-display text-sm font-semibold text-[#1C244B]">
+                Twoja lista ({savedScenarios.length})
+              </h3>
+              {savedScenarios.length === 0 ? (
+                <p className="border border-[#E1E6EF] bg-white p-4 text-xs text-[#69727D]">
+                  Nie masz jeszcze zapisanych wariantów. Zapisz bieżące ustawienia powyżej, aby
+                  wrócić do nich później.
+                </p>
+              ) : (
+                savedScenarios.map((item) => (
                   <div
                     key={item.id}
                     className="flex items-center justify-between gap-3 border border-[#E1E6EF] bg-white p-3.5"
@@ -692,11 +764,11 @@ export function App() {
                       <span className="mt-0.5 block text-xs text-[#69727D]">
                         Kod {INSURANCE_CODE_META[item.input.insuranceCode].codeLabel} ·{' '}
                         <span className="font-mono tabular-nums text-[#0141E4]">
-                          {formatPLN(preview.selected.phase1MonthlyNet30)}/mies.
+                          {formatPLN(item.summary.phase1MonthlyNet30)}/mies.
                         </span>{' '}
                         · łącznie{' '}
                         <span className="font-mono tabular-nums">
-                          {formatPLN(preview.selected.totalPrimaryNet, 0)}
+                          {formatPLN(item.summary.totalPrimaryNet, 0)}
                         </span>
                       </span>
                     </button>
@@ -710,12 +782,19 @@ export function App() {
                       <Trash2 className="h-4 w-4" aria-hidden="true" />
                     </button>
                   </div>
-                );
-              })
-            )}
+                ))
+              )}
+            </div>
           </div>
-        </div>
+        )}
       </SideDrawer>
+
+      <ValidationModal
+        open={validationModalIssues.length > 0}
+        issues={validationModalIssues}
+        onClose={() => setValidationModalIssues([])}
+        onJumpToIssue={handleJumpToIssue}
+      />
 
       <OfflineIndicator />
     </div>

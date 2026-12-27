@@ -154,6 +154,7 @@ export interface MonthlyPayoutRow {
   monthKey: string;
   monthLabel: string;
   phase: SchedulePhase;
+  phases: ('maternity' | 'parental' | 'secondParent')[];
   phaseLabel: string;
   rateLabel: string;
   days: number;
@@ -163,6 +164,21 @@ export interface MonthlyPayoutRow {
   topUp: number;
   net: number;
   includesSecondParent: boolean;
+}
+
+export interface ValidationIssue {
+  id: string;
+  step: 1 | 2 | 3;
+  drawer?: 'months' | 'specialCases' | 'leaveTax';
+  fieldId?: string;
+  fieldLabel: string;
+  message: string;
+  hint: string;
+}
+
+export interface DetailedValidationResult {
+  isValid: boolean;
+  issues: ValidationIssue[];
 }
 
 export interface L4Summary {
@@ -190,6 +206,7 @@ export interface BasisBreakdown {
   eligibleForMaternityZus: boolean;
   blockedByDebt: boolean;
   countedFullMonths: number;
+  streakCalendarMonths: number;
   effectiveMonthsForExcess: number;
   excludedHalfMonthsCount: number;
   gapDetected: boolean;
@@ -490,16 +507,59 @@ export function diffDaysISO(startISO: string, endISO: string): number {
   return Math.floor((end - start) / (1000 * 60 * 60 * 24));
 }
 
+const FALLBACK_ISO_DATE = '2026-10-15';
+
+export function isValidISODate(iso: string | undefined | null): boolean {
+  if (!iso || typeof iso !== 'string') return false;
+  try {
+    parseISODateUTC(iso);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function safeISODate(iso: string | undefined | null, fallback = FALLBACK_ISO_DATE): string {
+  return isValidISODate(iso) ? (iso as string).trim() : fallback;
+}
+
 export function formatPolishDate(iso: string): string {
+  if (!isValidISODate(iso)) return '—';
   const d = parseISODateUTC(iso);
   return `${d.getUTCDate()} ${POLISH_MONTHS_GENITIVE[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 }
 
 export function formatShortPolishDate(iso: string): string {
+  if (!isValidISODate(iso)) return '—';
   const d = parseISODateUTC(iso);
   const day = String(d.getUTCDate()).padStart(2, '0');
   const month = String(d.getUTCMonth() + 1).padStart(2, '0');
   return `${day}.${month}.${d.getUTCFullYear()}`;
+}
+
+/**
+ * Wyznacza wspólną datę odniesienia dla tabeli 12 miesięcy i podstawy wymiaru (pkt 339, 108, 368, 373).
+ * - Jeśli planowane jest ciągłe L4 w ciąży z przerwą < 1 mies. kalendarzowy bez przerwy w chorobowym,
+ *   podstawa z L4 przechodzi na zasiłek macierzyński (data odniesienia = data L4).
+ * - W pozostałych przypadkach podstawę ustala się z 12 mies. przed rozpoczęciem urlopu macierzyńskiego.
+ */
+export function getEffectiveReferenceDate(input: SurveyCalculatorInput): string {
+  const safeBirth = safeISODate(input.expectedBirthDate, FALLBACK_ISO_DATE);
+  const preBirthWeeks =
+    input.leaveBasisType === 'birth'
+      ? Math.max(0, Math.min(6, Math.floor(Number(input.maternityWeeksBeforeBirth) || 0)))
+      : 0;
+  const maternityStart =
+    preBirthWeeks > 0 ? addDaysISO(safeBirth, -preBirthWeeks * 7) : safeBirth;
+
+  if (
+    isValidISODate(input.plannedL4Date) &&
+    input.selectedVariants.l4Pregnancy &&
+    input.gapBetweenL4AndBirth === 'none_or_under_month'
+  ) {
+    return input.plannedL4Date.trim();
+  }
+  return maternityStart;
 }
 
 export function formatPLN(value: number, fractionDigits = 2): string {
@@ -528,7 +588,7 @@ export function generateLast12Months(
     existingEntries?: MonthlyBaseEntry[];
   }
 ): MonthlyBaseEntry[] {
-  const ref = parseISODateUTC(referenceDateISO);
+  const ref = parseISODateUTC(safeISODate(referenceDateISO, FALLBACK_ISO_DATE));
   const refYear = ref.getUTCFullYear();
   const refMonth = ref.getUTCMonth();
 
@@ -573,7 +633,14 @@ export function generateLast12Months(
 
     const prev = existingMap.get(monthKey);
 
-    if (matchedPeriod) {
+    if (prev) {
+      entries.push({
+        ...prev,
+        label: `${POLISH_MONTHS_SHORT[m]} ${y}`,
+        fullLabel: `${POLISH_MONTHS[m]} ${y}`,
+        minStatutoryBase: prev.minStatutoryBase > 0 ? prev.minStatutoryBase : minStatutoryBase,
+      });
+    } else if (matchedPeriod) {
       const periodMin =
         matchedPeriod.minStatutoryBase > 0
           ? round2(matchedPeriod.minStatutoryBase)
@@ -581,7 +648,8 @@ export function generateLast12Months(
               declaredAtLeast60Always: options.declaredAtLeast60Always,
               individualMinBase0590: options.individualMinBase0590,
             });
-      const allows = INSURANCE_CODE_META[matchedPeriod.code].allowsSickness;
+      const periodCode = matchedPeriod.code in INSURANCE_CODE_META ? matchedPeriod.code : options.insuranceCode;
+      const allows = INSURANCE_CODE_META[periodCode].allowsSickness;
       const isBeforeStart =
         Boolean(sicknessStartYearMonth) && monthKey < sicknessStartYearMonth;
       const isPartialStart =
@@ -602,13 +670,6 @@ export function generateLast12Months(
         monthStatus: activeSickness ? (isPartialStart ? 'partial' : 'full') : 'partial',
         baseAmount: activeSickness ? round2(matchedPeriod.baseAmount) : 0,
         minStatutoryBase: periodMin,
-      });
-    } else if (prev) {
-      entries.push({
-        ...prev,
-        label: `${POLISH_MONTHS_SHORT[m]} ${y}`,
-        fullLabel: `${POLISH_MONTHS[m]} ${y}`,
-        minStatutoryBase: prev.minStatutoryBase > 0 ? prev.minStatutoryBase : minStatutoryBase,
       });
     } else {
       const allows = INSURANCE_CODE_META[options.insuranceCode].allowsSickness;
@@ -664,7 +725,11 @@ export function getLeaveDurations(
 
   let parentalTotalWeeks: number;
   if (zaZyciem) {
-    parentalTotalWeeks = childrenCount === 1 ? 65 : 67; // pkt 130, 133
+    if (leaveBasisType === 'adoption_foster_age_limited') {
+      parentalTotalWeeks = 62; // pkt 133: 38 + 24 tyg. dla dziecka przed granicą wieku z „Za życiem”
+    } else {
+      parentalTotalWeeks = childrenCount === 1 ? 65 : 67; // pkt 130, 133
+    }
   } else if (leaveBasisType === 'adoption_foster_age_limited') {
     parentalTotalWeeks = 38; // pkt 132: 38 tygodni (266 dni), w tym 9 tyg. drugiego rodzica
   } else {
@@ -766,11 +831,9 @@ export function calculateMonthlyNetFromGross(
 export function evaluateAllowanceBasis(input: SurveyCalculatorInput): BasisBreakdown {
   const warnings: string[] = [];
   const codeMeta = INSURANCE_CODE_META[input.insuranceCode];
-  const refDate =
-    input.plannedL4Date && input.selectedVariants.l4Pregnancy
-      ? input.plannedL4Date
-      : input.expectedBirthDate;
+  const refDate = getEffectiveReferenceDate(input);
   const refYear = parseISODateUTC(refDate).getUTCFullYear();
+  const safeBirthDate = safeISODate(input.expectedBirthDate, FALLBACK_ISO_DATE);
 
   if (input.hasZusDebtOver1Percent) {
     warnings.push(
@@ -815,10 +878,13 @@ export function evaluateAllowanceBasis(input: SurveyCalculatorInput): BasisBreak
   }
 
   // Brak aktywnego dobrowolnego ubezpieczenia chorobowego w dniu porodu
+  const validSicknessStart = isValidISODate(input.sicknessStartDate)
+    ? input.sicknessStartDate.trim()
+    : '';
   const sicknessActiveAtBirth =
     input.hasVoluntarySickness &&
     codeMeta.allowsSickness &&
-    (!input.sicknessStartDate || input.sicknessStartDate <= input.expectedBirthDate);
+    (!validSicknessStart || validSicknessStart <= safeBirthDate);
 
   if (!sicknessActiveAtBirth) {
     const reason = !codeMeta.allowsSickness
@@ -839,6 +905,7 @@ export function evaluateAllowanceBasis(input: SurveyCalculatorInput): BasisBreak
       eligibleForMaternityZus: false,
       blockedByDebt: input.hasZusDebtOver1Percent,
       countedFullMonths: 0,
+      streakCalendarMonths: 0,
       effectiveMonthsForExcess: 0,
       excludedHalfMonthsCount: 0,
       gapDetected: false,
@@ -971,6 +1038,7 @@ export function evaluateAllowanceBasis(input: SurveyCalculatorInput): BasisBreak
         eligibleForMaternityZus: true,
         blockedByDebt: input.hasZusDebtOver1Percent,
         countedFullMonths: 0,
+        streakCalendarMonths: 0,
         effectiveMonthsForExcess: effectiveMonths,
         excludedHalfMonthsCount: excludedHalf.length,
         gapDetected,
@@ -998,6 +1066,7 @@ export function evaluateAllowanceBasis(input: SurveyCalculatorInput): BasisBreak
       eligibleForMaternityZus: true,
       blockedByDebt: input.hasZusDebtOver1Percent,
       countedFullMonths: 0,
+      streakCalendarMonths: 0,
       effectiveMonthsForExcess: 0,
       excludedHalfMonthsCount: excludedHalf.length,
       gapDetected,
@@ -1036,6 +1105,7 @@ export function evaluateAllowanceBasis(input: SurveyCalculatorInput): BasisBreak
       eligibleForMaternityZus: true,
       blockedByDebt: input.hasZusDebtOver1Percent,
       countedFullMonths,
+      streakCalendarMonths: totalStreakCalendarMonths,
       effectiveMonthsForExcess: 12,
       excludedHalfMonthsCount: excludedHalf.length,
       gapDetected: false,
@@ -1085,17 +1155,18 @@ export function evaluateAllowanceBasis(input: SurveyCalculatorInput): BasisBreak
   const oneTwelfthExcess = round2(averageExcessAfter1371 / 12);
 
   // Pkt 356: jeśli przerwa od poprzedniego tytułu <= 30 dni, doliczamy pełne miesiące z poprzedniego tytułu (max 12)
+  // Pkt 352 ppkt 2: mnożnik to liczba pełnych miesięcy kalendarzowych ubezpieczenia (w tym wyłączonych z średniej wg pkt 343)
   const priorMonthsAdded = input.hasPriorTitleContinuity
     ? Math.max(0, Math.floor(input.priorTitleFullMonths))
     : 0;
-  const effectiveMonthsForExcess = Math.min(12, countedFullMonths + priorMonthsAdded);
+  const effectiveMonthsForExcess = Math.min(12, totalStreakCalendarMonths + priorMonthsAdded);
   const excessProductAdded = round2(oneTwelfthExcess * effectiveMonthsForExcess);
   const allowanceBasis = round2(averageMinPartAfter1371 + excessProductAdded);
   const dailyGross100 = round2(allowanceBasis / 30);
 
   if (excessProductAdded > 0) {
     warnings.push(
-      `Pkt 352${priorMonthsAdded > 0 ? ' i pkt 356' : ''}: Ubezpieczenie trwa krócej niż 12 pełnych miesięcy (${countedFullMonths} pełn. mies.${priorMonthsAdded > 0 ? ` + ${priorMonthsAdded} z poprzedniego tytułu = ${effectiveMonthsForExcess}/12` : ''}). Nadwyżka ponad najniższą podstawę wlicza się po 1/12 za każdy uwzględniony miesiąc (+${formatPLN(excessProductAdded)}).`
+      `Pkt 352${priorMonthsAdded > 0 ? ' i pkt 356' : ''}: Ubezpieczenie trwa krócej niż 12 pełnych miesięcy (${totalStreakCalendarMonths} pełn. mies.${priorMonthsAdded > 0 ? ` + ${priorMonthsAdded} z poprzedniego tytułu = ${effectiveMonthsForExcess}/12` : ''}). Nadwyżka ponad najniższą podstawę wlicza się po 1/12 za każdy uwzględniony miesiąc (+${formatPLN(excessProductAdded)}).`
     );
   }
 
@@ -1107,7 +1178,7 @@ export function evaluateAllowanceBasis(input: SurveyCalculatorInput): BasisBreak
 
   return {
     caseType: 'short_period_pkt352',
-    caseTitle: `Nieprzerwane ubezpieczenie krótsze niż 12 mies. (${countedFullMonths} pełn. mies.)`,
+    caseTitle: `Nieprzerwane ubezpieczenie krótsze niż 12 mies. (${totalStreakCalendarMonths} pełn. mies.)`,
     caseExplanation:
       excessProductAdded > 0
         ? `Podstawę stanowi suma przeciętnej najniższej podstawy po odliczeniu 13,71% (${formatPLN(averageMinPartAfter1371)}) oraz iloczynu 1/12 przeciętnej nadwyżki (${formatPLN(oneTwelfthExcess)}) × ${effectiveMonthsForExcess} mies. (${formatPLN(excessProductAdded)}).`
@@ -1116,6 +1187,7 @@ export function evaluateAllowanceBasis(input: SurveyCalculatorInput): BasisBreak
     eligibleForMaternityZus: true,
     blockedByDebt: input.hasZusDebtOver1Percent,
     countedFullMonths,
+    streakCalendarMonths: totalStreakCalendarMonths,
     effectiveMonthsForExcess,
     excludedHalfMonthsCount: excludedHalf.length,
     gapDetected,
@@ -1141,9 +1213,11 @@ export function evaluateAllowanceBasis(input: SurveyCalculatorInput): BasisBreak
  */
 export function evaluateL4Eligibility(
   input: SurveyCalculatorInput,
-  basis: BasisBreakdown
+  basis: BasisBreakdown,
+  maternityStartISO?: string
 ): L4Summary {
-  const planned = Boolean(input.plannedL4Date) && input.selectedVariants.l4Pregnancy;
+  const hasValidL4Date = isValidISODate(input.plannedL4Date);
+  const planned = hasValidL4Date && input.selectedVariants.l4Pregnancy;
   if (!planned) {
     return {
       planned: false,
@@ -1163,7 +1237,11 @@ export function evaluateL4Eligibility(
     };
   }
 
-  const daysUntilBirth = Math.max(0, diffDaysISO(input.plannedL4Date, input.expectedBirthDate));
+  const safeL4Date = input.plannedL4Date.trim();
+  const safeBirthDate = safeISODate(input.expectedBirthDate, FALLBACK_ISO_DATE);
+  const endLimitDate =
+    maternityStartISO && isValidISODate(maternityStartISO) ? maternityStartISO : safeBirthDate;
+  const daysUntilBirth = Math.max(0, diffDaysISO(safeL4Date, endLimitDate));
 
   if (!basis.eligibleForMaternityZus || !input.hasVoluntarySickness) {
     return {
@@ -1184,35 +1262,68 @@ export function evaluateL4Eligibility(
     };
   }
 
-  let effectiveStart = input.sicknessStartDate || input.jdgStartDate;
+  let effectiveStart = isValidISODate(input.sicknessStartDate)
+    ? input.sicknessStartDate.trim()
+    : isValidISODate(input.jdgStartDate)
+      ? input.jdgStartDate.trim()
+      : safeL4Date;
+
   if (
     basis.gapDetected &&
     input.gapType !== 'within_30_same_title' &&
     input.gapType !== 'holiday_or_sunday_only' &&
-    basis.countedFullMonths > 0
+    basis.streakCalendarMonths > 0
   ) {
     const sorted = [...input.monthlyBases].sort((a, b) => a.monthKey.localeCompare(b.monthKey));
-    const firstAfterGap = sorted.slice(sorted.length - basis.countedFullMonths)[0];
-    if (firstAfterGap) {
+    const firstAfterGap = sorted.slice(sorted.length - basis.streakCalendarMonths)[0];
+    if (firstAfterGap && isValidISODate(`${firstAfterGap.monthKey}-01`)) {
       effectiveStart = `${firstAfterGap.monthKey}-01`;
     }
   }
 
-  const daysCurrentSickness = Math.max(0, diffDaysISO(effectiveStart, input.plannedL4Date));
   const priorDays = input.hasPriorTitleContinuity
     ? Math.max(0, Math.floor(input.priorTitleFullMonths)) * 30
     : 0;
+  const noWaitingPeriod = input.isRecentGraduate || input.isWorkCommuteAccident;
+  const l4BeforeSicknessStart = effectiveStart > safeL4Date;
+
+  if (l4BeforeSicknessStart) {
+    const waitingFromStart = noWaitingPeriod
+      ? 0
+      : Math.max(0, VOLUNTARY_WAITING_PERIOD_DAYS - priorDays);
+    const eligibleFromDate =
+      waitingFromStart === 0 ? effectiveStart : addDaysISO(effectiveStart, waitingFromStart);
+    return {
+      planned: true,
+      eligible: false,
+      blockedByDebt: input.hasZusDebtOver1Percent,
+      daysOfSicknessBeforeL4: 0,
+      waitingPeriodDaysLeft: waitingFromStart,
+      l4EligibleDate: eligibleFromDate,
+      daysUntilBirth,
+      maxAllowancePeriodDays: PREGNANCY_MAX_L4_DAYS,
+      dailyGross100: basis.dailyGross100,
+      monthlyGross30: 0,
+      monthlyPit30: 0,
+      monthlyNet30: 0,
+      estimatedTotalNet: 0,
+      note: `Pkt 10 i 13: Planowana data L4 (${formatShortPolishDate(safeL4Date)}) przypada przed objęciem dobrowolnym ubezpieczeniem chorobowym (${formatShortPolishDate(effectiveStart)}). Najwcześniejsze prawo do płatnego L4 powstanie ${formatPolishDate(eligibleFromDate)}.`,
+    };
+  }
+
+  const daysCurrentSickness = Math.max(0, diffDaysISO(effectiveStart, safeL4Date));
   const totalCountedDays = daysCurrentSickness + priorDays;
 
-  const noWaitingPeriod = input.isRecentGraduate || input.isWorkCommuteAccident;
   const waitingLeft = noWaitingPeriod
     ? 0
     : Math.max(0, VOLUNTARY_WAITING_PERIOD_DAYS - totalCountedDays);
 
   const l4EligibleDate =
-    noWaitingPeriod || waitingLeft === 0
+    noWaitingPeriod || priorDays >= VOLUNTARY_WAITING_PERIOD_DAYS
       ? effectiveStart
-      : addDaysISO(input.plannedL4Date, waitingLeft);
+      : waitingLeft === 0
+        ? addDaysISO(effectiveStart, VOLUNTARY_WAITING_PERIOD_DAYS - priorDays)
+        : addDaysISO(safeL4Date, waitingLeft);
 
   const eligible = waitingLeft === 0 && !input.hasZusDebtOver1Percent;
   const monthlyGross30 = round2(basis.dailyGross100 * 30);
@@ -1381,6 +1492,7 @@ function buildMonthlySchedule(
       monthKey,
       monthLabel: `${POLISH_MONTHS[bucket.monthIndex]} ${bucket.year}`,
       phase,
+      phases: phasesArr,
       phaseLabel,
       rateLabel,
       days: bucket.days,
@@ -1529,78 +1641,273 @@ function buildVariantSummary(
   };
 }
 
-export function validateSurveyInput(input: SurveyCalculatorInput): string | null {
-  try {
-    parseISODateUTC(input.expectedBirthDate);
-  } catch {
-    return 'Wybierz prawidłowy przewidywany termin porodu.';
+export function validateSurveyInputDetailed(
+  input: SurveyCalculatorInput
+): DetailedValidationResult {
+  const issues: ValidationIssue[] = [];
+
+  const birthValid = isValidISODate(input.expectedBirthDate);
+  const jdgValid = isValidISODate(input.jdgStartDate);
+  const sicknessValid = isValidISODate(input.sicknessStartDate);
+  const l4Provided = Boolean(input.plannedL4Date && input.plannedL4Date.trim().length > 0);
+  const l4Valid = l4Provided && isValidISODate(input.plannedL4Date);
+
+  // KROK 1: Działalność i daty
+  if (!jdgValid) {
+    issues.push({
+      id: 'jdg-start-date',
+      step: 1,
+      fieldId: 'jdg-start-date',
+      fieldLabel: 'Data rozpoczęcia działalności gospodarczej',
+      message: 'Wpisz prawidłową datę rozpoczęcia działalności gospodarczej.',
+      hint: 'Datę znajdziesz we wpisie CEIDG lub na zgłoszeniu ZUS ZUA. Pozwala ona zweryfikować chronologię ubezpieczenia.',
+    });
   }
-  if (input.jdgStartDate) {
-    try {
-      parseISODateUTC(input.jdgStartDate);
-    } catch {
-      return 'Wybierz prawidłową datę rozpoczęcia działalności gospodarczej.';
+
+  if (!birthValid) {
+    issues.push({
+      id: 'expected-birth-date',
+      step: 1,
+      fieldId: 'expected-birth-date',
+      fieldLabel: 'Przewidywany termin porodu / przyjęcia dziecka',
+      message: 'Wybierz prawidłowy przewidywany termin porodu (lub przyjęcia dziecka).',
+      hint: 'Od tej daty ZUS liczy termin 21 dni na długi wniosek o 81,5% (pkt 169, 171) oraz daty urlopu macierzyńskiego i rodzicielskiego.',
+    });
+  }
+
+  if (jdgValid && birthValid && input.jdgStartDate > input.expectedBirthDate) {
+    issues.push({
+      id: 'jdg-after-birth',
+      step: 1,
+      fieldId: 'jdg-start-date',
+      fieldLabel: 'Data rozpoczęcia JDG późniejsza niż poród',
+      message: 'Data rozpoczęcia działalności nie może być późniejsza niż przewidywany termin porodu.',
+      hint: 'Aby nabyć prawo do zasiłku z JDG, działalność i ubezpieczenie chorobowe muszą trwać w dniu porodu (pkt 104).',
+    });
+  }
+
+  if (input.hasVoluntarySickness) {
+    if (!sicknessValid) {
+      issues.push({
+        id: 'sickness-start-date',
+        step: 1,
+        fieldId: 'sickness-start-date',
+        fieldLabel: 'Data przystąpienia do dobrowolnego chorobowego',
+        message: 'Wpisz datę, od kiedy opłacasz dobrowolną składkę na ubezpieczenie chorobowe.',
+        hint: 'Sprawdź datę objęcia dobrowolnym chorobowym na formularzu ZUS ZUA lub na koncie PUE ZUS (pkt 13, 353).',
+      });
+    } else if (jdgValid && input.sicknessStartDate < input.jdgStartDate) {
+      issues.push({
+        id: 'sickness-before-jdg',
+        step: 1,
+        fieldId: 'sickness-start-date',
+        fieldLabel: 'Chorobowe przed rozpoczęciem działalności',
+        message:
+          'Data dobrowolnego chorobowego na JDG nie może być wcześniejsza niż data rozpoczęcia działalności.',
+        hint: 'Jeśli wcześniej podlegałaś chorobowemu z etatu lub zlecenia (przerwa ≤ 30 dni), wpisz tu datę przystąpienia na JDG, a poprzedni okres zaznacz w oknie „Przypadki szczególne” (pkt 16, 356).',
+      });
     }
   }
-  if (input.plannedL4Date) {
-    try {
-      parseISODateUTC(input.plannedL4Date);
-      if (input.plannedL4Date > input.expectedBirthDate) {
-        return 'Planowana data przejścia na L4 nie może być późniejsza niż termin porodu.';
+
+  if (l4Provided) {
+    if (!l4Valid) {
+      issues.push({
+        id: 'planned-l4-date-invalid',
+        step: 1,
+        fieldId: 'planned-l4-date',
+        fieldLabel: 'Planowana data L4 w ciąży',
+        message: 'Wybierz prawidłową datę planowanego L4 albo wyczyść to pole.',
+        hint: 'Jeśli nie planujesz zwolnienia lekarskiego przed porodem, kliknij przycisk „X” obok pola daty L4.',
+      });
+    } else {
+      if (birthValid && input.plannedL4Date > input.expectedBirthDate) {
+        issues.push({
+          id: 'l4-after-birth',
+          step: 1,
+          fieldId: 'planned-l4-date',
+          fieldLabel: 'Planowane L4 po dacie porodu',
+          message: 'Planowana data przejścia na L4 nie może być późniejsza niż termin porodu.',
+          hint: 'Od dnia porodu przysługuje już zasiłek macierzyński, a nie chorobowy L4 (pkt 104, 108).',
+        });
       }
-    } catch {
-      return 'Wybierz prawidłową datę planowanego L4.';
+      if (jdgValid && input.plannedL4Date < input.jdgStartDate) {
+        issues.push({
+          id: 'l4-before-jdg',
+          step: 1,
+          fieldId: 'planned-l4-date',
+          fieldLabel: 'Planowane L4 przed założeniem JDG',
+          message: 'Planowana data L4 nie może przypadać przed rozpoczęciem działalności gospodarczej.',
+          hint: 'Popraw datę L4 lub datę rozpoczęcia działalności gospodarczej.',
+        });
+      }
     }
   }
-  if (input.hasVoluntarySickness && input.sicknessStartDate) {
-    try {
-      parseISODateUTC(input.sicknessStartDate);
-    } catch {
-      return 'Wybierz prawidłową datę przystąpienia do dobrowolnego chorobowego.';
+
+  // KROK 2: Kod ZUS, podstawy składek i dochód
+  if (
+    input.insuranceCode === '0590' &&
+    (!Number.isFinite(input.individualMinBase0590) || input.individualMinBase0590 <= 0)
+  ) {
+    issues.push({
+      id: 'min-base-0590',
+      step: 2,
+      fieldId: 'min-base-0590',
+      fieldLabel: 'Indywidualna najniższa podstawa dla kodu 05 90',
+      message: 'Podaj indywidualną najniższą podstawę wymiaru składek dla Małego ZUS Plus (większą od 0 zł).',
+      hint: 'Znajdziesz ją na deklaracji ZUS DRA cz. II (wyliczona z dochodu za poprzedni rok — między 30% min. a 60% prognozowanego wynagrodzenia, pkt 354 przykład 2).',
+    });
+  }
+
+  if (input.hasVoluntarySickness && INSURANCE_CODE_META[input.insuranceCode].allowsSickness) {
+    const activeFullWithZero = input.monthlyBases.filter(
+      (m) => m.hasSickness && m.monthStatus === 'full' && (!Number.isFinite(m.baseAmount) || m.baseAmount <= 0)
+    );
+    if (activeFullWithZero.length > 0) {
+      issues.push({
+        id: 'zero-monthly-base',
+        step: 2,
+        fieldId: 'quick-monthly-base',
+        fieldLabel: 'Zadeklarowana podstawa chorobowego (0 zł)',
+        message: `W ${activeFullWithZero.length} pełnych miesiącach z chorobowym wpisana podstawa wynosi 0 zł.`,
+        hint: 'Wpisz zadeklarowaną miesięczną podstawę wymiaru składek społecznych z deklaracji ZUS DRA (nie może być niższa niż minimum dla wybranego kodu, pkt 339, 354).',
+      });
+    }
+
+    const activeMonthsCount = input.monthlyBases.filter(
+      (m) => m.hasSickness && m.monthStatus === 'full'
+    ).length;
+    if (
+      activeMonthsCount === 0 &&
+      input.hasPriorTitleContinuity &&
+      (!Number.isFinite(input.currentMonthDeclaredBase) || input.currentMonthDeclaredBase <= 0)
+    ) {
+      issues.push({
+        id: 'current-month-declared-zero',
+        step: 2,
+        drawer: 'specialCases',
+        fieldId: 'current-month-declared',
+        fieldLabel: 'Uzupełniona podstawa za 1. miesiąc (pkt 359/361)',
+        message: 'Podaj zadeklarowaną podstawę za 1. miesiąc ubezpieczenia na JDG (większą od 0 zł).',
+        hint: 'Gdy zdarzenie powstaje przed upływem 1. pełnego miesiąca przy ciągłości ≤ 30 dni z poprzedniego tytułu, ZUS przyjmuje uzupełnioną podstawę z 1. miesiąca (pkt 358–361).',
+      });
     }
   }
+
   if (!Number.isFinite(input.averageMonthlyIncome) || input.averageMonthlyIncome < 0) {
-    return 'Średniomiesięczny dochód z działalności nie może być ujemny.';
+    issues.push({
+      id: 'average-monthly-income',
+      step: 2,
+      fieldId: 'average-monthly-income',
+      fieldLabel: 'Średniomiesięczny dochód z działalności',
+      message: 'Średniomiesięczny dochód z działalności nie może być ujemny.',
+      hint: 'Wpisz 0 zł lub swój średni dochód (przychód minus koszty) — pole służy wyłącznie do pokazania wskaźnika zastąpienia dochodu.',
+    });
   }
+
+  const invalidPeriod = input.contributionPeriods.find(
+    (p) => Boolean(p.fromMonth) && Boolean(p.toMonth) && p.fromMonth > p.toMonth
+  );
+  if (invalidPeriod) {
+    issues.push({
+      id: 'invalid-contribution-period',
+      step: 2,
+      drawer: 'months',
+      fieldLabel: 'Okresy opłacania składek (Od > Do)',
+      message: `W jednym z okresów składek miesiąc początkowy (${invalidPeriod.fromMonth}) jest późniejszy niż końcowy (${invalidPeriod.toMonth}).`,
+      hint: 'Otwórz tabelę 12 miesięcy i popraw zakres „Od” – „Do” w sekcji okresów opłacania składek.',
+    });
+  }
+
+  // KROK 3: Wariant, urlopy i podatki PIT
+  if (!input.selectedVariants.flat815 && !input.selectedVariants.split100_70) {
+    issues.push({
+      id: 'no-variant-selected',
+      step: 3,
+      fieldLabel: 'Warianty wypłaty w raporcie',
+      message: 'Zaznacz co najmniej jeden wariant wypłaty zasiłku (81,5% lub 100% + 70%).',
+      hint: 'W Kroku 3 zaznacz wariant 81,5% (wniosek do 21 dni – pkt 169) i/lub 100% + 70% (pkt 168).',
+    });
+  }
+
   if (
     !Number.isInteger(input.maternityWeeksBeforeBirth) ||
     input.maternityWeeksBeforeBirth < 0 ||
     input.maternityWeeksBeforeBirth > 6
   ) {
-    return 'Urlop macierzyński przed porodem może wynosić od 0 do 6 tygodni (pkt 108).';
+    issues.push({
+      id: 'weeks-before-birth',
+      step: 3,
+      drawer: 'leaveTax',
+      fieldId: 'weeks-before-birth',
+      fieldLabel: 'Tygodnie urlopu macierzyńskiego przed porodem',
+      message: 'Urlop macierzyński przed porodem może wynosić od 0 do 6 tygodni (pkt 108).',
+      hint: 'Wpisz pełną liczbę całkowitą z przedziału 0–6 w oknie „Urlopy specjalne i podatki PIT”.',
+    });
   }
+
+  if (
+    input.applyTaxReduction &&
+    (!Number.isFinite(input.taxReductionAmount) ||
+      input.taxReductionAmount < 0 ||
+      input.taxReductionAmount > 300)
+  ) {
+    issues.push({
+      id: 'tax-reduction-amount',
+      step: 3,
+      drawer: 'leaveTax',
+      fieldId: 'tax-reduction-amount',
+      fieldLabel: 'Miesięczna kwota zmniejszająca podatek (PIT-2)',
+      message: 'Miesięczna kwota zmniejszająca podatek musi mieścić się w przedziale 0–300 zł.',
+      hint: 'Pełna 1/12 kwoty zmniejszającej podatek to 300 zł (albo 150 zł / 100 zł przy podziale na płatników — pkt 195).',
+    });
+  }
+
   if (
     !Number.isFinite(input.otherTitleMonthlyMaternityNet) ||
     input.otherTitleMonthlyMaternityNet < 0
   ) {
-    return 'Kwota zasiłku z innego tytułu nie może być ujemna.';
+    issues.push({
+      id: 'other-title-net',
+      step: 3,
+      drawer: 'leaveTax',
+      fieldId: 'other-title-net',
+      fieldLabel: 'Zasiłek macierzyński netto z innego tytułu',
+      message: 'Kwota zasiłku z innego tytułu nie może być ujemna.',
+      hint: 'Wpisz 0 zł, jeśli JDG jest Twoim jedynym tytułem ubezpieczenia (pkt 193).',
+    });
   }
-  return null;
+
+  return {
+    isValid: issues.length === 0,
+    issues,
+  };
+}
+
+export function validateSurveyInput(input: SurveyCalculatorInput): string | null {
+  const detailed = validateSurveyInputDetailed(input);
+  return detailed.issues[0]?.message ?? null;
 }
 
 export function calculateMaternityBenefit(input: SurveyCalculatorInput): CalculationResult {
+  const safeBirthDate = safeISODate(input.expectedBirthDate, FALLBACK_ISO_DATE);
   const durations = getLeaveDurations(
     input.childrenCount,
     input.zaZyciem,
     input.leaveBasisType
   );
-  const basis = evaluateAllowanceBasis(input);
-  const l4 = evaluateL4Eligibility(input, basis);
-
   const preBirthWeeks =
     input.leaveBasisType === 'birth'
-      ? Math.max(0, Math.min(6, Math.floor(input.maternityWeeksBeforeBirth)))
+      ? Math.max(0, Math.min(6, Math.floor(Number(input.maternityWeeksBeforeBirth) || 0)))
       : 0;
   const maternityStart =
-    preBirthWeeks > 0
-      ? addDaysISO(input.expectedBirthDate, -preBirthWeeks * 7)
-      : input.expectedBirthDate;
+    preBirthWeeks > 0 ? addDaysISO(safeBirthDate, -preBirthWeeks * 7) : safeBirthDate;
+
+  const basis = evaluateAllowanceBasis(input);
+  const l4 = evaluateL4Eligibility(input, basis, maternityStart);
+
   const maternityEnd = addDaysISO(maternityStart, durations.maternityDays - 1);
   // Pkt 169, 171, 172, 181: termin 21 dni liczy się po porodzie / przyjęciu dziecka na wychowanie!
-  const longApplicationDeadline = addDaysISO(
-    input.expectedBirthDate,
-    LONG_APPLICATION_DEADLINE_DAYS
-  );
+  const longApplicationDeadline = addDaysISO(safeBirthDate, LONG_APPLICATION_DEADLINE_DAYS);
 
   const parentalStart = addDaysISO(maternityEnd, 1);
   const parentalEnd = addDaysISO(parentalStart, durations.primaryParentalDays - 1);
@@ -1616,10 +1923,7 @@ export function calculateMaternityBenefit(input: SurveyCalculatorInput): Calcula
   }
 
   const milestones: DateMilestones = {
-    eventReferenceDate:
-      input.plannedL4Date && input.selectedVariants.l4Pregnancy
-        ? input.plannedL4Date
-        : maternityStart,
+    eventReferenceDate: getEffectiveReferenceDate(input),
     maternityStart,
     maternityEnd,
     longApplicationDeadline,
@@ -1664,15 +1968,17 @@ export function calculateMaternityBenefit(input: SurveyCalculatorInput): Calcula
   );
   const hadTopUpReconciliation = flat815.appliedMinimumTopUp;
 
+  const resignationEnabled =
+    input.resignFullParental && eligibleZus && input.activeVariant === 'flat815';
   const resignationEqualization: ResignationEqualizationSummary = {
-    enabled: input.resignFullParental && eligibleZus,
+    enabled: resignationEnabled,
     maternityDays: durations.maternityDays,
-    maternityGross815,
-    maternityGross100,
-    grossDifference,
-    estimatedPitOnDifference,
-    netDifferenceBeforeTopUpCheck,
-    hadTopUpReconciliation,
+    maternityGross815: resignationEnabled ? maternityGross815 : 0,
+    maternityGross100: resignationEnabled ? maternityGross100 : 0,
+    grossDifference: resignationEnabled ? grossDifference : 0,
+    estimatedPitOnDifference: resignationEnabled ? estimatedPitOnDifference : 0,
+    netDifferenceBeforeTopUpCheck: resignationEnabled ? netDifferenceBeforeTopUpCheck : 0,
+    hadTopUpReconciliation: resignationEnabled ? hadTopUpReconciliation : false,
     note: hadTopUpReconciliation
       ? 'Pkt 174–176 i 200–203: Przy rezygnacji z pełnego urlopu rodzicielskiego (0 dni wykorzystanych w 1. roku i brak pobrania przez ojca na 81,5%) ZUS wyrówna zasiłek za urlop macierzyński do 100%, ale wcześniej wypłacone podwyższenie do 1.000 zł podlega wstecznej weryfikacji i zaliczeniu na poczet dopłaty netto.'
       : 'Pkt 174–176: Przy rezygnacji z pełnego urlopu rodzicielskiego (0 dni wykorzystanych w 1. roku i brak pobrania przez ojca na 81,5%) przysługuje jednorazowe wyrównanie za urlop macierzyński z 81,5% do 100% podstawy na pisemny wniosek z oświadczeniem.',
