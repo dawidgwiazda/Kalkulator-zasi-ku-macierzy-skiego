@@ -1,5 +1,6 @@
-import React, { useEffect, useId, useRef } from 'react';
+import React, { useId, useRef } from 'react';
 import { X } from 'lucide-react';
+import { useDialogFocusTrap } from '../hooks/useDialogFocusTrap';
 
 interface SideDrawerProps {
   open: boolean;
@@ -21,32 +22,15 @@ export const SideDrawer: React.FC<SideDrawerProps> = ({
   children,
 }) => {
   const headingId = useId();
+  const panelRef = useRef<HTMLDivElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
 
-  useEffect(() => {
-    if (!open) return;
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        onClose();
-      }
-    };
-
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    window.addEventListener('keydown', handleKeyDown);
-
-    const timer = window.setTimeout(() => {
-      closeButtonRef.current?.focus();
-    }, 20);
-
-    return () => {
-      window.clearTimeout(timer);
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [open, onClose]);
+  useDialogFocusTrap({
+    open,
+    containerRef: panelRef,
+    initialFocusRef: closeButtonRef,
+    onClose,
+  });
 
   if (!open) return null;
 
@@ -66,6 +50,7 @@ export const SideDrawer: React.FC<SideDrawerProps> = ({
       />
 
       <div
+        ref={panelRef}
         className={`relative z-10 flex h-full w-full flex-col bg-white shadow-2xl border-l border-[#E1E6EF] ${widthClass}`}
       >
         <header className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-[#E1E6EF] bg-white px-5 py-4 sm:px-6">
@@ -92,7 +77,7 @@ export const SideDrawer: React.FC<SideDrawerProps> = ({
           </button>
         </header>
 
-        <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-6">{children}</div>
+        <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6">{children}</div>
 
         <footer className="sticky bottom-0 z-10 flex items-center justify-between gap-4 border-t border-[#E1E6EF] bg-[#F3F5F8] px-5 py-3.5 sm:px-6">
           <p className="text-xs leading-relaxed text-[#69727D]">

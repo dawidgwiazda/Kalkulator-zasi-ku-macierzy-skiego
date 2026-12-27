@@ -241,7 +241,7 @@ export function PinLockScreen({ onUnlock }: PinLockScreenProps) {
                   type="button"
                   disabled={isCoolingDown}
                   onClick={() => handleDigitPress(digit)}
-                  className="min-h-[52px] border border-[#E1E6EF] bg-[#F3F5F8] font-mono text-lg font-semibold text-[#1C244B] transition-colors hover:border-[#0141E4] hover:bg-white hover:text-[#0141E4] active:bg-[#E1E6EF] disabled:opacity-50"
+                  className="min-h-[52px] border border-[#E1E6EF] bg-[#F3F5F8] font-mono text-lg font-semibold text-[#1C244B] transition-colors hover:border-[#0141E4] hover:bg-white hover:text-[#0141E4] active:bg-[#E1E6EF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0141E4] disabled:opacity-50"
                 >
                   {digit}
                 </button>
@@ -250,7 +250,7 @@ export function PinLockScreen({ onUnlock }: PinLockScreenProps) {
                 type="button"
                 disabled={isCoolingDown || pin.length === 0}
                 onClick={handleClear}
-                className="min-h-[52px] border border-[#E1E6EF] bg-white text-xs font-medium text-[#69727D] transition-colors hover:border-[#1C244B] hover:text-[#1C244B] disabled:opacity-45"
+                className="min-h-[52px] border border-[#E1E6EF] bg-white text-xs font-medium text-[#69727D] transition-colors hover:border-[#1C244B] hover:text-[#1C244B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0141E4] disabled:opacity-45"
               >
                 Wyczyść
               </button>
@@ -258,7 +258,7 @@ export function PinLockScreen({ onUnlock }: PinLockScreenProps) {
                 type="button"
                 disabled={isCoolingDown}
                 onClick={() => handleDigitPress('0')}
-                className="min-h-[52px] border border-[#E1E6EF] bg-[#F3F5F8] font-mono text-lg font-semibold text-[#1C244B] transition-colors hover:border-[#0141E4] hover:bg-white hover:text-[#0141E4] active:bg-[#E1E6EF] disabled:opacity-50"
+                className="min-h-[52px] border border-[#E1E6EF] bg-[#F3F5F8] font-mono text-lg font-semibold text-[#1C244B] transition-colors hover:border-[#0141E4] hover:bg-white hover:text-[#0141E4] active:bg-[#E1E6EF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0141E4] disabled:opacity-50"
               >
                 0
               </button>
@@ -267,7 +267,7 @@ export function PinLockScreen({ onUnlock }: PinLockScreenProps) {
                 disabled={isCoolingDown || pin.length === 0}
                 onClick={handleBackspace}
                 aria-label="Usuń ostatnią cyfrę"
-                className="inline-flex min-h-[52px] items-center justify-center border border-[#E1E6EF] bg-white text-[#1C244B] transition-colors hover:border-[#1C244B] disabled:opacity-45"
+                className="inline-flex min-h-[52px] items-center justify-center border border-[#E1E6EF] bg-white text-[#1C244B] transition-colors hover:border-[#1C244B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0141E4] disabled:opacity-45"
               >
                 <Delete className="h-5 w-5" aria-hidden="true" />
               </button>
@@ -276,7 +276,7 @@ export function PinLockScreen({ onUnlock }: PinLockScreenProps) {
             <button
               type="submit"
               disabled={isCoolingDown || pin.length < PIN_LENGTH}
-              className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 bg-[#0141E4] px-4 py-3 text-sm font-medium text-white transition-colors hover:bg-[#1C244B] disabled:cursor-not-allowed disabled:bg-[#94A3B8]"
+              className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 bg-[#0141E4] px-4 py-3 text-sm font-medium text-white transition-colors hover:bg-[#1C244B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0141E4] disabled:cursor-not-allowed disabled:bg-[#94A3B8]"
             >
               <ShieldCheck className="h-4 w-4" aria-hidden="true" />
               <span>Odblokuj kalkulator</span>

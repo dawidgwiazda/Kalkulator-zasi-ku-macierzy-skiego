@@ -304,6 +304,12 @@ export function App() {
 
   return (
     <div className="min-h-screen bg-[#F3F5F8] text-[#1F242E] flex flex-col">
+      <a
+        href="#main-content"
+        className="no-print sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[80] focus:bg-[#0141E4] focus:px-4 focus:py-2.5 focus:text-sm focus:font-medium focus:text-white focus:shadow-lg focus:outline-2 focus:outline-offset-2 focus:outline-[#1C244B]"
+      >
+        Przejdź do treści kalkulatora
+      </a>
       {/* 3-strefowy jednowierszowy pasek górny (max 64px wysokości na mobile) */}
       <header className="no-print sticky top-0 z-30 h-16 border-b border-[#E1E6EF] bg-white">
         <div className="mx-auto flex h-full max-w-6xl items-center justify-between gap-2 px-3 sm:gap-3 sm:px-4 md:gap-8 md:px-6">
@@ -394,7 +400,7 @@ export function App() {
                 type="button"
                 onClick={() => goToStep(item.step)}
                 aria-current={isCurrent ? 'step' : undefined}
-                className={`min-h-[44px] px-2 py-3 text-center text-xs font-medium transition-colors sm:px-4 sm:text-sm ${
+                className={`min-h-[44px] px-2 py-3 text-center text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#0141E4] sm:px-4 sm:text-sm ${
                   isCurrent
                     ? 'border-b-2 border-[#0141E4] bg-[#F3F5F8] font-semibold text-[#0141E4]'
                     : isCompleted
@@ -422,7 +428,11 @@ export function App() {
       )}
 
       {/* Główna treść aktywnej podstrony */}
-      <main className="no-print mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="no-print mx-auto w-full max-w-6xl flex-1 px-4 py-6 focus:outline-none sm:px-6 sm:py-8"
+      >
         {step !== 4 ? (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
             {/* Lewa kolumna: aktywny krok ankiety */}
@@ -453,15 +463,17 @@ export function App() {
                   </span>
                 </div>
 
-                <p
-                  data-testid="live-preview-monthly-net"
-                  className="mt-2 whitespace-nowrap font-mono text-3xl font-semibold tabular-nums text-white"
-                >
-                  {formatPLN(result.selected.phase1MonthlyNet30)}
-                </p>
-                <p className="mt-1 text-xs text-white/80">
-                  miesięcznie netto (30 dni · {activeVariantLabel})
-                </p>
+                <div aria-live="polite" aria-atomic="true">
+                  <p
+                    data-testid="live-preview-monthly-net"
+                    className="mt-2 whitespace-nowrap font-mono text-3xl font-semibold tabular-nums text-white"
+                  >
+                    {formatPLN(result.selected.phase1MonthlyNet30)}
+                  </p>
+                  <p className="mt-1 text-xs text-white/80">
+                    miesięcznie netto (30 dni · {activeVariantLabel})
+                  </p>
+                </div>
 
                 <dl className="mt-4 space-y-2 border-t border-white/15 pt-3.5 text-xs">
                   <div className="flex justify-between gap-2">

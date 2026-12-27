@@ -1,5 +1,9 @@
-const CACHE_NAME = 'kalkulator-km-v1';
+const CACHE_NAME = 'kalkulator-km-v2';
 const PRECACHE_URLS = ['./', './index.html', './manifest.json', './icon.svg'];
+const ALLOWED_CROSS_ORIGINS = new Set([
+  'https://fonts.googleapis.com',
+  'https://fonts.gstatic.com',
+]);
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -37,12 +41,19 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  const isSameOrigin = url.origin === self.location.origin;
+  const isAllowedFontOrigin = ALLOWED_CROSS_ORIGINS.has(url.origin);
+  if (!isSameOrigin && !isAllowedFontOrigin) {
+    return;
+  }
+
   event.respondWith(
     fetch(request)
       .then((networkResponse) => {
         if (
           networkResponse &&
-          (networkResponse.status === 200 || networkResponse.type === 'opaque')
+          networkResponse.status === 200 &&
+          (isSameOrigin || isAllowedFontOrigin)
         ) {
           const responseToCache = networkResponse.clone();
           caches.open(CACHE_NAME).then((cache) => {

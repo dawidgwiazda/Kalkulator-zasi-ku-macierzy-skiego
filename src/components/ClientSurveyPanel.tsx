@@ -135,19 +135,22 @@ export const ClientSurveyPanel: React.FC<ClientSurveyPanelProps> = ({
                 id="jdg-start-date"
                 type="date"
                 value={input.jdgStartDate}
+                aria-invalid={issues.some((i) => i.fieldId === 'jdg-start-date') ? 'true' : undefined}
                 onChange={(e) => onUpdate({ jdgStartDate: e.target.value })}
-                className="mt-1.5 min-h-[44px] w-full max-w-xs border border-[#E1E6EF] bg-white px-3.5 font-mono text-sm text-[#1F242E] focus:border-[#0141E4] focus:outline-none"
+                className={`mt-1.5 min-h-[44px] w-full max-w-xs border bg-white px-3.5 font-mono text-base text-[#1F242E] focus:border-[#0141E4] focus:outline-none sm:text-sm ${
+                  issues.some((i) => i.fieldId === 'jdg-start-date')
+                    ? 'border-red-500'
+                    : 'border-[#E1E6EF]'
+                }`}
               />
             </div>
 
             {/* Pytanie 2: Dobrowolne chorobowe */}
             <fieldset>
-              <div className="flex items-center gap-2">
-                <legend className="font-display text-sm font-semibold text-[#1C244B]">
-                  Czy opłacana jest dobrowolna składka na ubezpieczenie chorobowe?
-                </legend>
+              <legend className="flex items-center gap-2 font-display text-sm font-semibold text-[#1C244B]">
+                <span>Czy opłacana jest dobrowolna składka na ubezpieczenie chorobowe?</span>
                 <FieldInfoButton helpKey="voluntarySickness" />
-              </div>
+              </legend>
               <div className="mt-2 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <button
                   type="button"
@@ -190,8 +193,15 @@ export const ClientSurveyPanel: React.FC<ClientSurveyPanelProps> = ({
                     id="sickness-start-date"
                     type="date"
                     value={input.sicknessStartDate}
+                    aria-invalid={
+                      issues.some((i) => i.fieldId === 'sickness-start-date') ? 'true' : undefined
+                    }
                     onChange={(e) => onUpdate({ sicknessStartDate: e.target.value })}
-                    className="mt-1.5 min-h-[44px] w-full max-w-xs border border-[#E1E6EF] bg-white px-3.5 font-mono text-sm text-[#1F242E] focus:border-[#0141E4] focus:outline-none"
+                    className={`mt-1.5 min-h-[44px] w-full max-w-xs border bg-white px-3.5 font-mono text-base text-[#1F242E] focus:border-[#0141E4] focus:outline-none sm:text-sm ${
+                      issues.some((i) => i.fieldId === 'sickness-start-date')
+                        ? 'border-red-500'
+                        : 'border-[#E1E6EF]'
+                    }`}
                   />
                   <p className="mt-1.5 text-xs text-[#69727D]">
                     Pełny miesiąc kalendarzowy dla JDG liczy się wyłącznie od 1. dnia miesiąca
@@ -223,8 +233,15 @@ export const ClientSurveyPanel: React.FC<ClientSurveyPanelProps> = ({
                   id="expected-birth-date"
                   type="date"
                   value={input.expectedBirthDate}
+                  aria-invalid={
+                    issues.some((i) => i.fieldId === 'expected-birth-date') ? 'true' : undefined
+                  }
                   onChange={(e) => onUpdate({ expectedBirthDate: e.target.value })}
-                  className="mt-1.5 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3.5 font-mono text-sm text-[#1F242E] focus:border-[#0141E4] focus:outline-none"
+                  className={`mt-1.5 min-h-[44px] w-full border bg-white px-3.5 font-mono text-base text-[#1F242E] focus:border-[#0141E4] focus:outline-none sm:text-sm ${
+                    issues.some((i) => i.fieldId === 'expected-birth-date')
+                      ? 'border-red-500'
+                      : 'border-[#E1E6EF]'
+                  }`}
                 />
               </div>
 
@@ -243,8 +260,15 @@ export const ClientSurveyPanel: React.FC<ClientSurveyPanelProps> = ({
                     id="planned-l4-date"
                     type="date"
                     value={input.plannedL4Date}
+                    aria-invalid={
+                      issues.some((i) => i.fieldId === 'planned-l4-date') ? 'true' : undefined
+                    }
                     onChange={(e) => onUpdate({ plannedL4Date: e.target.value })}
-                    className="min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3.5 font-mono text-sm text-[#1F242E] focus:border-[#0141E4] focus:outline-none"
+                    className={`min-h-[44px] w-full border bg-white px-3.5 font-mono text-base text-[#1F242E] focus:border-[#0141E4] focus:outline-none sm:text-sm ${
+                      issues.some((i) => i.fieldId === 'planned-l4-date')
+                        ? 'border-red-500'
+                        : 'border-[#E1E6EF]'
+                    }`}
                   />
                   {input.plannedL4Date && (
                     <button
@@ -376,12 +400,21 @@ export const ClientSurveyPanel: React.FC<ClientSurveyPanelProps> = ({
                 <input
                   id="quick-monthly-base"
                   type="number"
+                  inputMode="decimal"
                   min={0}
                   step="0.01"
                   disabled={!input.hasVoluntarySickness || input.insuranceCode === '0540'}
                   value={averageDeclared}
+                  aria-invalid={
+                    issues.some((i) => i.fieldId === 'quick-monthly-base') ? 'true' : undefined
+                  }
+                  onWheel={(e) => e.currentTarget.blur()}
                   onChange={(e) => onQuickBaseChange(Math.max(0, Number(e.target.value) || 0))}
-                  className="mt-1.5 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3.5 text-right font-mono text-sm tabular-nums text-[#1F242E] focus:border-[#0141E4] focus:outline-none disabled:bg-[#F3F5F8] disabled:text-[#69727D]"
+                  className={`mt-1.5 min-h-[44px] w-full border bg-white px-3.5 text-right font-mono text-base tabular-nums text-[#1F242E] focus:border-[#0141E4] focus:outline-none disabled:bg-[#F3F5F8] disabled:text-[#69727D] sm:text-sm ${
+                    issues.some((i) => i.fieldId === 'quick-monthly-base')
+                      ? 'border-red-500'
+                      : 'border-[#E1E6EF]'
+                  }`}
                 />
                 <p className="mt-1.5 text-xs text-[#69727D]">
                   Dla {birthYear} r.: min. 60% ={' '}
@@ -404,13 +437,15 @@ export const ClientSurveyPanel: React.FC<ClientSurveyPanelProps> = ({
                 <input
                   id="average-monthly-income"
                   type="number"
+                  inputMode="decimal"
                   min={0}
                   step="100"
                   value={input.averageMonthlyIncome}
+                  onWheel={(e) => e.currentTarget.blur()}
                   onChange={(e) =>
                     onUpdate({ averageMonthlyIncome: Math.max(0, Number(e.target.value) || 0) })
                   }
-                  className="mt-1.5 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3.5 text-right font-mono text-sm tabular-nums text-[#1F242E] focus:border-[#0141E4] focus:outline-none"
+                  className="mt-1.5 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3.5 text-right font-mono text-base tabular-nums text-[#1F242E] focus:border-[#0141E4] focus:outline-none sm:text-sm"
                 />
                 <p className="mt-1.5 text-xs text-[#69727D]">
                   Przychód minus koszty — służy do pokazania, jaką część dochodu zastąpi zasiłek.
@@ -432,13 +467,22 @@ export const ClientSurveyPanel: React.FC<ClientSurveyPanelProps> = ({
                 <input
                   id="min-base-0590"
                   type="number"
+                  inputMode="decimal"
                   min={0}
                   step="0.01"
                   value={input.individualMinBase0590}
+                  aria-invalid={
+                    issues.some((i) => i.fieldId === 'min-base-0590') ? 'true' : undefined
+                  }
+                  onWheel={(e) => e.currentTarget.blur()}
                   onChange={(e) =>
                     onUpdate({ individualMinBase0590: Math.max(0, Number(e.target.value) || 0) })
                   }
-                  className="mt-1.5 min-h-[44px] w-full max-w-xs border border-[#E1E6EF] bg-white px-3.5 text-right font-mono text-sm tabular-nums text-[#1F242E] focus:border-[#0141E4] focus:outline-none"
+                  className={`mt-1.5 min-h-[44px] w-full max-w-xs border bg-white px-3.5 text-right font-mono text-base tabular-nums text-[#1F242E] focus:border-[#0141E4] focus:outline-none sm:text-sm ${
+                    issues.some((i) => i.fieldId === 'min-base-0590')
+                      ? 'border-red-500'
+                      : 'border-[#E1E6EF]'
+                  }`}
                 />
                 <p className="mt-1.5 text-xs text-[#69727D]">
                   Wyliczona z dochodu za poprzedni rok (pomiędzy 30% min. wynagrodzenia a 60%
@@ -813,15 +857,17 @@ export const SpecialCasesDrawerContent: React.FC<DrawerSubformProps> = ({ input,
               <input
                 id="prior-title-months"
                 type="number"
+                inputMode="numeric"
                 min={0}
                 max={12}
                 value={input.priorTitleFullMonths}
+                onWheel={(e) => e.currentTarget.blur()}
                 onChange={(e) =>
                   onUpdate({
                     priorTitleFullMonths: Math.min(12, Math.max(0, Math.floor(Number(e.target.value) || 0))),
                   })
                 }
-                className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3 font-mono text-sm text-[#1F242E]"
+                className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3 font-mono text-base tabular-nums text-[#1F242E] focus:border-[#0141E4] focus:outline-none sm:text-sm"
               />
             </div>
 
@@ -835,15 +881,17 @@ export const SpecialCasesDrawerContent: React.FC<DrawerSubformProps> = ({ input,
               <input
                 id="current-month-declared"
                 type="number"
+                inputMode="decimal"
                 min={0}
                 step="0.01"
                 value={input.currentMonthDeclaredBase}
+                onWheel={(e) => e.currentTarget.blur()}
                 onChange={(e) =>
                   onUpdate({
                     currentMonthDeclaredBase: Math.max(0, Number(e.target.value) || 0),
                   })
                 }
-                className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3 text-right font-mono text-sm text-[#1F242E]"
+                className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3 text-right font-mono text-base tabular-nums text-[#1F242E] focus:border-[#0141E4] focus:outline-none sm:text-sm"
               />
             </div>
           </div>
@@ -1031,9 +1079,11 @@ export const LeaveTaxDrawerContent: React.FC<DrawerSubformProps> = ({ input, onU
             <input
               id="weeks-before-birth"
               type="number"
+              inputMode="numeric"
               min={0}
               max={6}
               value={input.maternityWeeksBeforeBirth}
+              onWheel={(e) => e.currentTarget.blur()}
               onChange={(e) =>
                 onUpdate({
                   maternityWeeksBeforeBirth: Math.min(
@@ -1042,7 +1092,7 @@ export const LeaveTaxDrawerContent: React.FC<DrawerSubformProps> = ({ input, onU
                   ),
                 })
               }
-              className="mt-1 min-h-[44px] w-28 border border-[#E1E6EF] bg-white px-3 font-mono text-sm text-[#1F242E]"
+              className="mt-1 min-h-[44px] w-28 border border-[#E1E6EF] bg-white px-3 font-mono text-base tabular-nums text-[#1F242E] focus:border-[#0141E4] focus:outline-none sm:text-sm"
             />
           </div>
         )}
@@ -1165,16 +1215,18 @@ export const LeaveTaxDrawerContent: React.FC<DrawerSubformProps> = ({ input, onU
               <input
                 id="tax-reduction-amount"
                 type="number"
+                inputMode="decimal"
                 min={0}
                 max={300}
                 step="50"
                 value={input.taxReductionAmount}
+                onWheel={(e) => e.currentTarget.blur()}
                 onChange={(e) =>
                   onUpdate({
                     taxReductionAmount: Math.min(300, Math.max(0, Number(e.target.value) || 0)),
                   })
                 }
-                className="mt-1 min-h-[44px] w-32 border border-[#E1E6EF] bg-white px-3 text-right font-mono text-sm text-[#1F242E]"
+                className="mt-1 min-h-[44px] w-32 border border-[#E1E6EF] bg-white px-3 text-right font-mono text-base tabular-nums text-[#1F242E] focus:border-[#0141E4] focus:outline-none sm:text-sm"
               />
             </div>
           )}
@@ -1190,15 +1242,17 @@ export const LeaveTaxDrawerContent: React.FC<DrawerSubformProps> = ({ input, onU
           <input
             id="other-title-net"
             type="number"
+            inputMode="decimal"
             min={0}
             step="10"
             value={input.otherTitleMonthlyMaternityNet}
+            onWheel={(e) => e.currentTarget.blur()}
             onChange={(e) =>
               onUpdate({
                 otherTitleMonthlyMaternityNet: Math.max(0, Number(e.target.value) || 0),
               })
             }
-            className="mt-1 min-h-[44px] w-44 border border-[#E1E6EF] bg-white px-3 text-right font-mono text-sm text-[#1F242E]"
+            className="mt-1 min-h-[44px] w-44 border border-[#E1E6EF] bg-white px-3 text-right font-mono text-base tabular-nums text-[#1F242E] focus:border-[#0141E4] focus:outline-none sm:text-sm"
           />
           <p className="mt-1 text-xs text-[#69727D]">
             Wpisz 0, jeśli JDG to Twój jedyny tytuł. Przy kilku tytułach ZUS sumuje kwoty netto przy

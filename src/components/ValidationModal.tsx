@@ -1,6 +1,7 @@
-import React, { useEffect, useId, useRef } from 'react';
+import React, { useId, useRef } from 'react';
 import { AlertCircle, ArrowRight, X } from 'lucide-react';
 import { ValidationIssue } from '../utils/maternityCalculator';
+import { useDialogFocusTrap } from '../hooks/useDialogFocusTrap';
 
 interface ValidationModalProps {
   open: boolean;
@@ -28,29 +29,15 @@ export const ValidationModal: React.FC<ValidationModalProps> = ({
   onJumpToIssue,
 }) => {
   const titleId = useId();
+  const panelRef = useRef<HTMLDivElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
 
-  useEffect(() => {
-    if (!open) return;
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        onClose();
-      }
-    };
-
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    window.addEventListener('keydown', handleKeyDown);
-    const timer = window.setTimeout(() => closeRef.current?.focus(), 20);
-
-    return () => {
-      window.clearTimeout(timer);
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [open, onClose]);
+  useDialogFocusTrap({
+    open: open && issues.length > 0,
+    containerRef: panelRef,
+    initialFocusRef: closeRef,
+    onClose,
+  });
 
   if (!open || issues.length === 0) return null;
 
@@ -69,7 +56,10 @@ export const ValidationModal: React.FC<ValidationModalProps> = ({
         aria-hidden="true"
       />
 
-      <div className="relative z-10 flex max-h-[88vh] w-full max-w-xl flex-col border border-[#E1E6EF] bg-white shadow-2xl">
+      <div
+        ref={panelRef}
+        className="relative z-10 flex max-h-[88vh] w-full max-w-xl flex-col border border-[#E1E6EF] bg-white shadow-2xl"
+      >
         <header className="flex items-start justify-between gap-3 border-b border-red-200 bg-red-50 px-5 py-4">
           <div className="flex items-start gap-3">
             <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-700" aria-hidden="true" />
@@ -92,13 +82,13 @@ export const ValidationModal: React.FC<ValidationModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Zamknij komunikat o brakujących danych"
-            className="inline-flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center border border-red-200 bg-white text-red-900 transition-colors hover:border-red-700"
+            className="inline-flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center border border-red-200 bg-white text-red-900 transition-colors hover:border-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0141E4]"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </header>
 
-        <div className="flex-1 space-y-3 overflow-y-auto px-5 py-4">
+        <div className="flex-1 space-y-3 overflow-y-auto overscroll-contain px-5 py-4">
           {issues.map((issue, index) => (
             <div
               key={issue.id}
@@ -112,7 +102,7 @@ export const ValidationModal: React.FC<ValidationModalProps> = ({
                 <button
                   type="button"
                   onClick={() => onJumpToIssue(issue)}
-                  className="inline-flex min-h-[36px] items-center gap-1 border border-[#0141E4] bg-white px-2.5 py-1 text-xs font-medium text-[#0141E4] transition-colors hover:bg-[#0141E4] hover:text-white"
+                  className="inline-flex min-h-[36px] items-center gap-1 border border-[#0141E4] bg-white px-2.5 py-1 text-xs font-medium text-[#0141E4] transition-colors hover:bg-[#0141E4] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0141E4]"
                 >
                   <span>Przejdź do pola</span>
                   <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -131,14 +121,14 @@ export const ValidationModal: React.FC<ValidationModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[44px] border border-[#E1E6EF] bg-white px-4 py-2 text-xs font-medium text-[#1C244B] transition-colors hover:border-[#1C244B]"
+            className="min-h-[44px] border border-[#E1E6EF] bg-white px-4 py-2 text-xs font-medium text-[#1C244B] transition-colors hover:border-[#1C244B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0141E4]"
           >
             Zamknij
           </button>
           <button
             type="button"
             onClick={() => onJumpToIssue(firstIssue)}
-            className="inline-flex min-h-[44px] items-center justify-center gap-2 bg-[#0141E4] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#1C244B]"
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 bg-[#0141E4] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#1C244B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0141E4]"
           >
             <span>Popraw od Kroku {firstIssue.step}</span>
             <ArrowRight className="h-4 w-4" aria-hidden="true" />

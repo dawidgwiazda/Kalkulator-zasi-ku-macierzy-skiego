@@ -254,15 +254,17 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
                   <label className="block text-xs font-medium text-[#69727D]">Podstawa (zł)</label>
                   <input
                     type="number"
+                    inputMode="decimal"
                     min={0}
                     step="0.01"
                     value={period.baseAmount}
+                    onWheel={(e) => e.currentTarget.blur()}
                     onChange={(e) =>
                       handleUpdatePeriod(period.id, {
                         baseAmount: Math.max(0, Number(e.target.value) || 0),
                       })
                     }
-                    className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-2.5 text-right font-mono text-sm tabular-nums text-[#1F242E] focus:border-[#0141E4] focus:outline-none"
+                    className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-2.5 text-right font-mono text-base tabular-nums text-[#1F242E] focus:border-[#0141E4] focus:outline-none sm:text-sm"
                   />
                 </div>
                 <div className="flex items-center justify-between gap-2 sm:col-span-2 sm:justify-end">
@@ -333,11 +335,13 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
               <input
                 id="bulk-base-amount"
                 type="number"
+                inputMode="decimal"
                 min={0}
                 step="0.01"
                 value={bulkAmount}
+                onWheel={(e) => e.currentTarget.blur()}
                 onChange={(e) => setBulkAmount(e.target.value)}
-                className="mt-1 min-h-[44px] w-40 border border-[#E1E6EF] bg-white px-3 text-right font-mono text-sm tabular-nums text-[#1F242E] focus:border-[#0141E4] focus:outline-none"
+                className="mt-1 min-h-[44px] w-40 border border-[#E1E6EF] bg-white px-3 text-right font-mono text-base tabular-nums text-[#1F242E] focus:border-[#0141E4] focus:outline-none sm:text-sm"
               />
             </div>
             <button
@@ -477,15 +481,17 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
                     <input
                       id={`base-${entry.monthKey}`}
                       type="number"
+                      inputMode="decimal"
                       min={0}
                       step="0.01"
                       value={entry.baseAmount}
+                      onWheel={(e) => e.currentTarget.blur()}
                       onChange={(e) =>
                         handleEntryUpdate(idx, {
                           baseAmount: Math.max(0, Number(e.target.value) || 0),
                         })
                       }
-                      className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-2.5 text-right font-mono text-sm tabular-nums text-[#1F242E] focus:border-[#0141E4] focus:outline-none"
+                      className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-2.5 text-right font-mono text-base tabular-nums text-[#1F242E] focus:border-[#0141E4] focus:outline-none sm:text-sm"
                     />
                   </div>
 
@@ -502,15 +508,17 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
                     <input
                       id={`min-${entry.monthKey}`}
                       type="number"
+                      inputMode="decimal"
                       min={0}
                       step="0.01"
                       value={entry.minStatutoryBase}
+                      onWheel={(e) => e.currentTarget.blur()}
                       onChange={(e) =>
                         handleEntryUpdate(idx, {
                           minStatutoryBase: Math.max(0, Number(e.target.value) || 0),
                         })
                       }
-                      className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-[#F3F5F8] px-2.5 text-right font-mono text-sm tabular-nums text-[#1F242E] focus:border-[#0141E4] focus:bg-white focus:outline-none"
+                      className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-[#F3F5F8] px-2.5 text-right font-mono text-base tabular-nums text-[#1F242E] focus:border-[#0141E4] focus:bg-white focus:outline-none sm:text-sm"
                     />
                   </div>
                 </div>

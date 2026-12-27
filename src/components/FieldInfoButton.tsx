@@ -1,6 +1,7 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useCallback, useId, useRef, useState } from 'react';
 import { BookOpen, Info, X } from 'lucide-react';
 import { FIELD_HELP_CONTENT, FieldHelpKey } from '../utils/fieldHelpContent';
+import { useDialogFocusTrap } from '../hooks/useDialogFocusTrap';
 
 interface FieldInfoButtonProps {
   helpKey: FieldHelpKey;
@@ -10,40 +11,25 @@ interface FieldInfoButtonProps {
 export const FieldInfoButton: React.FC<FieldInfoButtonProps> = ({ helpKey, className = '' }) => {
   const [open, setOpen] = useState(false);
   const titleId = useId();
+  const panelRef = useRef<HTMLDivElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
-  const triggerRef = useRef<HTMLButtonElement | null>(null);
 
   const content = FIELD_HELP_CONTENT[helpKey];
 
-  useEffect(() => {
-    if (!open) return;
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        setOpen(false);
-        triggerRef.current?.focus();
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown, true);
-    const timer = window.setTimeout(() => closeRef.current?.focus(), 15);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener('keydown', handleKeyDown, true);
-    };
-  }, [open]);
-
-  const handleClose = () => {
+  const handleClose = useCallback(() => {
     setOpen(false);
-    triggerRef.current?.focus();
-  };
+  }, []);
+
+  useDialogFocusTrap({
+    open,
+    containerRef: panelRef,
+    initialFocusRef: closeRef,
+    onClose: handleClose,
+  });
 
   return (
     <>
       <button
-        ref={triggerRef}
         type="button"
         onClick={(e) => {
           e.preventDefault();
@@ -54,9 +40,11 @@ export const FieldInfoButton: React.FC<FieldInfoButtonProps> = ({ helpKey, class
         aria-haspopup="dialog"
         aria-expanded={open}
         title={`Co wpisać? ${content.title}`}
-        className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#628AEF] bg-[#F3F5F8] text-[#0141E4] transition-colors hover:border-[#0141E4] hover:bg-[#0141E4] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0141E4] ${className}`}
+        className={`group inline-flex shrink-0 items-center justify-center rounded-full p-1.5 -m-1.5 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0141E4] ${className}`}
       >
-        <Info className="h-3.5 w-3.5" aria-hidden="true" />
+        <span className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-[#628AEF] bg-[#F3F5F8] text-[#0141E4] transition-colors group-hover:border-[#0141E4] group-hover:bg-[#0141E4] group-hover:text-white">
+          <Info className="h-3.5 w-3.5" aria-hidden="true" />
+        </span>
       </button>
 
       {open && (
@@ -72,7 +60,10 @@ export const FieldInfoButton: React.FC<FieldInfoButtonProps> = ({ helpKey, class
             aria-hidden="true"
           />
 
-          <div className="relative z-10 w-full max-w-lg border border-[#E1E6EF] bg-white shadow-2xl">
+          <div
+            ref={panelRef}
+            className="relative z-10 w-full max-w-lg border border-[#E1E6EF] bg-white shadow-2xl"
+          >
             <div className="flex items-start justify-between gap-3 border-b border-[#E1E6EF] bg-[#F3F5F8] px-5 py-4">
               <div className="flex items-start gap-2.5 min-w-0">
                 <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#0141E4] text-white">
@@ -102,7 +93,7 @@ export const FieldInfoButton: React.FC<FieldInfoButtonProps> = ({ helpKey, class
               </button>
             </div>
 
-            <div className="max-h-[70vh] space-y-4 overflow-y-auto px-5 py-4 text-sm">
+            <div className="max-h-[70vh] space-y-4 overflow-y-auto overscroll-contain px-5 py-4 text-sm">
               <div>
                 <p className="font-display text-xs font-semibold uppercase tracking-wide text-[#0141E4]">
                   Co należy wpisać
