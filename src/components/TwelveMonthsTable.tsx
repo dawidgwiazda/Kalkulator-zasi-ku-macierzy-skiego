@@ -1,0 +1,503 @@
+import React, { useMemo, useState } from 'react';
+import { CalendarRange, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import {
+  ContributionPeriod,
+  InsuranceCode,
+  INSURANCE_CODE_META,
+  MonthlyBaseEntry,
+  MonthStatus,
+  deduct1371,
+  formatPLN,
+  generateLast12Months,
+  getDefaultMinBaseForCode,
+  getReferenceBasesForYear,
+} from '../utils/maternityCalculator';
+
+interface TwelveMonthsTableProps {
+  entries: MonthlyBaseEntry[];
+  contributionPeriods: ContributionPeriod[];
+  insuranceCode: InsuranceCode;
+  hasVoluntarySickness: boolean;
+  sicknessStartDate: string;
+  declaredAtLeast60Always: boolean;
+  individualMinBase0590: number;
+  referenceDateISO: string;
+  onChangeEntries: (entries: MonthlyBaseEntry[]) => void;
+  onChangePeriods: (periods: ContributionPeriod[]) => void;
+}
+
+const INSURANCE_CODES: InsuranceCode[] = ['0510', '0570', '0590', '0540', 'other'];
+
+export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
+  entries,
+  contributionPeriods,
+  insuranceCode,
+  hasVoluntarySickness,
+  sicknessStartDate,
+  declaredAtLeast60Always,
+  individualMinBase0590,
+  referenceDateISO,
+  onChangeEntries,
+  onChangePeriods,
+}) => {
+  const defaultYear = useMemo(() => {
+    const parsedYear = Number(referenceDateISO.slice(0, 4));
+    return Number.isFinite(parsedYear) && parsedYear > 2000 ? parsedYear : 2025;
+  }, [referenceDateISO]);
+
+  const [bulkAmount, setBulkAmount] = useState<string>(() => {
+    const covered = entries.find((item) => item.hasSickness);
+    return covered ? String(covered.baseAmount) : String(getReferenceBasesForYear(defaultYear).full60);
+  });
+  const [periodsFeedback, setPeriodsFeedback] = useState<string | null>(null);
+
+  const coveredCount = useMemo(
+    () => entries.filter((item) => item.hasSickness).length,
+    [entries]
+  );
+  const fullCount = useMemo(
+    () => entries.filter((item) => item.hasSickness && item.monthStatus === 'full').length,
+    [entries]
+  );
+
+  const handleEntryUpdate = (index: number, patch: Partial<MonthlyBaseEntry>) => {
+    const next = entries.map((entry, idx) => {
+      if (idx !== index) return entry;
+      return { ...entry, ...patch };
+    });
+    onChangeEntries(next);
+  };
+
+  const handleApplyBulkAmount = () => {
+    const numeric = Number(bulkAmount.replace(',', '.'));
+    if (!Number.isFinite(numeric) || numeric < 0) return;
+    const rounded = Math.round(numeric * 100) / 100;
+    const next = entries.map((entry) =>
+      entry.hasSickness ? { ...entry, baseAmount: rounded } : entry
+    );
+    onChangeEntries(next);
+  };
+
+  const handleResetToMinimum = () => {
+    const next = entries.map((entry) => {
+      const year = Number(entry.monthKey.slice(0, 4)) || defaultYear;
+      const minBase = getDefaultMinBaseForCode(insuranceCode, year, {
+        declaredAtLeast60Always,
+        individualMinBase0590,
+      });
+      return {
+        ...entry,
+        minStatutoryBase: minBase,
+        baseAmount: entry.hasSickness ? minBase : 0,
+      };
+    });
+    onChangeEntries(next);
+  };
+
+  const handleToggleAllSickness = (active: boolean) => {
+    const next = entries.map((entry) => {
+      const year = Number(entry.monthKey.slice(0, 4)) || defaultYear;
+      const minBase =
+        entry.minStatutoryBase > 0
+          ? entry.minStatutoryBase
+          : getDefaultMinBaseForCode(insuranceCode, year, {
+              declaredAtLeast60Always,
+              individualMinBase0590,
+            });
+      return {
+        ...entry,
+        hasSickness: active,
+        monthStatus: active ? entry.monthStatus : 'full',
+        baseAmount: active ? (entry.baseAmount > 0 ? entry.baseAmount : minBase) : 0,
+        minStatutoryBase: minBase,
+      };
+    });
+    onChangeEntries(next);
+  };
+
+  const handleAddPeriod = () => {
+    const firstKey = entries[0]?.monthKey ?? `${defaultYear - 1}-01`;
+    const lastKey = entries[entries.length - 1]?.monthKey ?? `${defaultYear}-12`;
+    const minBase = getDefaultMinBaseForCode(insuranceCode, defaultYear, {
+      declaredAtLeast60Always,
+      individualMinBase0590,
+    });
+    const newPeriod: ContributionPeriod = {
+      id: `period-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      fromMonth: firstKey,
+      toMonth: lastKey,
+      code: insuranceCode,
+      hasSickness: INSURANCE_CODE_META[insuranceCode].allowsSickness && hasVoluntarySickness,
+      baseAmount: minBase,
+      minStatutoryBase: minBase,
+    };
+    onChangePeriods([...contributionPeriods, newPeriod]);
+    setPeriodsFeedback(null);
+  };
+
+  const handleUpdatePeriod = (id: string, patch: Partial<ContributionPeriod>) => {
+    const next = contributionPeriods.map((period) => {
+      if (period.id !== id) return period;
+      const updated = { ...period, ...patch };
+      if (patch.code) {
+        const year = Number(updated.fromMonth.slice(0, 4)) || defaultYear;
+        const suggestedMin = getDefaultMinBaseForCode(patch.code, year, {
+          declaredAtLeast60Always,
+          individualMinBase0590,
+        });
+        updated.minStatutoryBase = suggestedMin;
+        if (!INSURANCE_CODE_META[patch.code].allowsSickness) {
+          updated.hasSickness = false;
+          updated.baseAmount = 0;
+        } else if (updated.baseAmount === 0) {
+          updated.baseAmount = suggestedMin;
+        }
+      }
+      return updated;
+    });
+    onChangePeriods(next);
+    setPeriodsFeedback(null);
+  };
+
+  const handleRemovePeriod = (id: string) => {
+    onChangePeriods(contributionPeriods.filter((period) => period.id !== id));
+    setPeriodsFeedback(null);
+  };
+
+  const handleApplyPeriodsToTable = () => {
+    const regenerated = generateLast12Months(referenceDateISO, {
+      hasVoluntarySickness,
+      sicknessStartDate,
+      insuranceCode,
+      declaredAtLeast60Always,
+      individualMinBase0590,
+      periods: contributionPeriods,
+    });
+    onChangeEntries(regenerated);
+    setPeriodsFeedback('Zastosowano okresy składek do tabeli 12 miesięcy.');
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Sekcja 1: Okresy opłacania składek (zmiana kodu/podstawy w ciągu 12 mies.) */}
+      <section className="border border-[#E1E6EF] bg-[#F3F5F8] p-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="flex items-center gap-2 font-display text-sm font-semibold text-[#1C244B]">
+              <CalendarRange className="h-4 w-4 text-[#0141E4]" aria-hidden="true" />
+              Okresy opłacania składek (zmiany kodu lub podstawy)
+            </h3>
+            <p className="mt-1 text-xs leading-relaxed text-[#69727D]">
+              Jeśli w ostatnich 12 miesiącach zmieniałaś kod ZUS (np. z 05 70 na 05 10 lub 05 90)
+              albo wysokość podstawy, wpisz okresy i przenieś je do tabeli (pkt 354 przykład 2).
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleAddPeriod}
+            className="inline-flex min-h-[44px] items-center gap-1.5 border border-[#0141E4] bg-white px-3.5 py-2 text-xs font-medium text-[#0141E4] transition-colors hover:bg-[#0141E4] hover:text-white"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Dodaj okres
+          </button>
+        </div>
+
+        {contributionPeriods.length > 0 && (
+          <div className="mt-4 space-y-3">
+            {contributionPeriods.map((period) => (
+              <div
+                key={period.id}
+                className="grid grid-cols-1 gap-2.5 border border-[#E1E6EF] bg-white p-3 sm:grid-cols-12 sm:items-end"
+              >
+                <div className="sm:col-span-3">
+                  <label className="block text-xs font-medium text-[#69727D]">Od (RRRR-MM)</label>
+                  <input
+                    type="month"
+                    value={period.fromMonth}
+                    onChange={(e) => handleUpdatePeriod(period.id, { fromMonth: e.target.value })}
+                    className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-2.5 text-sm font-mono text-[#1F242E] focus:border-[#0141E4] focus:outline-none"
+                  />
+                </div>
+                <div className="sm:col-span-3">
+                  <label className="block text-xs font-medium text-[#69727D]">Do (RRRR-MM)</label>
+                  <input
+                    type="month"
+                    value={period.toMonth}
+                    onChange={(e) => handleUpdatePeriod(period.id, { toMonth: e.target.value })}
+                    className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-2.5 text-sm font-mono text-[#1F242E] focus:border-[#0141E4] focus:outline-none"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-[#69727D]">Kod ZUS</label>
+                  <select
+                    value={period.code}
+                    onChange={(e) =>
+                      handleUpdatePeriod(period.id, { code: e.target.value as InsuranceCode })
+                    }
+                    className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-2 text-sm text-[#1F242E] focus:border-[#0141E4] focus:outline-none"
+                  >
+                    {INSURANCE_CODES.map((code) => (
+                      <option key={code} value={code}>
+                        {INSURANCE_CODE_META[code].codeLabel}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-[#69727D]">Podstawa (zł)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={period.baseAmount}
+                    onChange={(e) =>
+                      handleUpdatePeriod(period.id, {
+                        baseAmount: Math.max(0, Number(e.target.value) || 0),
+                      })
+                    }
+                    className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-2.5 text-right font-mono text-sm tabular-nums text-[#1F242E] focus:border-[#0141E4] focus:outline-none"
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-2 sm:col-span-2 sm:justify-end">
+                  <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 text-xs text-[#1F242E]">
+                    <input
+                      type="checkbox"
+                      checked={period.hasSickness}
+                      disabled={!INSURANCE_CODE_META[period.code].allowsSickness}
+                      onChange={(e) =>
+                        handleUpdatePeriod(period.id, { hasSickness: e.target.checked })
+                      }
+                      className="h-4 w-4 accent-[#0141E4]"
+                    />
+                    Chorob.
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => handleRemovePeriod(period.id)}
+                    aria-label="Usuń okres składek"
+                    className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center border border-[#E1E6EF] text-[#69727D] hover:border-red-600 hover:text-red-600"
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            ))}
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <button
+                type="button"
+                onClick={handleApplyPeriodsToTable}
+                className="min-h-[44px] bg-[#1C244B] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#0141E4]"
+              >
+                Zastosuj okresy do 12 miesięcy
+              </button>
+              {periodsFeedback && (
+                <p className="text-xs font-medium text-[#0141E4]">{periodsFeedback}</p>
+              )}
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Sekcja 2: Szybkie wypełnianie tabeli 12 miesięcy */}
+      <section className="border border-[#E1E6EF] bg-white p-4">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="flex flex-wrap items-end gap-2">
+            <div>
+              <label
+                htmlFor="bulk-base-amount"
+                className="block text-xs font-medium text-[#69727D]"
+              >
+                Ustaw jedną podstawę dla zaznaczonych miesięcy (zł)
+              </label>
+              <input
+                id="bulk-base-amount"
+                type="number"
+                min={0}
+                step="0.01"
+                value={bulkAmount}
+                onChange={(e) => setBulkAmount(e.target.value)}
+                className="mt-1 min-h-[44px] w-40 border border-[#E1E6EF] bg-white px-3 text-right font-mono text-sm tabular-nums text-[#1F242E] focus:border-[#0141E4] focus:outline-none"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={handleApplyBulkAmount}
+              className="min-h-[44px] bg-[#0141E4] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#1C244B]"
+            >
+              Wypełnij zaznaczone
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleResetToMinimum}
+              className="inline-flex min-h-[44px] items-center gap-1.5 border border-[#E1E6EF] bg-white px-3 py-2 text-xs font-medium text-[#1C244B] hover:border-[#0141E4] hover:text-[#0141E4]"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              Ustaw najniższe dla kodu
+            </button>
+            <button
+              type="button"
+              onClick={() => handleToggleAllSickness(true)}
+              className="min-h-[44px] border border-[#E1E6EF] bg-white px-3 py-2 text-xs font-medium text-[#1C244B] hover:border-[#0141E4] hover:text-[#0141E4]"
+            >
+              Zaznacz 12/12
+            </button>
+            <button
+              type="button"
+              onClick={() => handleToggleAllSickness(false)}
+              className="min-h-[44px] border border-[#E1E6EF] bg-white px-3 py-2 text-xs font-medium text-[#69727D] hover:border-[#1C244B] hover:text-[#1C244B]"
+            >
+              Odznacz wszystkie
+            </button>
+          </div>
+        </div>
+
+        <p className="mt-3 text-xs text-[#69727D]">
+          Objęte chorobowym: <span className="font-mono font-medium text-[#1C244B]">{coveredCount}/12</span>
+          {' · '}
+          Pełne kalendarzowe (pkt 353):{' '}
+          <span className="font-mono font-medium text-[#1C244B]">{fullCount}</span>
+          {' · '}
+          Odliczenie ustawowe: <span className="font-mono">13,71%</span> (pkt 340)
+        </p>
+      </section>
+
+      {/* Sekcja 3: Lista 12 miesięcy (responsywne wiersze — czytelne na desktopie i telefonie) */}
+      <div className="space-y-2.5">
+        {entries.map((entry, idx) => {
+          const year = Number(entry.monthKey.slice(0, 4)) || defaultYear;
+          const refYear = getReferenceBasesForYear(year);
+          const exceedsCap = entry.hasSickness && entry.baseAmount > refYear.max250;
+          const effectiveCapped = Math.min(entry.baseAmount, refYear.max250);
+          const after1371 = entry.hasSickness ? deduct1371(effectiveCapped) : 0;
+
+          return (
+            <div
+              key={entry.monthKey}
+              className={`border p-3.5 transition-colors ${
+                entry.hasSickness
+                  ? 'border-[#E1E6EF] bg-white'
+                  : 'border-[#E1E6EF] bg-[#F3F5F8]/70'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2.5">
+                  <input
+                    type="checkbox"
+                    checked={entry.hasSickness}
+                    onChange={(e) =>
+                      handleEntryUpdate(idx, {
+                        hasSickness: e.target.checked,
+                        baseAmount:
+                          e.target.checked && entry.baseAmount === 0
+                            ? entry.minStatutoryBase
+                            : entry.baseAmount,
+                      })
+                    }
+                    className="h-4 w-4 accent-[#0141E4]"
+                  />
+                  <span className="font-display text-sm font-semibold text-[#1C244B]">
+                    {idx + 1}. {entry.fullLabel}
+                  </span>
+                </label>
+
+                <div className="text-right text-xs text-[#69727D]">
+                  {entry.hasSickness ? (
+                    <span>
+                      Po −13,71%:{' '}
+                      <strong className="font-mono tabular-nums text-[#1C244B]">
+                        {formatPLN(after1371)}
+                      </strong>
+                    </span>
+                  ) : (
+                    <span>Bez chorobowego</span>
+                  )}
+                </div>
+              </div>
+
+              {entry.hasSickness && (
+                <div className="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-12">
+                  <div className="sm:col-span-5">
+                    <label
+                      htmlFor={`status-${entry.monthKey}`}
+                      className="block text-xs text-[#69727D]"
+                    >
+                      Status miesiąca (pkt 343, 353)
+                    </label>
+                    <select
+                      id={`status-${entry.monthKey}`}
+                      value={entry.monthStatus}
+                      onChange={(e) =>
+                        handleEntryUpdate(idx, { monthStatus: e.target.value as MonthStatus })
+                      }
+                      className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-2.5 text-xs text-[#1F242E] focus:border-[#0141E4] focus:outline-none"
+                    >
+                      <option value="full">Pełny kalendarzowy (od 1. dnia)</option>
+                      <option value="partial">Niepełny kalendarzowy (pkt 353)</option>
+                      <option value="excluded_half">Wyłączony: &lt;1/2 mies. z powodu zasiłku (pkt 343)</option>
+                    </select>
+                  </div>
+
+                  <div className="sm:col-span-4">
+                    <label
+                      htmlFor={`base-${entry.monthKey}`}
+                      className="block text-xs text-[#69727D]"
+                    >
+                      Zadeklarowana podstawa (zł)
+                    </label>
+                    <input
+                      id={`base-${entry.monthKey}`}
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      value={entry.baseAmount}
+                      onChange={(e) =>
+                        handleEntryUpdate(idx, {
+                          baseAmount: Math.max(0, Number(e.target.value) || 0),
+                        })
+                      }
+                      className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-2.5 text-right font-mono text-sm tabular-nums text-[#1F242E] focus:border-[#0141E4] focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-3">
+                    <label
+                      htmlFor={`min-${entry.monthKey}`}
+                      className="block text-xs text-[#69727D]"
+                    >
+                      Najniższa (pkt 354)
+                    </label>
+                    <input
+                      id={`min-${entry.monthKey}`}
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      value={entry.minStatutoryBase}
+                      onChange={(e) =>
+                        handleEntryUpdate(idx, {
+                          minStatutoryBase: Math.max(0, Number(e.target.value) || 0),
+                        })
+                      }
+                      className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-[#F3F5F8] px-2.5 text-right font-mono text-sm tabular-nums text-[#1F242E] focus:border-[#0141E4] focus:bg-white focus:outline-none"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {exceedsCap && (
+                <p className="mt-2 text-xs text-amber-800">
+                  Kwota przekracza limit 250% prognozowanego wynagrodzenia dla {year} r. (
+                  <span className="font-mono tabular-nums">{formatPLN(refYear.max250)}</span>) —
+                  ZUS ograniczy podstawę w tym miesiącu do limitu (pkt 346).
+                </p>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
