@@ -1,10 +1,10 @@
 /**
- * Roczne wskaźniki i domyślne najniższe/maksymalne podstawy wymiaru składek ZUS (2023–2026+).
+ * Roczne wskaźniki i domyślne najniższe/maksymalne podstawy wymiaru składek ZUS (2023–2027+).
  *
- * Jak dopisać stawki na 2027 r. (po ich oficjalnym ogłoszeniu):
- * 1. Dodaj wpis `2027` w tabeli `ZUS_ANNUAL_REFERENCE_BASES` poniżej (30% płacy minimalnej,
+ * Jak dopisać stawki na 2028 r. (po ich oficjalnym ogłoszeniu):
+ * 1. Dodaj wpis `2028` w tabeli `ZUS_ANNUAL_REFERENCE_BASES` poniżej (30% płacy minimalnej,
  *    60% prognozowanego przeciętnego wynagrodzenia, limit 250% dobrowolnego chorobowego).
- * 2. Zaktualizuj `ZUS_LATEST_CONFIGURED_YEAR = 2027`.
+ * 2. Zaktualizuj `ZUS_LATEST_CONFIGURED_YEAR = 2028` oraz `FALLBACK_LATEST_YEAR_BASES`.
  */
 
 export interface ZusAnnualReferenceBases {
@@ -17,7 +17,7 @@ export interface ZusAnnualReferenceBases {
 }
 
 export const ZUS_MIN_CONFIGURED_YEAR = 2023;
-export const ZUS_LATEST_CONFIGURED_YEAR = 2026;
+export const ZUS_LATEST_CONFIGURED_YEAR = 2027;
 
 const FALLBACK_MIN_YEAR_BASES: ZusAnnualReferenceBases = {
   preferential30: 1080.0, // 30% z 3600 zł (od VII 2023)
@@ -26,9 +26,9 @@ const FALLBACK_MIN_YEAR_BASES: ZusAnnualReferenceBases = {
 };
 
 const FALLBACK_LATEST_YEAR_BASES: ZusAnnualReferenceBases = {
-  preferential30: 1441.8,
-  full60: 5652.0,
-  max250: 23550.0,
+  preferential30: 1485.0,
+  full60: 6019.8,
+  max250: 25082.5,
 };
 
 export const ZUS_ANNUAL_REFERENCE_BASES: Record<number, ZusAnnualReferenceBases> = {
@@ -43,9 +43,14 @@ export const ZUS_ANNUAL_REFERENCE_BASES: Record<number, ZusAnnualReferenceBases>
     full60: 5203.8,
     max250: 21682.5,
   },
-  2026: FALLBACK_LATEST_YEAR_BASES,
-  // Szablon pod dopisanie roku 2027 (odkomentuj po ogłoszeniu wskaźników i ustaw ZUS_LATEST_CONFIGURED_YEAR = 2027):
-  // 2027: {
+  2026: {
+    preferential30: 1441.8,
+    full60: 5652.0,
+    max250: 23550.0,
+  },
+  2027: FALLBACK_LATEST_YEAR_BASES,
+  // Szablon pod dopisanie roku 2028 (odkomentuj po ogłoszeniu wskaźników i ustaw ZUS_LATEST_CONFIGURED_YEAR = 2028):
+  // 2028: {
   //   preferential30: 0,
   //   full60: 0,
   //   max250: 0,

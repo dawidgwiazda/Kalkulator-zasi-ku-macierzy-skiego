@@ -460,10 +460,19 @@ export function generateLast12Months(
         insuranceCode: prev.insuranceCode ?? matchedPeriod?.code ?? options.insuranceCode,
       });
     } else if (prev && options.syncMode === 'sync_coverage_and_min') {
-      const allows = INSURANCE_CODE_META[options.insuranceCode].allowsSickness;
+      const rawCode = matchedPeriod?.code ?? prev.insuranceCode ?? options.insuranceCode;
+      const effectiveCode: InsuranceCode =
+        rawCode in INSURANCE_CODE_META ? rawCode : options.insuranceCode;
+      const effectiveMinBase = getDefaultMinBaseForCode(effectiveCode, y, {
+        declaredAtLeast60Always: options.declaredAtLeast60Always,
+        individualMinBase0590: options.individualMinBase0590,
+      });
+      const allows = INSURANCE_CODE_META[effectiveCode].allowsSickness;
+      const periodHasSickness = matchedPeriod ? matchedPeriod.hasSickness : true;
       const isCovered =
         options.hasVoluntarySickness &&
         allows &&
+        periodHasSickness &&
         (!sicknessStartYearMonth || monthKey >= sicknessStartYearMonth);
       const isPartialStart =
         Boolean(sicknessStartYearMonth) &&
@@ -475,11 +484,17 @@ export function generateLast12Months(
         prev.minStatutoryBase > 0 &&
         Math.abs(prev.baseAmount - prev.minStatutoryBase) < 0.01;
       const fallbackBase =
-        options.fallbackDeclaredBase && options.fallbackDeclaredBase > 0
-          ? round2(options.fallbackDeclaredBase)
-          : minStatutoryBase;
+        matchedPeriod && matchedPeriod.baseAmount > 0
+          ? round2(matchedPeriod.baseAmount)
+          : options.fallbackDeclaredBase && options.fallbackDeclaredBase > 0
+            ? round2(options.fallbackDeclaredBase)
+            : effectiveMinBase;
       const preservedBase =
-        prev.baseAmount > 0 && !prevMatchedOldMin ? prev.baseAmount : fallbackBase;
+        prev.baseAmount > 0 && !prevMatchedOldMin
+          ? prev.baseAmount
+          : prevMatchedOldMin
+            ? effectiveMinBase
+            : fallbackBase;
 
       entries.push({
         monthKey,
@@ -494,8 +509,8 @@ export function generateLast12Months(
               : 'full'
           : 'partial',
         baseAmount: isCovered ? preservedBase : 0,
-        minStatutoryBase,
-        insuranceCode: options.insuranceCode,
+        minStatutoryBase: effectiveMinBase,
+        insuranceCode: effectiveCode,
       });
     } else if (matchedPeriod) {
       const periodMin =

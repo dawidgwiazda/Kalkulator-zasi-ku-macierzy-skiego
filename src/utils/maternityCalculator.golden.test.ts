@@ -1241,7 +1241,7 @@ describe('Złote testy regresyjne silnika ZUS (wyniki zamrożone co do grosza)',
         totalPrimaryPit: 9935,
         totalPrimaryTopUp: 0,
         totalPrimaryNet: 72818.79,
-        totalWithSecondParentNet: 81189.42,
+        totalWithSecondParentNet: 81190.42,
         appliedMinimumTopUp: false,
       },
       comparison: {

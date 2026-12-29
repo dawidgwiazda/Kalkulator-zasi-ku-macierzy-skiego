@@ -29,7 +29,11 @@ import {
   type VariantPhaseTotals,
   type VariantSummary,
 } from './maternityCalculator';
-import { getPostTitleL4Cap100ForDate, getReferenceBasesForYear } from './zusAnnualRates';
+import {
+  ZUS_LATEST_CONFIGURED_YEAR,
+  getPostTitleL4Cap100ForDate,
+  getReferenceBasesForYear,
+} from './zusAnnualRates';
 import {
   FALLBACK_ISO_DATE,
   POLISH_MONTHS,
@@ -193,9 +197,9 @@ export function evaluateAllowanceBasis(
   const rightAcquiredYear = parseISODateUTC(rightAcquiredDate).getUTCFullYear();
   const safeBirthDate = safeISODate(input.expectedBirthDate, FALLBACK_ISO_DATE);
 
-  if (refYear > 2026) {
+  if (refYear > ZUS_LATEST_CONFIGURED_YEAR) {
     warnings.push(
-      `Wskaźniki na rok ${refYear}: jako domyślne progi (30%, 60% i limit 250%) przyjęto orientacyjnie stawki z 2026 r. Po ogłoszeniu nowych wskaźników możesz wpisać je ręcznie w tabeli 12 miesięcy.`
+      `Wskaźniki na rok ${refYear}: jako domyślne progi (30%, 60% i limit 250%) przyjęto orientacyjnie stawki z ${ZUS_LATEST_CONFIGURED_YEAR} r. Po ogłoszeniu nowych wskaźników możesz wpisać je ręcznie w tabeli 12 miesięcy.`
     );
   } else if (refYear < 2023) {
     warnings.push(
@@ -1001,12 +1005,16 @@ function buildMonthlySchedule(
     gross: number;
     maternityDays: number;
     parentalDays: number;
+    secondParentDays: number;
     maternityGross: number;
     parentalGross: number;
+    secondParentGross: number;
     phases: Set<'maternity' | 'parental' | 'secondParent'>;
     rates: Set<number>;
     includesSecondParent: boolean;
     applyMinimumFloor: boolean;
+    primaryApplyMinimumFloor: boolean;
+    secondParentApplyMinimumFloor: boolean;
   }
 
   const buckets = new Map<string, MonthBucket>();
@@ -1032,12 +1040,16 @@ function buildMonthlySchedule(
           gross: 0,
           maternityDays: 0,
           parentalDays: 0,
+          secondParentDays: 0,
           maternityGross: 0,
           parentalGross: 0,
+          secondParentGross: 0,
           phases: new Set(),
           rates: new Set(),
           includesSecondParent: false,
           applyMinimumFloor: false,
+          primaryApplyMinimumFloor: false,
+          secondParentApplyMinimumFloor: false,
         };
         buckets.set(key, bucket);
       }
@@ -1047,15 +1059,19 @@ function buildMonthlySchedule(
       if (seg.phase === 'maternity') {
         bucket.maternityDays += 1;
         bucket.maternityGross = round2(bucket.maternityGross + dailyRateGross);
+        if (seg.applyMinimumFloor) bucket.primaryApplyMinimumFloor = true;
       } else if (seg.phase === 'parental') {
         bucket.parentalDays += 1;
         bucket.parentalGross = round2(bucket.parentalGross + dailyRateGross);
+        if (seg.applyMinimumFloor) bucket.primaryApplyMinimumFloor = true;
+      } else if (seg.phase === 'secondParent') {
+        bucket.secondParentDays += 1;
+        bucket.secondParentGross = round2(bucket.secondParentGross + dailyRateGross);
+        bucket.includesSecondParent = true;
+        if (seg.applyMinimumFloor) bucket.secondParentApplyMinimumFloor = true;
       }
       bucket.phases.add(seg.phase);
       bucket.rates.add(seg.rate);
-      if (seg.phase === 'secondParent') {
-        bucket.includesSecondParent = true;
-      }
       if (seg.applyMinimumFloor) {
         bucket.applyMinimumFloor = true;
       }
@@ -1084,9 +1100,48 @@ function buildMonthlySchedule(
   let parentalNetSum = 0;
 
   for (const [monthKey, bucket] of buckets.entries()) {
-    const gross = round2(bucket.gross);
-    const { pit, topUp, net } = eligibleZus
-      ? calculateMonthlyNetFromGross(gross, {
+    const primaryDays = bucket.maternityDays + bucket.parentalDays;
+    const secondDays = bucket.secondParentDays;
+    const isParentTransitionMonth = primaryDays > 0 && secondDays > 0;
+
+    let gross = round2(bucket.gross);
+    let pit = 0;
+    let topUp = 0;
+    let net = 0;
+
+    if (eligibleZus) {
+      if (isParentTransitionMonth) {
+        // Matka i drugi rodzic to dwaj odrębni podatnicy i odrębni świadczeniobiorcy:
+        // PIT oraz proporcjonalne podwyższenie do 1 000 zł netto (pkt 192) liczymy niezależnie dla każdej części.
+        const primaryGross = round2(bucket.maternityGross + bucket.parentalGross);
+        const secondGross = round2(bucket.secondParentGross);
+
+        const primaryCalc = calculateMonthlyNetFromGross(primaryGross, {
+          pitRate: input.pitRate,
+          applyTaxReduction: false,
+          taxReductionAmount: 0,
+          applyMinimumFloor: bucket.primaryApplyMinimumFloor,
+          daysCovered: primaryDays,
+          daysInMonth: bucket.daysInMonth,
+          otherTitleMonthlyNet: input.otherTitleMonthlyMaternityNet,
+        });
+
+        const secondCalc = calculateMonthlyNetFromGross(secondGross, {
+          pitRate: input.pitRate,
+          applyTaxReduction: false,
+          taxReductionAmount: 0,
+          applyMinimumFloor: bucket.secondParentApplyMinimumFloor,
+          daysCovered: secondDays,
+          daysInMonth: bucket.daysInMonth,
+          otherTitleMonthlyNet: input.otherTitleMonthlyMaternityNet,
+        });
+
+        gross = round2(primaryGross + secondGross);
+        pit = round2(primaryCalc.pit + secondCalc.pit);
+        topUp = round2(primaryCalc.topUp + secondCalc.topUp);
+        net = round2(primaryCalc.net + secondCalc.net);
+      } else {
+        const calc = calculateMonthlyNetFromGross(gross, {
           pitRate: input.pitRate,
           applyTaxReduction: false,
           taxReductionAmount: 0,
@@ -1094,8 +1149,12 @@ function buildMonthlySchedule(
           daysCovered: bucket.days,
           daysInMonth: bucket.daysInMonth,
           otherTitleMonthlyNet: input.otherTitleMonthlyMaternityNet,
-        })
-      : { pit: 0, topUp: 0, net: 0 };
+        });
+        pit = calc.pit;
+        topUp = calc.topUp;
+        net = calc.net;
+      }
+    }
 
     if (!bucket.includesSecondParent) {
       if (bucket.maternityDays > 0 && bucket.parentalDays === 0) {

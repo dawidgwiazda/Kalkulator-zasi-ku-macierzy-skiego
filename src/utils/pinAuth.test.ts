@@ -5,6 +5,7 @@ import {
   MAX_FAILED_ATTEMPTS,
   computeFailedAttemptState,
   getRemainingLockoutSeconds,
+  hashPin,
   sanitizePinInput,
   sha256Hex,
   verifyPin,
@@ -21,19 +22,29 @@ test('sha256Hex matches standard FIPS 180-4 test vector', () => {
   );
 });
 
-test('verifyPin accepts the configured 4-digit PIN and rejects invalid values', () => {
-  assert.equal(verifyPin('1409'), true);
+test('verifyPin accepts matching 4-digit test PIN and rejects wrong codes and invalid formats', () => {
+  const testPin = '9876';
+  const testPinHash = hashPin(testPin);
+
+  assert.equal(testPinHash.length, 64);
+  assert.equal(verifyPin(testPin, testPinHash), true);
+  assert.equal(verifyPin('0000', testPinHash), false);
+  assert.equal(verifyPin('9875', testPinHash), false);
+  assert.equal(verifyPin('123', testPinHash), false);
+  assert.equal(verifyPin('12345', testPinHash), false);
+  assert.equal(verifyPin('', testPinHash), false);
+  assert.equal(verifyPin('abcd', testPinHash), false);
+  assert.equal(verifyPin(' 9876', testPinHash), false);
+
+  // Domyślny hash produkcyjny odrzuca sztuczne wartości i błędne formaty
   assert.equal(verifyPin('0000'), false);
-  assert.equal(verifyPin('1408'), false);
-  assert.equal(verifyPin('140'), false);
-  assert.equal(verifyPin('14090'), false);
+  assert.equal(verifyPin('9876'), false);
   assert.equal(verifyPin(''), false);
   assert.equal(verifyPin('abcd'), false);
-  assert.equal(verifyPin(' 1409'), false);
 });
 
 test('sanitizePinInput keeps only numeric digits up to 4 characters', () => {
-  assert.equal(sanitizePinInput('14a09b2'), '1409');
+  assert.equal(sanitizePinInput('98a76b2'), '9876');
   assert.equal(sanitizePinInput('abc'), '');
   assert.equal(sanitizePinInput('12-34-56'), '1234');
 });

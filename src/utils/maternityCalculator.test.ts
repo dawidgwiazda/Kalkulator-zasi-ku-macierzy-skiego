@@ -15,6 +15,7 @@ import {
   validateSurveyInputDetailed,
   type MonthlyBaseEntry,
 } from './maternityCalculator';
+import { ZUS_LATEST_CONFIGURED_YEAR, getReferenceBasesForYear } from './zusAnnualRates';
 
 test('PDF Przykład 1 z pkt 354 (str. 127–128): 10 pełnych mies., kod 0570, podstawa 1013 zł -> dokładnie 850,18 zł', () => {
   const input = createDefaultSurveyInput();
@@ -722,12 +723,40 @@ test('Audyt synchronizacji 12 miesięcy: zmiana sicknessStartDate / pkt 355 zach
   assert.equal(mar?.minStatutoryBase, 5652); // zaktualizowana podstawa 60% z pkt 355!
 });
 
-test('Audyt założeń: rok > 2026 dodaje przejrzyste ostrzeżenie o progach orientacyjnych z 2026 r.', () => {
-  const input = createDefaultSurveyInput();
-  input.expectedBirthDate = '2027-06-15';
-  input.plannedL4Date = '';
-  const res = calculateMaternityBenefit(input);
-  assert.ok(res.basis.warnings.some((w) => w.includes('2027') && w.includes('2026')));
+test('Audyt założeń: rok > 2027 dodaje przejrzyste ostrzeżenie o progach orientacyjnych z 2027 r., a rok 2027 nie', () => {
+  const input2028 = createDefaultSurveyInput();
+  input2028.expectedBirthDate = '2028-06-15';
+  input2028.plannedL4Date = '';
+  const res2028 = calculateMaternityBenefit(input2028);
+  assert.ok(res2028.basis.warnings.some((w) => w.includes('2028') && w.includes('2027')));
+
+  const input2027 = createDefaultSurveyInput();
+  input2027.expectedBirthDate = '2027-06-15';
+  input2027.plannedL4Date = '';
+  const res2027 = calculateMaternityBenefit(input2027);
+  assert.equal(
+    res2027.basis.warnings.some((w) => w.includes('Wskaźniki na rok 2027')),
+    false
+  );
+});
+
+test('Roczne stawki ZUS: poprawny wpis 2027, nienaruszony 2026 oraz spójny fallback dla 2028+', () => {
+  assert.equal(ZUS_LATEST_CONFIGURED_YEAR, 2027);
+  assert.deepEqual(getReferenceBasesForYear(2026), {
+    preferential30: 1441.8,
+    full60: 5652.0,
+    max250: 23550.0,
+  });
+  assert.deepEqual(getReferenceBasesForYear(2027), {
+    preferential30: 1485.0,
+    full60: 6019.8,
+    max250: 25082.5,
+  });
+  assert.deepEqual(getReferenceBasesForYear(2028), {
+    preferential30: 1485.0,
+    full60: 6019.8,
+    max250: 25082.5,
+  });
 });
 
 test('Audyt sanitizeMoneyInput: normalizuje przecinki, ujemne, NaN i ekstremalne kwoty', () => {
@@ -1404,5 +1433,202 @@ test('Walidacja JDG: nowe reguły (sprzeczność przerwy > 30 dni z ciągłości
     'Przełom roku 2025 (5203,80) / 2026 (5652,00) nie powinien wywoływać fałszywego błędu pkt355-below-60'
   );
 });
+
+test('JDG pkt 170 + 192: miesiąc przejścia między urlopem matki a 9 tyg. drugiego rodzica na kodzie 0570 liczy PIT i dopłatę do 1 000 zł odrębnie dla każdego rodzica', () => {
+  const input = createDefaultSurveyInput();
+  input.insuranceCode = '0570';
+  input.hasVoluntarySickness = true;
+  input.jdgStartDate = '2024-01-01';
+  input.sicknessStartDate = '2024-01-01';
+  input.expectedBirthDate = '2026-08-15';
+  input.plannedL4Date = '';
+  input.selectedVariants.l4Pregnancy = false;
+  input.selectedVariants.secondParent9Weeks = true;
+  input.activeVariant = 'flat815';
+  input.pitRate = 0.12;
+  input.otherTitleMonthlyMaternityNet = 0;
+
+  input.contributionPeriods = [
+    {
+      id: 'low-0570-2025',
+      fromMonth: '2025-08',
+      toMonth: '2025-12',
+      code: '0570',
+      hasSickness: true,
+      baseAmount: 1399.8,
+      minStatutoryBase: 1399.8,
+    },
+    {
+      id: 'low-0570-2026',
+      fromMonth: '2026-01',
+      toMonth: '2026-07',
+      code: '0570',
+      hasSickness: true,
+      baseAmount: 1441.8,
+      minStatutoryBase: 1441.8,
+    },
+  ];
+  input.monthlyBases = generateLast12Months('2026-08-15', {
+    hasVoluntarySickness: true,
+    sicknessStartDate: '2024-01-01',
+    insuranceCode: '0570',
+    periods: input.contributionPeriods,
+  });
+
+  const res = calculateMaternityBenefit(input);
+  // parentalEnd = 2027-08-13, secondParentStart = 2027-08-14 -> sierpień 2027 (31 dni): 13 dni matki + 18 dni drugiego rodzica
+  assert.equal(res.milestones.parentalEnd, '2027-08-13');
+  assert.equal(res.milestones.secondParentStart, '2027-08-14');
+
+  const transitionRow = res.comparison.flat815.schedule.find((r) => r.monthKey === '2027-08');
+  assert.ok(transitionRow, 'Miesiąc przejścia 2027-08 powinien istnieć w harmonogramie');
+  assert.equal(transitionRow.days, 31);
+  assert.equal(transitionRow.daysInMonth, 31);
+  assert.equal(transitionRow.includesSecondParent, true);
+
+  // Niezależne wyliczenie części matki (13/31 dni, 81,5%) oraz części drugiego rodzica (18/31 dni, 70%)
+  const motherDaily = res.comparison.flat815.phase2DailyGross;
+  const secondDaily = Math.round(res.basis.dailyGross100 * 0.7 * 100) / 100;
+  const motherGross = Math.round(motherDaily * 13 * 100) / 100;
+  const secondGross = Math.round(secondDaily * 18 * 100) / 100;
+
+  const motherCalc = calculateMonthlyNetFromGross(motherGross, {
+    pitRate: 0.12,
+    applyTaxReduction: false,
+    taxReductionAmount: 0,
+    applyMinimumFloor: true,
+    daysCovered: 13,
+    daysInMonth: 31,
+  });
+  const secondCalc = calculateMonthlyNetFromGross(secondGross, {
+    pitRate: 0.12,
+    applyTaxReduction: false,
+    taxReductionAmount: 0,
+    applyMinimumFloor: true,
+    daysCovered: 18,
+    daysInMonth: 31,
+  });
+
+  // Dla 13/31 + 18/31 zaokrąglane w górę do 10 gr (pkt 192): 419,40 + 580,70 = 1000,10 zł (dowód rozdzielenia progów)
+  assert.equal(calculateProRatedParentalFloorPkt192(13, 31), 419.4);
+  assert.equal(calculateProRatedParentalFloorPkt192(18, 31), 580.7);
+  assert.equal(motherCalc.net, 419.4);
+  assert.equal(secondCalc.net, 580.7);
+
+  assert.equal(transitionRow.gross, Math.round((motherGross + secondGross) * 100) / 100);
+  assert.equal(transitionRow.pit, Math.round((motherCalc.pit + secondCalc.pit) * 100) / 100);
+  assert.equal(transitionRow.topUp, Math.round((motherCalc.topUp + secondCalc.topUp) * 100) / 100);
+  assert.equal(transitionRow.net, Math.round((motherCalc.net + secondCalc.net) * 100) / 100);
+  assert.equal(transitionRow.net, 1000.1);
+});
+
+test('generateLast12Months (sync_coverage_and_min): zachowuje historyczne kody ZUS (0570 -> 0510), wyższe podstawy, excluded_half oraz matchedPeriod.hasSickness', () => {
+  const periods = [
+    {
+      id: 'p-0540',
+      fromMonth: '2025-08',
+      toMonth: '2025-08',
+      code: '0540' as const,
+      hasSickness: false,
+      baseAmount: 0,
+      minStatutoryBase: 0,
+    },
+    {
+      id: 'p-0570',
+      fromMonth: '2025-09',
+      toMonth: '2025-12',
+      code: '0570' as const,
+      hasSickness: true,
+      baseAmount: 1399.8,
+      minStatutoryBase: 1399.8,
+    },
+    {
+      id: 'p-0510',
+      fromMonth: '2026-01',
+      toMonth: '2026-07',
+      code: '0510' as const,
+      hasSickness: true,
+      baseAmount: 5652,
+      minStatutoryBase: 5652,
+    },
+  ];
+
+  const initial = generateLast12Months('2026-08-15', {
+    hasVoluntarySickness: true,
+    sicknessStartDate: '2025-09-01',
+    insuranceCode: '0510',
+    periods,
+  }).map((m) => {
+    if (m.monthKey === '2025-10') {
+      return { ...m, baseAmount: 8000 }; // ręcznie wpisana wyższa podstawa na 0570
+    }
+    if (m.monthKey === '2025-11') {
+      return { ...m, monthStatus: 'excluded_half' as const };
+    }
+    return m;
+  });
+
+  // Synchronizacja po zmianie daty startu chorobowego na 2025-09-10 (niepełny wrzesień) przy bieżącym kodzie 0510
+  const syncedWithoutPkt355 = generateLast12Months('2026-08-15', {
+    hasVoluntarySickness: true,
+    sicknessStartDate: '2025-09-10',
+    insuranceCode: '0510',
+    declaredAtLeast60Always: false,
+    periods,
+    existingEntries: initial,
+    syncMode: 'sync_coverage_and_min',
+    fallbackDeclaredBase: 5652,
+  });
+
+  const aug25 = syncedWithoutPkt355.find((m) => m.monthKey === '2025-08');
+  const sep25 = syncedWithoutPkt355.find((m) => m.monthKey === '2025-09');
+  const oct25 = syncedWithoutPkt355.find((m) => m.monthKey === '2025-10');
+  const nov25 = syncedWithoutPkt355.find((m) => m.monthKey === '2025-11');
+  const dec25 = syncedWithoutPkt355.find((m) => m.monthKey === '2025-12');
+  const jan26 = syncedWithoutPkt355.find((m) => m.monthKey === '2026-01');
+
+  assert.equal(aug25?.insuranceCode, '0540');
+  assert.equal(aug25?.hasSickness, false);
+
+  assert.equal(sep25?.insuranceCode, '0570');
+  assert.equal(sep25?.hasSickness, true);
+  assert.equal(sep25?.monthStatus, 'partial'); // start 10. dnia
+  assert.equal(sep25?.minStatutoryBase, 1399.8);
+  assert.equal(sep25?.baseAmount, 1399.8); // nie nadpisano przez fallback 5652 z kodu 0510!
+
+  assert.equal(oct25?.insuranceCode, '0570');
+  assert.equal(oct25?.minStatutoryBase, 1399.8);
+  assert.equal(oct25?.baseAmount, 8000); // ręcznie wpisana wyższa podstawa zachowana
+
+  assert.equal(nov25?.insuranceCode, '0570');
+  assert.equal(nov25?.monthStatus, 'excluded_half'); // status <1/2 zachowany
+
+  assert.equal(dec25?.insuranceCode, '0570');
+  assert.equal(dec25?.minStatutoryBase, 1399.8);
+
+  assert.equal(jan26?.insuranceCode, '0510');
+  assert.equal(jan26?.minStatutoryBase, 5652);
+
+  // Włączenie pkt 355 (declaredAtLeast60Always = true): historyczne 0570 zachowuje kod '0570', ale minStatutoryBase rośnie do 60% za 2025 r. (5203,80)
+  const syncedWithPkt355 = generateLast12Months('2026-08-15', {
+    hasVoluntarySickness: true,
+    sicknessStartDate: '2025-09-10',
+    insuranceCode: '0510',
+    declaredAtLeast60Always: true,
+    periods,
+    existingEntries: syncedWithoutPkt355,
+    syncMode: 'sync_coverage_and_min',
+    fallbackDeclaredBase: 5652,
+  });
+
+  const oct25Pkt355 = syncedWithPkt355.find((m) => m.monthKey === '2025-10');
+  const dec25Pkt355 = syncedWithPkt355.find((m) => m.monthKey === '2025-12');
+  assert.equal(oct25Pkt355?.insuranceCode, '0570');
+  assert.equal(oct25Pkt355?.minStatutoryBase, 5203.8);
+  assert.equal(oct25Pkt355?.baseAmount, 8000);
+  assert.equal(dec25Pkt355?.insuranceCode, '0570');
+  assert.equal(dec25Pkt355?.minStatutoryBase, 5203.8);
+});
+
 
 

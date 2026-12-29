@@ -120,12 +120,16 @@ export function sanitizePinInput(rawValue: string): string {
   return rawValue.replace(/\D+/g, '').slice(0, PIN_LENGTH);
 }
 
-export function verifyPin(pin: string): boolean {
+export function hashPin(pin: string): string {
+  return sha256Hex(`${PIN_SALT}${pin}`);
+}
+
+export function verifyPin(pin: string, expectedHash: string = EXPECTED_PIN_HASH): boolean {
   if (pin.length !== PIN_LENGTH || !/^\d{4}$/.test(pin)) {
     return false;
   }
-  const digest = sha256Hex(`${PIN_SALT}${pin}`);
-  return constantTimeEqual(digest, EXPECTED_PIN_HASH);
+  const digest = hashPin(pin);
+  return constantTimeEqual(digest, expectedHash);
 }
 
 interface FailedAttemptState {
