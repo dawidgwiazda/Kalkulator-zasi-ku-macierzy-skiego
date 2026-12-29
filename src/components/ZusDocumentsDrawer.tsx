@@ -34,7 +34,7 @@ export const ZusDocumentsDrawer: React.FC<ZusDocumentsDrawerProps> = ({
     {
       id: 'z3b',
       title: 'Zaświadczenie płatnika składek Z-3b (JDG)',
-      reference: 'str. 4, pkt 4b · pkt 69',
+      reference: 'str. 4 (lit. b) · pkt 69',
       deadline: 'Przy pierwszym wniosku o zasiłek (przez PUE ZUS lub papierowo)',
       description:
         'Podstawowy druk składany przez osoby prowadzące działalność pozarolniczą i osoby współpracujące. W przypadku kolejnego, nieprzerwanego zwolnienia L4 wystarczy wypełnić Z-3b tylko do pkt 1 albo złożyć wniosek ZAS-53 / wydruk e-ZLA.',
@@ -91,7 +91,7 @@ export const ZusDocumentsDrawer: React.FC<ZusDocumentsDrawerProps> = ({
     {
       id: 'wniosek-21dni',
       title: 'Wniosek o pełny zasiłek macierzyński i rodzicielski (stawka 81,5%)',
-      reference: 'pkt 169, 171, 172, 181',
+      reference: 'pkt 171, 172, 181',
       deadline: `Najpóźniej do ${formatPolishDate(result.milestones.longApplicationDeadline)} (21 dni po porodzie/przyjęciu)`,
       description:
         'Złożenie wniosku w terminie 21 dni po porodzie lub przyjęciu dziecka daje stawkę 81,5% za cały okres urlopu macierzyńskiego i rodzicielskiego (poza nieprzenoszalnymi 9 tyg. drugiego rodzica na 70%). Jeśli część macierzyńskiego była przed porodem na 100%, ZUS rozliczy różnicę (pkt 172).',
@@ -103,7 +103,7 @@ export const ZusDocumentsDrawer: React.FC<ZusDocumentsDrawerProps> = ({
       reference: 'pkt 140, 229',
       deadline: `Najpóźniej przed ${formatShortPolishDate(result.milestones.parentalStart)} (przed rozpoczęciem korzystania)`,
       description:
-        'Osoba niebędąca pracownikiem składa wniosek do ZUS przed rozpoczęciem okresu urlopu rodzicielskiego (nie dotyczy jej 21-dniowy termin pracowniczy z pkt 139). Dołącza się oświadczenie o braku zamiaru albo okresie korzystania z rodzicielskiego przez drugiego rodzica. Gdy ostatni dzień przypada na sobotę lub święto, termin przechodzi na pierwszy dzień roboczy.',
+        'Przedsiębiorca (JDG) składa wniosek do ZUS przed rozpoczęciem korzystania z zasiłku za okres urlopu rodzicielskiego. Dołącza się oświadczenie o braku zamiaru albo okresie korzystania z rodzicielskiego przez drugiego rodzica. Gdy ostatni dzień terminu przypada na sobotę lub dzień ustawowo wolny od pracy, wniosek złożony następnego dnia niebędącego dniem wolnym uznaje się za złożony w terminie.',
       appliesNow: true,
     },
     {
@@ -112,7 +112,7 @@ export const ZusDocumentsDrawer: React.FC<ZusDocumentsDrawerProps> = ({
       reference: 'pkt 130, 133, 226',
       deadline: 'Dołączyć do wniosku o zasiłek macierzyński / rodzicielski',
       description:
-        'Oświadczenie ubezpieczonego o posiadaniu przez dziecko zaświadczenia z art. 4 ust. 3 ustawy „Za życiem” uprawnia do wydłużonego urlopu rodzicielskiego (65 tyg. na 1 dziecko lub 67 tyg. przy porodzie mnogim).',
+        'Oświadczenie ubezpieczonego o posiadaniu przez dziecko zaświadczenia z art. 4 ust. 3 ustawy „Za życiem” uprawnia do wyższego wymiaru urlopu rodzicielskiego (65 tyg. na 1 dziecko lub 67 tyg. przy porodzie mnogim).',
       appliesNow: input.zaZyciem,
     },
     {
@@ -136,7 +136,7 @@ export const ZusDocumentsDrawer: React.FC<ZusDocumentsDrawerProps> = ({
     {
       id: 'ojcowski',
       title: 'Wniosek o zasiłek za urlop ojcowski (2 tygodnie — JDG)',
-      reference: 'pkt 161–167, 239–240',
+      reference: 'pkt 161–164, 167, 239–240',
       deadline: 'Przed rozpoczęciem korzystania (do 12 mies. życia dziecka)',
       description:
         'Wniosek wskazujący datę rozpoczęcia urlopu, skrócony akt urodzenia (lub postanowienie o przysposobieniu) oraz oświadczenie, czy zasiłek ojcowski nie został pobrany z innego tytułu.',
@@ -233,8 +233,8 @@ export const ZusDocumentsDrawer: React.FC<ZusDocumentsDrawerProps> = ({
         <div className="flex items-start gap-2.5">
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#1C244B]" aria-hidden="true" />
           <p>
-            <strong className="text-[#1C244B]">Ważne dla działalności gospodarczej (pkt 148):</strong>{' '}
-            Zasady proporcjonalnego wydłużenia urlopu rodzicielskiego przy łączeniu go z pracą w wymiarze do 1/2 etatu dotyczą wyłącznie pracowników i <strong>nie mają zastosowania</strong> do osób prowadzących JDG. Wszystkie wnioski i oświadczenia można złożyć papierowo albo elektronicznie przez PUE ZUS (str. 4).
+            <strong className="text-[#1C244B]">Ważne dla działalności gospodarczej (pkt 148, 374 ppkt 2b):</strong>{' '}
+            Dla osób prowadzących działalność pozarolniczą (JDG) zasiłki ustala i wypłaca wyłącznie ZUS, a zgodnie z pkt 148 nie stosuje się proporcjonalnego zmniejszania zasiłku ani zmiany wymiaru rodzicielskiego. Wszystkie wnioski i oświadczenia można złożyć papierowo albo elektronicznie przez PUE ZUS (str. 4).
           </p>
         </div>
       </div>

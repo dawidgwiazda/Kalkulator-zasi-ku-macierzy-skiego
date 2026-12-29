@@ -15,11 +15,13 @@ import {
 import {
   BenefitVariant,
   CalculationResult,
+  MonthLengthPayoutRow,
   SurveyCalculatorInput,
   buildTextReport,
   formatPLN,
   formatPolishDate,
   formatShortPolishDate,
+  round2,
 } from '../utils/maternityCalculator';
 
 interface ResultsSummaryPanelProps {
@@ -305,7 +307,7 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
               {
                 key: 'flat815' as BenefitVariant,
                 title: 'Wariant 81,5% przez cały okres',
-                subtitle: 'Wniosek w ciągu 21 dni od porodu (pkt 169, 171)',
+                subtitle: 'Wniosek w ciągu 21 dni od porodu (pkt 171)',
                 data: comparison.flat815,
               },
               {
@@ -375,6 +377,323 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
             );
           })}
         </div>
+      </section>
+
+      {/* Wypłata miesięczna w zależności od długości miesiąca (28–31 dni) */}
+      <section
+        data-testid="month-lengths-section"
+        className="border border-[#E1E6EF] bg-white p-5 sm:p-6"
+      >
+        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[#E1E6EF] pb-4">
+          <div>
+            <h2 className="font-display text-lg font-semibold text-[#1C244B]">
+              Wypłata w zależności od długości miesiąca (28–31 dni)
+            </h2>
+            <p className="mt-0.5 text-xs text-[#69727D]">
+              ZUS nalicza zasiłek za każdy dzień kalendarzowy miesiąca — dlatego kwota przelewu
+              zależy od tego, czy miesiąc ma 28, 29, 30 czy 31 dni.
+            </p>
+          </div>
+          <p className="text-xs font-medium text-[#1C244B]">
+            Aktywny wariant: <span className="text-[#0141E4]">{activeShortLabel}</span>
+          </p>
+        </div>
+
+        {(() => {
+          const renderMonthLengthTable = (
+            title: string,
+            dailyGross: number,
+            rows: MonthLengthPayoutRow[],
+            testId: string
+          ) => {
+            const hasTopUp = rows.some((row) => row.topUp > 0);
+            return (
+              <div data-testid={testId} className="border border-[#E1E6EF] bg-white">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[#E1E6EF] bg-[#F3F5F8] px-4 py-2.5">
+                  <h3 className="font-display text-sm font-semibold text-[#1C244B]">{title}</h3>
+                  <span className="text-xs text-[#69727D]">
+                    Stawka dzienna brutto:{' '}
+                    <span className="font-mono font-medium tabular-nums text-[#1C244B]">
+                      {formatPLN(dailyGross)}
+                    </span>
+                  </span>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-[#E1E6EF] text-[#69727D]">
+                        <th scope="col" className="px-4 py-2.5 text-left font-medium">
+                          Długość miesiąca
+                        </th>
+                        <th scope="col" className="px-3 py-2.5 text-right font-medium">
+                          Brutto
+                        </th>
+                        <th scope="col" className="px-3 py-2.5 text-right font-medium">
+                          Zaliczka PIT
+                        </th>
+                        {hasTopUp && (
+                          <th scope="col" className="px-3 py-2.5 text-right font-medium">
+                            Dopłata do 1&nbsp;000&nbsp;zł
+                          </th>
+                        )}
+                        <th scope="col" className="px-4 py-2.5 text-right font-medium">
+                          Netto na rękę
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E1E6EF]">
+                      {rows.map((row) => (
+                        <tr
+                          key={row.days}
+                          className={row.days === 30 ? 'bg-[#F3F5F8]/70' : 'bg-white'}
+                        >
+                          <td className="px-4 py-2.5">
+                            <span className="font-medium text-[#1C244B]">{row.label}</span>
+                            <span className="ml-2 text-[#69727D]">{row.monthsNote}</span>
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-mono tabular-nums whitespace-nowrap text-[#1F242E]">
+                            {formatPLN(row.gross)}
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-mono tabular-nums whitespace-nowrap text-[#69727D]">
+                            {row.pit > 0 ? `−${formatPLN(row.pit)}` : formatPLN(0)}
+                          </td>
+                          {hasTopUp && (
+                            <td className="px-3 py-2.5 text-right font-mono tabular-nums whitespace-nowrap text-emerald-700">
+                              {row.topUp > 0 ? `+${formatPLN(row.topUp)}` : '—'}
+                            </td>
+                          )}
+                          <td className="px-4 py-2.5 text-right font-mono font-semibold tabular-nums whitespace-nowrap text-[#0141E4]">
+                            {formatPLN(row.net)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            );
+          };
+
+          if (selected.variant === 'flat815') {
+            return (
+              <div className="mt-4">
+                {renderMonthLengthTable(
+                  'Urlop macierzyński i rodzicielski — stawka 81,5%',
+                  selected.phase1DailyGross,
+                  selected.phase1MonthLengths,
+                  'month-lengths-table-flat815'
+                )}
+              </div>
+            );
+          }
+
+          return (
+            <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-2">
+              {renderMonthLengthTable(
+                'Faza I: Urlop macierzyński — 100%',
+                selected.phase1DailyGross,
+                selected.phase1MonthLengths,
+                'month-lengths-table-phase1'
+              )}
+              {renderMonthLengthTable(
+                'Faza II: Urlop rodzicielski — 70%',
+                selected.phase2DailyGross,
+                selected.phase2MonthLengths,
+                'month-lengths-table-phase2'
+              )}
+            </div>
+          );
+        })()}
+      </section>
+
+      {/* Podsumowanie sumy za cały okres urlopu */}
+      <section
+        data-testid="phase-totals-section"
+        className="border border-[#E1E6EF] bg-white p-5 sm:p-6"
+      >
+        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[#E1E6EF] pb-4">
+          <div>
+            <h2 className="font-display text-lg font-semibold text-[#1C244B]">
+              Podsumowanie sumy za cały okres urlopu
+            </h2>
+            <p className="mt-0.5 text-xs text-[#69727D]">
+              Łączne kwoty z pełnego harmonogramu wypłat dla aktywnego wariantu ({activeShortLabel})
+              — rozbicie na urlop macierzyński, rodzicielski i sumę całości.
+            </p>
+          </div>
+          <p className="text-xs font-medium text-[#1C244B]">
+            Łączny wymiar:{' '}
+            <span className="font-mono tabular-nums text-[#0141E4]">
+              {durations.totalPrimaryWeeks} tyg. ({durations.totalPrimaryDays} dni)
+            </span>
+          </p>
+        </div>
+
+        {(() => {
+          const { maternity, parental, totalPrimary, secondParent } = selected.phaseTotals;
+          const hasAnyTopUp = totalPrimary.topUp > 0 || (secondParent?.topUp ?? 0) > 0;
+          const maternityLabel =
+            input.leaveBasisType === 'birth'
+              ? 'Urlop macierzyński'
+              : 'Urlop na warunkach macierzyńskiego';
+          const phase1Pct = `${(selected.phase1Rate * 100).toFixed(1).replace('.0', '').replace('.', ',')}%`;
+          const phase2Pct = `${(selected.phase2Rate * 100).toFixed(1).replace('.0', '').replace('.', ',')}%`;
+
+          const familyGross = secondParent ? round2(totalPrimary.gross + secondParent.gross) : 0;
+          const familyPit = secondParent ? round2(totalPrimary.pit + secondParent.pit) : 0;
+          const familyTopUp = secondParent ? round2(totalPrimary.topUp + secondParent.topUp) : 0;
+
+          return (
+            <div className="mt-4 overflow-x-auto border border-[#E1E6EF]">
+              <table className="w-full border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-[#E1E6EF] bg-[#F3F5F8] text-[#69727D]">
+                    <th scope="col" className="px-4 py-2.5 text-left font-medium">
+                      Etap urlopu
+                    </th>
+                    <th scope="col" className="px-3 py-2.5 text-right font-medium">
+                      Wymiar
+                    </th>
+                    <th scope="col" className="px-3 py-2.5 text-right font-medium">
+                      Brutto
+                    </th>
+                    <th scope="col" className="px-3 py-2.5 text-right font-medium">
+                      Zaliczka PIT
+                    </th>
+                    {hasAnyTopUp && (
+                      <th scope="col" className="px-3 py-2.5 text-right font-medium">
+                        Dopłata do 1&nbsp;000&nbsp;zł
+                      </th>
+                    )}
+                    <th scope="col" className="px-4 py-2.5 text-right font-medium">
+                      Netto na rękę
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E1E6EF]">
+                  <tr className="bg-white">
+                    <td className="px-4 py-3">
+                      <span className="font-medium text-[#1C244B]">{maternityLabel}</span>
+                      <span className="ml-2 text-[#69727D]">stawka {phase1Pct}</span>
+                    </td>
+                    <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-[#69727D]">
+                      {maternity.weeks} tyg. ({maternity.days} dni)
+                    </td>
+                    <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-[#1F242E]">
+                      {formatPLN(maternity.gross)}
+                    </td>
+                    <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-[#69727D]">
+                      {maternity.pit > 0 ? `−${formatPLN(maternity.pit)}` : formatPLN(0)}
+                    </td>
+                    {hasAnyTopUp && (
+                      <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-emerald-700">
+                        {maternity.topUp > 0 ? `+${formatPLN(maternity.topUp)}` : '—'}
+                      </td>
+                    )}
+                    <td className="px-4 py-3 text-right font-mono font-semibold tabular-nums whitespace-nowrap text-[#1C244B]">
+                      {formatPLN(maternity.net)}
+                    </td>
+                  </tr>
+
+                  <tr className="bg-white">
+                    <td className="px-4 py-3">
+                      <span className="font-medium text-[#1C244B]">Urlop rodzicielski</span>
+                      <span className="ml-2 text-[#69727D]">stawka {phase2Pct}</span>
+                    </td>
+                    <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-[#69727D]">
+                      {parental.weeks} tyg. ({parental.days} dni)
+                    </td>
+                    <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-[#1F242E]">
+                      {formatPLN(parental.gross)}
+                    </td>
+                    <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-[#69727D]">
+                      {parental.pit > 0 ? `−${formatPLN(parental.pit)}` : formatPLN(0)}
+                    </td>
+                    {hasAnyTopUp && (
+                      <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-emerald-700">
+                        {parental.topUp > 0 ? `+${formatPLN(parental.topUp)}` : '—'}
+                      </td>
+                    )}
+                    <td className="px-4 py-3 text-right font-mono font-semibold tabular-nums whitespace-nowrap text-[#1C244B]">
+                      {formatPLN(parental.net)}
+                    </td>
+                  </tr>
+
+                  <tr className="bg-[#F3F5F8] font-semibold">
+                    <td className="px-4 py-3 text-[#1C244B]">Razem cały urlop</td>
+                    <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-[#1C244B]">
+                      {totalPrimary.weeks} tyg. ({totalPrimary.days} dni)
+                    </td>
+                    <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-[#1C244B]">
+                      {formatPLN(totalPrimary.gross)}
+                    </td>
+                    <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-[#1C244B]">
+                      {totalPrimary.pit > 0 ? `−${formatPLN(totalPrimary.pit)}` : formatPLN(0)}
+                    </td>
+                    {hasAnyTopUp && (
+                      <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-emerald-700">
+                        {totalPrimary.topUp > 0 ? `+${formatPLN(totalPrimary.topUp)}` : '—'}
+                      </td>
+                    )}
+                    <td className="px-4 py-3 text-right font-mono text-sm font-semibold tabular-nums whitespace-nowrap text-[#0141E4]">
+                      {formatPLN(totalPrimary.net)}
+                    </td>
+                  </tr>
+
+                  {secondParent && (
+                    <>
+                      <tr className="bg-white">
+                        <td className="px-4 py-3">
+                          <span className="font-medium text-[#1C244B]">
+                            9 tyg. drugiego rodzica
+                          </span>
+                          <span className="ml-2 text-[#69727D]">stawka 70% (pkt 170)</span>
+                        </td>
+                        <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-[#69727D]">
+                          {secondParent.weeks} tyg. ({secondParent.days} dni)
+                        </td>
+                        <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-[#1F242E]">
+                          {formatPLN(secondParent.gross)}
+                        </td>
+                        <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-[#69727D]">
+                          {secondParent.pit > 0 ? `−${formatPLN(secondParent.pit)}` : formatPLN(0)}
+                        </td>
+                        {hasAnyTopUp && (
+                          <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-emerald-700">
+                            {secondParent.topUp > 0 ? `+${formatPLN(secondParent.topUp)}` : '—'}
+                          </td>
+                        )}
+                        <td className="px-4 py-3 text-right font-mono font-semibold tabular-nums whitespace-nowrap text-[#1C244B]">
+                          {formatPLN(secondParent.net)}
+                        </td>
+                      </tr>
+                      <tr className="bg-[#1C244B] font-semibold text-white">
+                        <td className="px-4 py-3">Łącznie rodzina (cały urlop + 9 tyg.)</td>
+                        <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-white/90">
+                          {durations.totalFamilyWeeks} tyg. ({durations.totalFamilyDays} dni)
+                        </td>
+                        <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-white">
+                          {formatPLN(familyGross)}
+                        </td>
+                        <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-white/85">
+                          {familyPit > 0 ? `−${formatPLN(familyPit)}` : formatPLN(0)}
+                        </td>
+                        {hasAnyTopUp && (
+                          <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-[#A8C4FF]">
+                            {familyTopUp > 0 ? `+${formatPLN(familyTopUp)}` : '—'}
+                          </td>
+                        )}
+                        <td className="px-4 py-3 text-right font-mono text-sm font-semibold tabular-nums whitespace-nowrap text-[#A8C4FF]">
+                          {formatPLN(selected.totalWithSecondParentNet)}
+                        </td>
+                      </tr>
+                    </>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          );
+        })()}
       </section>
 
       {/* Kluczowe daty i etapy urlopu */}
@@ -459,7 +778,7 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
             {result.paternity2Weeks.enabled && (
               <div className="border border-[#E1E6EF] bg-white p-3.5">
                 <p className="font-display text-xs font-semibold text-[#1C244B]">
-                  Urlop ojcowski 2 tyg. (100%, pkt 161–168)
+                  Urlop ojcowski 2 tyg. (100%, pkt 161–164, 167–168)
                 </p>
                 <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-[#0141E4]">
                   {formatPLN(result.paternity2Weeks.net14Days)} za 14 dni

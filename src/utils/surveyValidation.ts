@@ -6,6 +6,8 @@ import {
   addDaysISO,
   formatShortPolishDate,
   getEarliestPeriodMonth,
+  getEffectiveReferenceDate,
+  getReferenceBasesForYear,
   isValidISODate,
 } from './maternityCalculator';
 
@@ -39,7 +41,7 @@ export function validateSurveyInputDetailed(
       fieldId: 'expected-birth-date',
       fieldLabel: 'Przewidywany termin porodu / przyjęcia dziecka',
       message: 'Wybierz prawidłowy przewidywany termin porodu (lub przyjęcia dziecka).',
-      hint: 'Od tej daty ZUS liczy termin 21 dni na długi wniosek o 81,5% (pkt 169, 171) oraz daty urlopu macierzyńskiego i rodzicielskiego.',
+      hint: 'Od tej daty ZUS liczy termin 21 dni na długi wniosek o 81,5% (pkt 171, 181) oraz daty urlopu macierzyńskiego i rodzicielskiego.',
     });
   }
 
@@ -72,7 +74,7 @@ export function validateSurveyInputDetailed(
         fieldLabel: 'Chorobowe przed rozpoczęciem działalności',
         message:
           'Data dobrowolnego chorobowego na JDG nie może być wcześniejsza niż data rozpoczęcia działalności.',
-        hint: 'Jeśli wcześniej podlegałaś chorobowemu z etatu lub zlecenia (przerwa ≤ 30 dni), wpisz tu datę przystąpienia na JDG, a poprzedni okres zaznacz w oknie „Przypadki szczególne” (pkt 16, 356).',
+        hint: 'Jeśli wcześniej podlegałaś chorobowemu z poprzedniego tytułu ubezpieczenia (przerwa ≤ 30 dni), wpisz tu datę przystąpienia na JDG, a poprzedni okres zaznacz w oknie „Przypadki szczególne” (pkt 16, 356).',
       });
     }
   }
@@ -162,9 +164,16 @@ export function validateSurveyInputDetailed(
     const activeMonthsCount = input.monthlyBases.filter(
       (m) => m.hasSickness && m.monthStatus === 'full'
     ).length;
+    const hasSecondMonthPkt360 = Boolean(
+      input.secondMonthFullIncapacityPkt360 &&
+        input.monthlyBases.some(
+          (m) => m.hasSickness && m.monthStatus === 'partial' && m.baseAmount > 0
+        )
+    );
     if (
       activeMonthsCount === 0 &&
       input.hasPriorTitleContinuity &&
+      !hasSecondMonthPkt360 &&
       (!Number.isFinite(input.currentMonthDeclaredBase) || input.currentMonthDeclaredBase <= 0)
     ) {
       issues.push({
@@ -172,10 +181,70 @@ export function validateSurveyInputDetailed(
         step: 2,
         drawer: 'specialCases',
         fieldId: 'current-month-declared',
-        fieldLabel: 'Uzupełniona podstawa za 1. miesiąc (pkt 359/361)',
+        fieldLabel: 'Uzupełniona podstawa za 1. miesiąc (pkt 358, 361)',
         message: 'Podaj zadeklarowaną podstawę za 1. miesiąc ubezpieczenia na JDG (większą od 0 zł).',
-        hint: 'Gdy zdarzenie powstaje przed upływem 1. pełnego miesiąca przy ciągłości ≤ 30 dni z poprzedniego tytułu, ZUS przyjmuje uzupełnioną podstawę z 1. miesiąca (pkt 358–361).',
+        hint: 'Gdy zdarzenie powstaje przed upływem 1. pełnego miesiąca przy ciągłości ≤ 30 dni z poprzedniego tytułu, ZUS przyjmuje uzupełnioną podstawę z 1. miesiąca (pkt 358, 361).',
       });
+    }
+
+    if (input.declaredAtLeast60Always) {
+      let hasBelow60InPrefOrMalyZus = false;
+
+      for (const m of input.monthlyBases) {
+        if (!m.hasSickness || m.monthStatus !== 'full') continue;
+        const matchedPeriod = input.contributionPeriods.find(
+          (p) => p.fromMonth <= m.monthKey && m.monthKey <= p.toMonth
+        );
+        const code = m.insuranceCode ?? matchedPeriod?.code ?? input.insuranceCode;
+        if (code !== '0570' && code !== '0590') continue;
+        const yr = Number(m.monthKey.slice(0, 4)) || 2026;
+        const full60 = getReferenceBasesForYear(yr).full60;
+        if (m.baseAmount > 0 && m.baseAmount < full60 - 0.01) {
+          hasBelow60InPrefOrMalyZus = true;
+          break;
+        }
+      }
+
+      if (!hasBelow60InPrefOrMalyZus) {
+        for (const p of input.contributionPeriods) {
+          if (p.code !== '0570' && p.code !== '0590') continue;
+          const yr = Number(p.toMonth.slice(0, 4)) || Number(p.fromMonth.slice(0, 4)) || 2026;
+          const full60 = getReferenceBasesForYear(yr).full60;
+          if (p.baseAmount > 0 && p.baseAmount < full60 - 0.01) {
+            hasBelow60InPrefOrMalyZus = true;
+            break;
+          }
+        }
+      }
+
+      if (
+        !hasBelow60InPrefOrMalyZus &&
+        activeMonthsCount === 0 &&
+        input.hasPriorTitleContinuity &&
+        !hasSecondMonthPkt360 &&
+        (input.insuranceCode === '0570' || input.insuranceCode === '0590') &&
+        input.currentMonthDeclaredBase > 0
+      ) {
+        const refDate = getEffectiveReferenceDate(input);
+        const yr = Number(refDate.slice(0, 4)) || 2026;
+        const full60 = getReferenceBasesForYear(yr).full60;
+        if (input.currentMonthDeclaredBase < full60 - 0.01) {
+          hasBelow60InPrefOrMalyZus = true;
+        }
+      }
+
+      if (hasBelow60InPrefOrMalyZus) {
+        issues.push({
+          id: 'pkt355-below-60',
+          step: 2,
+          drawer: 'specialCases',
+          fieldId: 'declared-at-least-60-always',
+          fieldLabel: 'Zasada pkt 355 (deklaracja ≥ 60%)',
+          message:
+            'Zaznaczono zasadę pkt 355 (deklaracja ≥ 60%), ale wpisana podstawa w okresie kodu 05 70 / 05 90 jest niższa niż 60% prognozowanego przeciętnego wynagrodzenia.',
+          hint: 'Odznacz opcję pkt 355 w oknie „Przypadki szczególne” albo wpisz podstawę wynoszącą co najmniej 60% prognozowanego wynagrodzenia.',
+        });
+      }
     }
   }
 
@@ -237,7 +306,7 @@ export function validateSurveyInputDetailed(
       step: 3,
       fieldLabel: 'Warianty wypłaty w raporcie',
       message: 'Zaznacz co najmniej jeden wariant wypłaty zasiłku (81,5% lub 100% + 70%).',
-      hint: 'W Kroku 3 zaznacz wariant 81,5% (wniosek do 21 dni – pkt 169) i/lub 100% + 70% (pkt 168).',
+      hint: 'W Kroku 3 zaznacz wariant 81,5% (wniosek do 21 dni – pkt 171) i/lub 100% + 70% (pkt 168).',
     });
   }
 
@@ -254,23 +323,6 @@ export function validateSurveyInputDetailed(
       fieldLabel: 'Tygodnie urlopu macierzyńskiego przed porodem',
       message: 'Urlop macierzyński przed porodem może wynosić od 0 do 6 tygodni (pkt 108).',
       hint: 'Wpisz pełną liczbę całkowitą z przedziału 0–6 w oknie „Urlopy specjalne i podatki PIT”.',
-    });
-  }
-
-  if (
-    input.applyTaxReduction &&
-    (!Number.isFinite(input.taxReductionAmount) ||
-      input.taxReductionAmount < 0 ||
-      input.taxReductionAmount > 300)
-  ) {
-    issues.push({
-      id: 'tax-reduction-amount',
-      step: 3,
-      drawer: 'leaveTax',
-      fieldId: 'tax-reduction-amount',
-      fieldLabel: 'Miesięczna kwota zmniejszająca podatek (PIT-2)',
-      message: 'Miesięczna kwota zmniejszająca podatek musi mieścić się w przedziale 0–300 zł.',
-      hint: 'Pełna 1/12 kwoty zmniejszającej podatek to 300 zł (albo 150 zł / 100 zł przy podziale na płatników — pkt 195).',
     });
   }
 

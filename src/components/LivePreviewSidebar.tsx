@@ -47,16 +47,102 @@ export const LivePreviewSidebar: React.FC<LivePreviewSidebarProps> = ({
           </p>
         </div>
 
+        {(() => {
+          const monthRows = result.selected.phase1MonthLengths;
+          const hasTopUp = monthRows.some((row) => row.topUp > 0);
+          const isSplit = result.selected.variant === 'split100_70';
+          return (
+            <div className="mt-4 border-t border-white/15 pt-3.5">
+              <div className="flex items-baseline justify-between gap-2">
+                <p className="text-[11px] font-medium text-[#A8C4FF]">
+                  Wg długości miesiąca (28–31 dni)
+                </p>
+                <span className="text-[11px] text-white/70">
+                  {isSplit ? 'Macierzyński 100%' : 'Stawka 81,5%'}
+                </span>
+              </div>
+              <table className="mt-2 w-full border-collapse text-[11px]">
+                <thead>
+                  <tr className="border-b border-white/15 text-white/65">
+                    <th scope="col" className="pb-1.5 text-left font-normal">
+                      Dni
+                    </th>
+                    <th scope="col" className="pb-1.5 text-right font-normal">
+                      Brutto
+                    </th>
+                    <th scope="col" className="pb-1.5 text-right font-normal">
+                      PIT
+                    </th>
+                    <th scope="col" className="pb-1.5 text-right font-normal">
+                      Netto
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/10 font-mono tabular-nums">
+                  {monthRows.map((row) => (
+                    <tr
+                      key={row.days}
+                      className={row.days === 30 ? 'bg-white/10 text-white' : 'text-white/90'}
+                    >
+                      <td className="py-1.5 pr-2 font-sans font-medium whitespace-nowrap">
+                        {row.label}
+                      </td>
+                      <td className="py-1.5 px-1.5 text-right whitespace-nowrap text-white/80">
+                        {formatPLN(row.gross)}
+                      </td>
+                      <td className="py-1.5 px-1.5 text-right whitespace-nowrap text-white/75">
+                        {row.pit > 0 ? `−${formatPLN(row.pit, 0)}` : '0\u00A0zł'}
+                      </td>
+                      <td className="py-1.5 pl-1.5 text-right font-semibold whitespace-nowrap text-white">
+                        {formatPLN(row.net)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {hasTopUp && (
+                <p className="mt-1.5 text-[11px] text-[#A8C4FF]">
+                  Kwoty netto zawierają dopłatę do 1&nbsp;000&nbsp;zł (pkt 184).
+                </p>
+              )}
+              {isSplit && (
+                <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-white/80">
+                  <span>Rodzicielski 70% (30 dni netto)</span>
+                  <span className="font-mono font-semibold tabular-nums text-white">
+                    {formatPLN(result.selected.phase2MonthlyNet30)}
+                  </span>
+                </div>
+              )}
+            </div>
+          );
+        })()}
+
         <dl className="mt-4 space-y-2 border-t border-white/15 pt-3.5 text-xs">
           <div className="flex justify-between gap-2">
             <dt className="text-white/75">
+              Macierzyński ({result.selected.phaseTotals.maternity.weeks} tyg.)
+            </dt>
+            <dd className="font-mono tabular-nums text-white">
+              {formatPLN(result.selected.phaseTotals.maternity.net)}
+            </dd>
+          </div>
+          <div className="flex justify-between gap-2">
+            <dt className="text-white/75">
+              Rodzicielski ({result.selected.phaseTotals.parental.weeks} tyg.)
+            </dt>
+            <dd className="font-mono tabular-nums text-white">
+              {formatPLN(result.selected.phaseTotals.parental.net)}
+            </dd>
+          </div>
+          <div className="flex justify-between gap-2 border-t border-white/15 pt-2">
+            <dt className="font-medium text-[#A8C4FF]">
               Łącznie za {result.durations.totalPrimaryWeeks} tyg.
             </dt>
             <dd className="font-mono font-semibold tabular-nums text-white">
               {formatPLN(result.selected.totalPrimaryNet)}
             </dd>
           </div>
-          <div className="flex justify-between gap-2">
+          <div className="flex justify-between gap-2 pt-1">
             <dt className="text-white/75">Podstawa ZUS (−13,71%)</dt>
             <dd className="font-mono tabular-nums text-white">
               {formatPLN(result.basis.allowanceBasis)}
@@ -65,7 +151,7 @@ export const LivePreviewSidebar: React.FC<LivePreviewSidebarProps> = ({
           <div className="flex justify-between gap-2">
             <dt className="text-white/75">L4 w ciąży (30 dni netto)</dt>
             <dd className="font-mono tabular-nums text-white">
-              {result.l4.eligible ? formatPLN(result.l4.monthlyNet30) : '0,00 zł'}
+              {result.l4.eligible ? formatPLN(result.l4.monthlyNet30) : '0,00\u00A0zł'}
             </dd>
           </div>
         </dl>

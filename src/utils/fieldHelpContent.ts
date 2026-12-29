@@ -66,7 +66,7 @@ export const FIELD_HELP_CONTENT: Record<FieldHelpKey, FieldHelpEntry> = {
       'Wpisz planowaną datę porodu z karty ciąży (lub datę przyjęcia dziecka na wychowanie przy przysposobieniu / rodzinie zastępczej).',
     zusRule:
       'Od dnia porodu biegnie kluczowy 21-dniowy termin na złożenie długiego wniosku o zasiłek w stałej wysokości 81,5% za cały okres. Data porodu wyznacza też daty urlopu macierzyńskiego, rodzicielskiego i powrotu do pracy.',
-    pdfRef: 'Komentarz ZUS: pkt 108, pkt 122, pkt 169, pkt 171',
+    pdfRef: 'Komentarz ZUS: pkt 108, pkt 122, pkt 171, pkt 181',
   },
   plannedL4Date: {
     title: 'Planowane przejście na L4 w ciąży (opcjonalnie)',
@@ -114,7 +114,7 @@ export const FIELD_HELP_CONTENT: Record<FieldHelpKey, FieldHelpEntry> = {
       'Wybierz sposób wypłaty, który chcesz zobaczyć jako główny. W kroku 4 i tak pokażemy dokładne porównanie obu wariantów obok siebie z różnicą co do złotówki.',
     zusRule:
       'Złożenie jednego „długiego” wniosku w ciągu 21 dni po porodzie daje stałą stawkę 81,5% za urlop macierzyński i rodzicielski (poza 9 tyg. drugiego rodzica na 70%). Brak wniosku w terminie 21 dni oznacza stawkę 100% za macierzyński i 70% za rodzicielski.',
-    pdfRef: 'Komentarz ZUS: pkt 168–172, pkt 181',
+    pdfRef: 'Komentarz ZUS: pkt 168, pkt 170–172, pkt 181',
   },
   childrenCount: {
     title: 'Liczba dzieci przy jednym porodzie lub przyjęciu',
@@ -159,10 +159,10 @@ export const FIELD_HELP_CONTENT: Record<FieldHelpKey, FieldHelpEntry> = {
   priorTitleContinuity: {
     title: 'Ciągłość z poprzedniego tytułu ubezpieczenia (przerwa ≤ 30 dni)',
     whatToEnter:
-      'Zaznacz, jeśli przed przejściem na chorobowe na JDG podlegałaś ubezpieczeniu chorobowemu z innego tytułu (np. umowa o pracę, umowa zlecenie), a przerwa między nimi nie przekroczyła 30 dni. Wpisz liczbę pełnych miesięcy kalendarzowych z poprzedniego tytułu (0–12). Jeśli zdarzenie nastąpi przed upływem 1. pełnego miesiąca na JDG, podaj też uzupełnioną podstawę za 1. miesiąc.',
+      'Zaznacz, jeśli przed przejściem na chorobowe na JDG podlegałaś ubezpieczeniu chorobowemu z innego wcześniejszego tytułu, a przerwa między nimi nie przekroczyła 30 dni. Wpisz liczbę pełnych miesięcy kalendarzowych z poprzedniego tytułu (0–12). Jeśli zdarzenie nastąpi przed upływem 1. pełnego miesiąca na JDG, podaj też uzupełnioną podstawę za 1. miesiąc.',
     zusRule:
-      'Poprzedni okres chorobowego z przerwą ≤ 30 dni dolicza się do 90 dni wyczekiwania na L4 (pkt 16) oraz zwiększa mnożnik 1/12 nadwyżek aż do 12/12 (pkt 356, 361). W 1. niepełnym miesiącu ZUS uzupełnia zadeklarowaną podstawę do pełnego miesiąca (z limitem 250%, pkt 358–361).',
-    pdfRef: 'Komentarz ZUS: pkt 16, pkt 356, pkt 358–362',
+      'Poprzedni okres chorobowego z przerwą ≤ 30 dni dolicza się do 90 dni wyczekiwania na L4 (pkt 16) oraz zwiększa mnożnik 1/12 nadwyżek aż do 12/12 (pkt 356, 361). W 1. niepełnym miesiącu ZUS uzupełnia zadeklarowaną podstawę do pełnego miesiąca z limitem 250% (pkt 358, pkt 361).',
+    pdfRef: 'Komentarz ZUS: pkt 16, pkt 356, pkt 358, pkt 360–362',
   },
   gapType: {
     title: 'Przerwa w dobrowolnym ubezpieczeniu chorobowym',
@@ -217,15 +217,15 @@ export const FIELD_HELP_CONTENT: Record<FieldHelpKey, FieldHelpEntry> = {
     whatToEnter:
       'Zaznacz opcje dodatkowe, jeśli chcesz je uwzględnić: zaświadczenie z ustawy „Za życiem”, symulację rezygnacji z całego urlopu rodzicielskiego na stawce 81,5% lub dodatkowy 2-tygodniowy urlop ojcowski.',
     zusRule:
-      '„Za życiem” wydłuża urlop rodzicielski o 24 tyg. (do 65 / 67 lub 62 tyg., pkt 130, 133). Rezygnacja z całego rodzicielskiego na 81,5% (0 dni w 1. roku) daje jednorazowe wyrównanie macierzyńskiego do 100% z weryfikacją dopłaty 1.000 zł (pkt 174–178, 200–203). Urlop ojcowski to 14 dni w 100%, bez podwyższenia do 1.000 zł (pkt 161–168, 186).',
-    pdfRef: 'Komentarz ZUS: pkt 130, 133, 161–168, 174–178, 186, 200–203',
+      '„Za życiem” zwiększa urlop rodzicielski o 24 tyg. (do 65 / 67 lub 62 tyg., pkt 130, 133). Rezygnacja z całego rodzicielskiego na 81,5% (0 dni w 1. roku) daje jednorazowe wyrównanie macierzyńskiego do 100% z weryfikacją dopłaty 1.000 zł (pkt 174–178, 200–203). Urlop ojcowski to 14 dni w 100%, bez podwyższenia do 1.000 zł (pkt 161–164, 167–168, 186).',
+    pdfRef: 'Komentarz ZUS: pkt 130, 133, 161–164, 167–168, 174–178, 186, 200–203',
   },
   pitAndTopUp: {
-    title: 'Zaliczka PIT, kwota zmniejszająca (PIT-2) i podwyższenie do 1.000 zł',
+    title: 'Zaliczka PIT (JDG) i podwyższenie do 1.000 zł',
     whatToEnter:
-      'Wybierz stawkę podatku PIT (zazwyczaj 12%, albo 0% przy uldze dla rodzin 4+ / młodych). Zaznacz 1/12 kwoty zmniejszającej (domyślnie 300 zł), jeśli składasz w ZUS oświadczenie PIT-2. Jeśli pobierasz też macierzyński z innego tytułu (np. z etatu), wpisz jego miesięczną kwotę netto.',
+      'Wybierz stawkę zaliczki na podatek PIT (zazwyczaj 12%, albo 32% w II progu lub 0% przy uldze dla rodzin 4+ / młodych). Jeśli pobierasz też zasiłek macierzyński z innego tytułu, wpisz jego miesięczną kwotę netto.',
     zusRule:
-      'ZUS potrąca zaliczkę PIT według indywidualnej stawki i oświadczenia PIT-2. Jeśli miesięczny zasiłek macierzyński netto jest niższy niż 1.000 zł (lub proporcjonalny limit za część miesiąca zaokrąglany do 10 gr w górę — pkt 192), ZUS z urzędu wypłaca nieopodatkowane podwyższenie. Przy zbiegu tytułów liczy się łączną kwotę netto ze wszystkich tytułów.',
-    pdfRef: 'Komentarz ZUS: pkt 184–195, pkt 204–208',
+      'Dla przedsiębiorców (JDG) ZUS potrąca zaliczkę PIT według wybranej stawki bez 1/12 kwoty zmniejszającej podatek (pkt 194). Jeśli miesięczny zasiłek macierzyński netto jest niższy niż 1.000 zł (lub proporcjonalny limit za część miesiąca zaokrąglany do 10 gr w górę — pkt 192), ZUS z urzędu wypłaca nieopodatkowane podwyższenie. Przy zbiegu tytułów liczy się łączną kwotę netto ze wszystkich tytułów.',
+    pdfRef: 'Komentarz ZUS: pkt 184–188, pkt 190–194, pkt 204–208',
   },
 };

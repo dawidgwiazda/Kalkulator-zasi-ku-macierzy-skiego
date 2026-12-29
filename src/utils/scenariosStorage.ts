@@ -188,6 +188,9 @@ export function sanitizeSavedScenarios(rawParsed: unknown): SavedScenario[] {
                 fallbackMonth.minStatutoryBase,
                 0
               ),
+              ...(typeof m.insuranceCode === 'string' && m.insuranceCode in INSURANCE_CODE_META
+                ? { insuranceCode: m.insuranceCode as InsuranceCode }
+                : {}),
             };
           })
       : defaults.monthlyBases;
@@ -259,6 +262,7 @@ export function sanitizeSavedScenarios(rawParsed: unknown): SavedScenario[] {
         defaults.currentMonthDeclaredBase,
         0
       ),
+      secondMonthFullIncapacityPkt360: safeBool(rawInput.secondMonthFullIncapacityPkt360, false),
       averageMonthlyIncome: safeFiniteNumber(
         rawInput.averageMonthlyIncome,
         defaults.averageMonthlyIncome,
@@ -281,13 +285,8 @@ export function sanitizeSavedScenarios(rawParsed: unknown): SavedScenario[] {
         defaults.includePaternity2Weeks
       ),
       pitRate,
-      applyTaxReduction: safeBool(rawInput.applyTaxReduction, defaults.applyTaxReduction),
-      taxReductionAmount: safeFiniteNumber(
-        rawInput.taxReductionAmount,
-        defaults.taxReductionAmount,
-        0,
-        300
-      ),
+      applyTaxReduction: false,
+      taxReductionAmount: 0,
       otherTitleMonthlyMaternityNet: safeFiniteNumber(
         rawInput.otherTitleMonthlyMaternityNet,
         defaults.otherTitleMonthlyMaternityNet,

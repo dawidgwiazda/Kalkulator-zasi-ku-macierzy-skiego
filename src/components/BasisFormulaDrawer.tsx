@@ -27,11 +27,7 @@ export const BasisFormulaDrawer: React.FC<BasisFormulaDrawerProps> = ({
   const pitDescription =
     input.pitRate === 0
       ? '0% (ulga podatkowa — np. ulga dla rodzin 4+ lub ulga dla młodych)'
-      : `${Math.round(input.pitRate * 100)}%${
-          input.applyTaxReduction
-            ? ` minus ${formatPLN(input.taxReductionAmount, 0)}/mies. (1/12 kwoty zmniejszającej)`
-            : ' bez kwoty zmniejszającej'
-        }`;
+      : `${Math.round(input.pitRate * 100)}% (bez 1/12 kwoty zmniejszającej podatek — JDG)`;
 
   return (
     <div className="space-y-6">
@@ -163,7 +159,7 @@ export const BasisFormulaDrawer: React.FC<BasisFormulaDrawerProps> = ({
 
           <div className="flex items-center justify-between gap-4 px-4 py-3">
             <div>
-              <p className="font-medium text-[#1C244B]">Zaliczka na podatek PIT (pkt 194–195)</p>
+              <p className="font-medium text-[#1C244B]">Zaliczka na podatek PIT (pkt 194)</p>
               <p className="text-xs text-[#69727D]">{pitDescription}</p>
             </div>
             <span className="font-mono font-medium text-[#1C244B] tabular-nums">
@@ -175,7 +171,7 @@ export const BasisFormulaDrawer: React.FC<BasisFormulaDrawerProps> = ({
             <div className="flex items-center justify-between gap-4 bg-[#F3E8ED]/55 px-4 py-3">
               <div>
                 <p className="font-medium text-[#1C244B]">
-                  Podwyższenie do {formatPLN(MIN_PARENTAL_BENEFIT_NET, 0)} netto (pkt 184–195, 208)
+                  Podwyższenie do {formatPLN(MIN_PARENTAL_BENEFIT_NET, 0)} netto (pkt 184–194, 208)
                 </p>
                 <p className="text-xs text-[#69727D]">
                   Od kwoty podwyższenia nie nalicza się zaliczki PIT (pkt 208).

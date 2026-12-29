@@ -130,8 +130,8 @@ export const SurveyStep1Dates: React.FC<SurveyStep1DatesProps> = ({
                 }`}
               />
               <p className="mt-1.5 text-xs text-[#69727D]">
-                Nie może być wcześniejsza niż rozpoczęcie JDG (poprzedni tytuł z etatu lub
-                zlecenia z przerwą ≤ 30 dni zaznacz w „Przypadkach szczególnych” — pkt 16, 356).
+                Nie może być wcześniejsza niż rozpoczęcie JDG (poprzedni tytuł ubezpieczenia
+                chorobowego z przerwą ≤ 30 dni zaznacz w „Przypadkach szczególnych” — pkt 16, 356).
                 Pełny miesiąc kalendarzowy liczy się wyłącznie od 1. dnia miesiąca (pkt 353).
               </p>
             </div>

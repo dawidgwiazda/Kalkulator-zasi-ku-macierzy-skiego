@@ -93,7 +93,8 @@ test('sanitizeSavedScenarios neutralizuje uszkodzone enumy, daty niebędące tek
   assert.equal(item.input.pitRate, 0.12);
   assert.equal(item.input.gapType, 'none');
   assert.equal(item.input.leaveBasisType, 'birth');
-  assert.equal(item.input.taxReductionAmount, 300);
+  assert.equal(item.input.applyTaxReduction, false);
+  assert.equal(item.input.taxReductionAmount, 0);
   assert.equal(item.input.maternityWeeksBeforeBirth, 0);
   assert.equal(item.input.priorTitleFullMonths, 0);
   assert.equal(typeof item.input.expectedBirthDate, 'string');

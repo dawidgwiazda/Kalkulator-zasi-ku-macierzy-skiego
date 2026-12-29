@@ -48,10 +48,7 @@ export const SurveyStep3VariantAndLeave: React.FC<SurveyStep3VariantAndLeaveProp
     if (input.zaZyciem) parts.push('„Za życiem” (65/67 tyg.)');
     if (input.resignFullParental) parts.push('rezygnacja z rodzicielskiego');
     if (input.includePaternity2Weeks) parts.push('ojcowski 2 tyg.');
-    parts.push(`PIT ${Math.round(input.pitRate * 100)}%`);
-    parts.push(
-      input.applyTaxReduction ? `ulga −${input.taxReductionAmount} zł` : 'bez kwoty zmniejszającej'
-    );
+    parts.push(`PIT ${Math.round(input.pitRate * 100)}% (JDG)`);
     if (input.otherTitleMonthlyMaternityNet > 0) {
       parts.push(`inny tytuł ${formatPLN(input.otherTitleMonthlyMaternityNet, 0)}`);
     }
@@ -76,7 +73,7 @@ export const SurveyStep3VariantAndLeave: React.FC<SurveyStep3VariantAndLeaveProp
         <fieldset>
           <div className="flex items-center gap-2">
             <legend className="font-display text-sm font-semibold text-[#1C244B]">
-              Główny wariant wypłaty zasiłku (pkt 168–171)
+              Główny wariant wypłaty zasiłku (pkt 168, 170–171)
             </legend>
             <FieldInfoButton helpKey="activeVariant" />
           </div>

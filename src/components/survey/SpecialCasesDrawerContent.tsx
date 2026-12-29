@@ -27,7 +27,7 @@ export const SpecialCasesDrawerContent: React.FC<SpecialCasesDrawerContentProps>
       <section className="space-y-3 border border-[#E1E6EF] bg-[#F3F5F8] p-4">
         <div className="flex items-center gap-2">
           <h3 className="font-display text-sm font-semibold text-[#1C244B]">
-            Poprzednie ubezpieczenie chorobowe z innego tytułu (pkt 16, 356, 358–361)
+            Poprzednie ubezpieczenie chorobowe z innego tytułu (pkt 16, 356, 358, 361)
           </h3>
           <FieldInfoButton helpKey="priorTitleContinuity" />
         </div>
@@ -40,7 +40,7 @@ export const SpecialCasesDrawerContent: React.FC<SpecialCasesDrawerContentProps>
           />
           <span className="text-xs leading-relaxed text-[#1F242E]">
             Przystąpiłam do chorobowego na JDG w ciągu 30 dni od ustania poprzedniego ubezpieczenia
-            chorobowego (np. umowy o pracę lub zlecenia) — dolicza się do 90 dni wyczekiwania oraz
+            chorobowego (np. innego wcześniejszego tytułu) — dolicza się do 90 dni wyczekiwania oraz
             do liczby miesięcy przy mnożeniu 1/12 nadwyżek (pkt 16, 356, 361).
           </span>
         </label>
@@ -79,7 +79,7 @@ export const SpecialCasesDrawerContent: React.FC<SpecialCasesDrawerContentProps>
                 htmlFor="current-month-declared"
                 className="block text-xs font-medium text-[#1C244B]"
               >
-                Uzupełniona podstawa za 1. miesiąc (pkt 359/361, zł)
+                Uzupełniona podstawa za 1. miesiąc (pkt 358/361, zł)
               </label>
               <input
                 id="current-month-declared"
@@ -156,12 +156,11 @@ export const SpecialCasesDrawerContent: React.FC<SpecialCasesDrawerContentProps>
 
       {/* Zadłużenie, pkt 355, wyjątki wyczekiwania i ustanie tytułu */}
       <section className="space-y-2.5 border border-[#E1E6EF] bg-white p-4">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between gap-2">
           <h3 className="font-display text-sm font-semibold text-[#1C244B]">
             Zadłużenie ZUS, wyjątki wyczekiwania i pkt 355
           </h3>
           <FieldInfoButton helpKey="zusDebt" />
-          <FieldInfoButton helpKey="rulePkt355" />
         </div>
 
         <label className="flex min-h-[44px] cursor-pointer items-start gap-2.5 py-1">
@@ -178,17 +177,38 @@ export const SpecialCasesDrawerContent: React.FC<SpecialCasesDrawerContentProps>
           </span>
         </label>
 
+        <div className="flex items-start justify-between gap-2 py-1">
+          <label className="flex min-h-[44px] flex-1 cursor-pointer items-start gap-2.5">
+            <input
+              id="declared-at-least-60-always"
+              type="checkbox"
+              checked={input.declaredAtLeast60Always}
+              onChange={(e) => onUpdate({ declaredAtLeast60Always: e.target.checked })}
+              className="mt-1 h-4 w-4 accent-[#0141E4]"
+            />
+            <span className="text-xs leading-relaxed text-[#1F242E]">
+              <strong>Zasada pkt 355 (dla 05 70 / 05 90):</strong> przez cały okres JDG (także przed
+              chorobowym) deklarowałam składki społeczne od co najmniej 60% prognozowanego
+              wynagrodzenia — wtedy najniższą podstawą we wzorze jest 60%, a nie 30%.
+            </span>
+          </label>
+          <div className="pt-0.5">
+            <FieldInfoButton helpKey="rulePkt355" />
+          </div>
+        </div>
+
         <label className="flex min-h-[44px] cursor-pointer items-start gap-2.5 py-1">
           <input
+            id="second-month-full-incapacity-pkt360"
             type="checkbox"
-            checked={input.declaredAtLeast60Always}
-            onChange={(e) => onUpdate({ declaredAtLeast60Always: e.target.checked })}
+            checked={Boolean(input.secondMonthFullIncapacityPkt360)}
+            onChange={(e) => onUpdate({ secondMonthFullIncapacityPkt360: e.target.checked })}
             className="mt-1 h-4 w-4 accent-[#0141E4]"
           />
           <span className="text-xs leading-relaxed text-[#1F242E]">
-            <strong>Zasada pkt 355 (dla 05 70 / 05 90):</strong> przez cały okres JDG (także przed
-            chorobowym) deklarowałam składki społeczne od co najmniej 60% prognozowanego
-            wynagrodzenia — wtedy najniższą podstawą w wzorze jest 60%, a nie 30%.
+            <strong>Zasada pkt 360 (cały 2. miesiąc po 1. niepełnym):</strong> niezdolność do pracy
+            powstała w 2. miesiącu kalendarzowym i trwa nieprzerwanie cały miesiąc, a 1. miesiąc
+            ubezpieczenia był niepełny — podstawą jest podstawa z 1. miesiąca po odliczeniu 13,71%.
           </span>
         </label>
 

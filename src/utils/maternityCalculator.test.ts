@@ -340,7 +340,10 @@ test('PDF pkt 161, 168 i 186: urlop ojcowski 14 dni (100%) bez podwyższenia do 
   assert.equal(res.paternity2Weeks.days, 14);
   assert.ok(res.paternity2Weeks.gross14Days > 0);
   // 14 dni od podstawy ~1244 zł daje < 600 zł — NIE może być podwyższone do proporcjonalnego 1000 zł (pkt 186)
-  assert.equal(res.paternity2Weeks.net14Days, res.paternity2Weeks.gross14Days - res.paternity2Weeks.pit14Days);
+  assert.equal(
+    res.paternity2Weeks.net14Days,
+    Math.round((res.paternity2Weeks.gross14Days - res.paternity2Weeks.pit14Days) * 100) / 100
+  );
 });
 
 test('PDF pkt 373 oraz pkt 45/52/348: przerwa w chorobowym między L4 a porodem i zdarzenie po ustaniu tytułu', () => {
@@ -447,12 +450,46 @@ test('QA: walidacja szczegółowa wykrywa brak najniższej podstawy 0590, zerowe
     selectedVariants: { ...base.selectedVariants, flat815: false, split100_70: false },
   });
   assert.ok(noVariant.issues.some((i) => i.id === 'no-variant-selected'));
+});
 
-  const badTax = validateSurveyInputDetailed({
-    ...base,
-    taxReductionAmount: 500,
-  });
-  assert.ok(badTax.issues.some((i) => i.id === 'tax-reduction-amount'));
+test('JDG bez PIT-2 (pkt 194): podstawa 6 019 zł za 12 mies. 2026 r. i poród 01.01.2027 -> 3 725,00 zł (30 dni) / 3 849,10 zł (31 dni)', () => {
+  const input = createDefaultSurveyInput();
+  input.jdgStartDate = '2025-01-01';
+  input.sicknessStartDate = '2025-01-01';
+  input.expectedBirthDate = '2027-01-01';
+  input.plannedL4Date = '';
+  input.selectedVariants.l4Pregnancy = false;
+  input.activeVariant = 'flat815';
+  input.pitRate = 0.12;
+  // Nawet jeśli stary stan zawierałby applyTaxReduction: true, silnik JDG nie stosuje PIT-2 (pkt 195)
+  input.applyTaxReduction = true;
+  input.taxReductionAmount = 300;
+  input.monthlyBases = generateLast12Months('2027-01-01', {
+    hasVoluntarySickness: true,
+    sicknessStartDate: '2025-01-01',
+    insuranceCode: '0510',
+  }).map((m) => ({
+    ...m,
+    hasSickness: true,
+    monthStatus: 'full',
+    baseAmount: 6019,
+    minStatutoryBase: 5652,
+  }));
+
+  const res = calculateMaternityBenefit(input);
+  assert.equal(res.basis.allowanceBasis, 5193.8);
+  assert.equal(res.basis.dailyGross100, 173.13);
+  assert.equal(res.comparison.flat815.phase1DailyGross, 141.1);
+  assert.equal(res.comparison.flat815.phase1MonthlyGross30, 4233);
+  assert.equal(res.comparison.flat815.phase1MonthlyPit30, 508);
+  assert.equal(res.comparison.flat815.phase1MonthlyNet30, 3725);
+
+  const jan2027 = res.comparison.flat815.schedule.find((row) => row.monthKey === '2027-01');
+  assert.ok(jan2027);
+  assert.equal(jan2027.days, 31);
+  assert.equal(jan2027.gross, 4374.1);
+  assert.equal(jan2027.pit, 525);
+  assert.equal(jan2027.net, 3849.1);
 });
 
 test('QA: L4 nie przysługuje przed datą objęcia dobrowolnym chorobowym nawet przy wyjątku absolwenta/wypadku', () => {
@@ -551,7 +588,7 @@ test('QA: harmonogram oznacza dokładnie fazy w każdym miesiącu (przejście ro
   assert.equal(secondParentTransition.phases.includes('parental'), true);
 });
 
-test('QA: pkt 352 + pkt 343 przy krótkim stażu z miesiącem wyłączonym (<1/2) liczy mnożnik 1/12 od pełnych miesięcy kalendarzowych w ciągu', () => {
+test('QA: pkt 352 + pkt 343 przy krótkim stażu z miesiącem wyłączonym (<1/2) liczy mnożnik 1/12 od pełnych miesięcy przyjętych do podstawy', () => {
   const input = createDefaultSurveyInput();
   input.sicknessStartDate = '2026-02-01';
   input.plannedL4Date = '2026-08-01';
@@ -578,7 +615,7 @@ test('QA: pkt 352 + pkt 343 przy krótkim stażu z miesiącem wyłączonym (<1/2
   assert.equal(res.basis.caseType, 'short_period_pkt352');
   assert.equal(res.basis.countedFullMonths, 5);
   assert.equal(res.basis.streakCalendarMonths, 6);
-  assert.equal(res.basis.effectiveMonthsForExcess, 6);
+  assert.equal(res.basis.effectiveMonthsForExcess, 5);
 });
 
 test('QA: generateLast12Months zachowuje ręcznie wpisane podstawy miesięczne przy przesunięciu daty mimo istnienia periods', () => {
@@ -790,6 +827,345 @@ test('Walidacja wykrywa okres składek wcześniejszy niż start JDG / choroboweg
   assert.ok(res.issues.some((i) => i.id === 'period-before-start'));
 });
 
+test('Rozbicie na 28 / 29 / 30 / 31 dni dla podstawy 6 019 zł (81,5% oraz 100% + 70%)', () => {
+  const input = createDefaultSurveyInput();
+  input.jdgStartDate = '2025-01-01';
+  input.sicknessStartDate = '2025-01-01';
+  input.expectedBirthDate = '2027-01-01';
+  input.plannedL4Date = '';
+  input.selectedVariants.l4Pregnancy = false;
+  input.activeVariant = 'flat815';
+  input.pitRate = 0.12;
+  input.monthlyBases = generateLast12Months('2027-01-01', {
+    hasVoluntarySickness: true,
+    sicknessStartDate: '2025-01-01',
+    insuranceCode: '0510',
+  }).map((m) => ({
+    ...m,
+    hasSickness: true,
+    monthStatus: 'full',
+    baseAmount: 6019,
+    minStatutoryBase: 5652,
+  }));
 
+  const res = calculateMaternityBenefit(input);
+  const flatRows = res.comparison.flat815.phase1MonthLengths;
+  assert.deepEqual(
+    flatRows.map((r) => r.days),
+    [28, 29, 30, 31]
+  );
+  assert.deepEqual(
+    flatRows.map((r) => ({ days: r.days, gross: r.gross, pit: r.pit, topUp: r.topUp, net: r.net })),
+    [
+      { days: 28, gross: 3950.8, pit: 474, topUp: 0, net: 3476.8 },
+      { days: 29, gross: 4091.9, pit: 491, topUp: 0, net: 3600.9 },
+      { days: 30, gross: 4233, pit: 508, topUp: 0, net: 3725 },
+      { days: 31, gross: 4374.1, pit: 525, topUp: 0, net: 3849.1 },
+    ]
+  );
 
+  // Dla wariantu 100% + 70% obie fazy mają po 4 wiersze, a 30 dni pokrywa się z phase1MonthlyNet30 / phase2MonthlyNet30
+  const split = res.comparison.split100_70;
+  assert.equal(split.phase1MonthLengths.length, 4);
+  assert.equal(split.phase2MonthLengths.length, 4);
+  const splitP1_30 = split.phase1MonthLengths.find((r) => r.days === 30);
+  const splitP2_30 = split.phase2MonthLengths.find((r) => r.days === 30);
+  assert.equal(splitP1_30?.net, split.phase1MonthlyNet30);
+  assert.equal(splitP2_30?.net, split.phase2MonthlyNet30);
+  assert.ok((split.phase1MonthLengths[3]?.net ?? 0) > (split.phase1MonthLengths[0]?.net ?? 0));
+  assert.ok((split.phase2MonthLengths[3]?.net ?? 0) > (split.phase2MonthLengths[0]?.net ?? 0));
+});
+
+test('Suma za cały okres urlopu (phaseTotals): macierzyński + rodzicielski = razem co do grosza (również z dopłatą 1 000 zł i 9 tyg. drugiego rodzica)', () => {
+  const round2Local = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100;
+
+  // 1. Standardowy przypadek z przejściem w połowie miesiąca + 9 tyg. drugiego rodzica
+  const stdInput = createDefaultSurveyInput();
+  stdInput.selectedVariants.secondParent9Weeks = true;
+  const stdRes = calculateMaternityBenefit(stdInput);
+
+  for (const variant of [stdRes.comparison.flat815, stdRes.comparison.split100_70]) {
+    const { maternity, parental, totalPrimary, secondParent } = variant.phaseTotals;
+    assert.equal(maternity.weeks + parental.weeks, totalPrimary.weeks);
+    assert.equal(maternity.days + parental.days, totalPrimary.days);
+    assert.equal(round2Local(maternity.gross + parental.gross), totalPrimary.gross);
+    assert.equal(round2Local(maternity.pit + parental.pit), totalPrimary.pit);
+    assert.equal(round2Local(maternity.topUp + parental.topUp), totalPrimary.topUp);
+    assert.equal(round2Local(maternity.net + parental.net), totalPrimary.net);
+    assert.equal(totalPrimary.gross, variant.totalPrimaryGross);
+    assert.equal(totalPrimary.pit, variant.totalPrimaryPit);
+    assert.equal(totalPrimary.topUp, variant.totalPrimaryTopUp);
+    assert.equal(totalPrimary.net, variant.totalPrimaryNet);
+    assert.ok(secondParent !== null);
+    assert.equal(secondParent.weeks, 9);
+    assert.equal(secondParent.days, 63);
+    assert.equal(round2Local(totalPrimary.net + secondParent.net), variant.totalWithSecondParentNet);
+  }
+
+  // 2. Niska podstawa (0570) z podwyższeniem do 1 000 zł netto
+  const lowInput = createDefaultSurveyInput();
+  lowInput.insuranceCode = '0570';
+  lowInput.selectedVariants.secondParent9Weeks = false;
+  lowInput.monthlyBases = lowInput.monthlyBases.map((m) => ({
+    ...m,
+    hasSickness: true,
+    monthStatus: 'full',
+    baseAmount: 1441.8,
+    minStatutoryBase: 1441.8,
+  }));
+  const lowRes = calculateMaternityBenefit(lowInput);
+  const lowTotals = lowRes.selected.phaseTotals;
+  assert.ok(lowTotals.totalPrimary.topUp > 0);
+  assert.equal(lowTotals.secondParent, null);
+  assert.equal(
+    round2Local(lowTotals.maternity.topUp + lowTotals.parental.topUp),
+    lowTotals.totalPrimary.topUp
+  );
+  assert.equal(
+    round2Local(lowTotals.maternity.net + lowTotals.parental.net),
+    lowTotals.totalPrimary.net
+  );
+});
+
+test('Raport tekstowy zawiera rozbicie 28/29/30/31 dni oraz sumę za cały okres (macierzyński, rodzicielski, razem)', () => {
+  const input = createDefaultSurveyInput();
+  input.activeVariant = 'split100_70';
+  input.selectedVariants.secondParent9Weeks = true;
+  const res = calculateMaternityBenefit(input);
+  const report = buildTextReport(input, res);
+
+  assert.ok(report.includes('4. WYPŁATA MIESIĘCZNA WG DŁUGOŚCI MIESIĄCA'));
+  assert.ok(report.includes('28 dni'));
+  assert.ok(report.includes('29 dni'));
+  assert.ok(report.includes('30 dni'));
+  assert.ok(report.includes('31 dni'));
+  assert.ok(report.includes('Faza I — urlop macierzyński (100%):'));
+  assert.ok(report.includes('Faza II — urlop rodzicielski (70%):'));
+  assert.ok(report.includes('5. SUMA ZA CAŁY OKRES URLOPU'));
+  assert.ok(report.includes('Urlop macierzyński'));
+  assert.ok(report.includes('Urlop rodzicielski'));
+  assert.ok(report.includes('RAZEM cały urlop'));
+  assert.ok(report.includes('ŁĄCZNIE rodzina'));
+  assert.ok(report.includes('6. KLUCZOWE DATY I DOKUMENTY'));
+});
+
+test('JDG pkt 360: niezdolność przez cały 2. miesiąc kalendarzowy przy 1. niepełnym przyjmuje podstawę z 1. miesiąca bez uzupełniania', () => {
+  const input = createDefaultSurveyInput();
+  input.insuranceCode = '0510';
+  input.hasVoluntarySickness = true;
+  input.sicknessStartDate = '2026-02-10';
+  input.plannedL4Date = '2026-03-01';
+  input.expectedBirthDate = '2026-06-15';
+  input.gapBetweenL4AndBirth = 'none_or_under_month';
+  input.hasPriorTitleContinuity = false;
+  input.secondMonthFullIncapacityPkt360 = true;
+
+  const months = generateLast12Months('2026-03-01', {
+    hasVoluntarySickness: true,
+    sicknessStartDate: '2026-02-10',
+    insuranceCode: '0510',
+  });
+  input.monthlyBases = months.map((m) =>
+    m.monthKey === '2026-02'
+      ? { ...m, hasSickness: true, monthStatus: 'partial', baseAmount: 8000, minStatutoryBase: 5652 }
+      : { ...m, hasSickness: false, monthStatus: 'partial', baseAmount: 0, minStatutoryBase: 5652 }
+  );
+
+  const res = calculateMaternityBenefit(input);
+  assert.equal(res.basis.caseType, 'second_month_full_incapacity_pkt360');
+  assert.equal(res.basis.allowanceBasis, 6903.2);
+});
+
+test('JDG pkt 354 Przykład 2 + pkt 355: mieszane kody 0510 i 0590 oraz wybiórcze nadpisanie 60% dla 0570/0590', () => {
+  const makeInput = (declared60: boolean) => {
+    const input = createDefaultSurveyInput();
+    input.insuranceCode = '0590';
+    input.hasVoluntarySickness = true;
+    input.sicknessStartDate = '2025-07-01';
+    input.plannedL4Date = '2026-02-04';
+    input.expectedBirthDate = '2026-05-15';
+    input.gapBetweenL4AndBirth = 'none_or_under_month';
+    input.hasPriorTitleContinuity = false;
+    input.declaredAtLeast60Always = declared60;
+    input.contributionPeriods = [
+      {
+        id: 'p1',
+        fromMonth: '2025-07',
+        toMonth: '2025-12',
+        code: '0510',
+        hasSickness: true,
+        baseAmount: 10000,
+        minStatutoryBase: 5203.8,
+      },
+      {
+        id: 'p2',
+        fromMonth: '2026-01',
+        toMonth: '2026-12',
+        code: '0590',
+        hasSickness: true,
+        baseAmount: 10000,
+        minStatutoryBase: 2000,
+      },
+    ];
+    input.monthlyBases = generateLast12Months('2026-02-04', {
+      hasVoluntarySickness: true,
+      sicknessStartDate: '2025-07-01',
+      insuranceCode: '0590',
+      periods: input.contributionPeriods,
+    });
+    return input;
+  };
+
+  const resBase = calculateMaternityBenefit(makeInput(false));
+  const resWithPkt355 = calculateMaternityBenefit(makeInput(true));
+
+  assert.equal(resBase.basis.caseType, 'short_period_pkt352');
+  assert.equal(resBase.basis.countedFullMonths, 7);
+  assert.equal(resWithPkt355.basis.caseType, 'short_period_pkt352');
+  assert.ok(
+    resWithPkt355.basis.allowanceBasis > resBase.basis.allowanceBasis,
+    'pkt 355 powinien podnieść najniższą podstawę za miesiąc 0590 do 60% przeciętnego wynagrodzenia'
+  );
+  // W miesiącach 0510 (2025-07..2025-12) podstawa min pozostaje 5203,80 (nie zmienia się)
+  assert.ok(
+    resWithPkt355.basis.averageMinPartAfter1371 > resBase.basis.averageMinPartAfter1371,
+    'Średnia najniższa podstawa rośnie tylko o różnicę w miesiącu 0590'
+  );
+});
+
+test('JDG pkt 365: przy zdarzeniu przed 1. pełnym miesiącem bez ciągłości pkt 355 NIE zastępuje najniższej 30% dla kodu 0570', () => {
+  const input = createDefaultSurveyInput();
+  input.insuranceCode = '0570';
+  input.hasVoluntarySickness = true;
+  input.sicknessStartDate = '2026-03-10';
+  input.plannedL4Date = '';
+  input.expectedBirthDate = '2026-03-25';
+  input.hasPriorTitleContinuity = false;
+  input.declaredAtLeast60Always = true;
+  input.monthlyBases = generateLast12Months('2026-03-25', {
+    hasVoluntarySickness: true,
+    sicknessStartDate: '2026-03-10',
+    insuranceCode: '0570',
+  });
+
+  const res = calculateMaternityBenefit(input);
+  assert.equal(res.basis.caseType, 'under_1_month_no_prior_pkt365');
+  // 2026 kod 0570 = 1441,80 - 13,71% = 1244,13 (NIE 60% z pkt 355)
+  assert.equal(res.basis.allowanceBasis, 1244.13);
+});
+
+test('JDG pkt 26 + pkt 365: nabycie prawa do L4 w 91. dniu w nowym roku kalendarzowym (2026) bierze najniższą podstawę z 2026 r.', () => {
+  const input = createDefaultSurveyInput();
+  input.insuranceCode = '0570';
+  input.hasVoluntarySickness = true;
+  input.sicknessStartDate = '2025-11-10';
+  input.plannedL4Date = '2025-11-20';
+  input.selectedVariants.l4Pregnancy = true;
+  input.expectedBirthDate = '2026-06-15';
+  input.hasPriorTitleContinuity = false;
+  input.gapBetweenL4AndBirth = 'month_or_more';
+  input.monthlyBases = generateLast12Months('2026-06-15', {
+    hasVoluntarySickness: true,
+    sicknessStartDate: '2025-11-10',
+    insuranceCode: '0570',
+  });
+
+  const res = calculateMaternityBenefit(input);
+  // 91. dzień od 2025-11-10 wypada w lutym 2026 -> 0570 za 2026 = 1441,80 -> netto 1244,13 -> dzienna 41,47 zł
+  assert.ok(res.l4.l4EligibleDate?.startsWith('2026-02'), '91. dzień wyczekiwania powinien przypaść w lutym 2026');
+  assert.equal(res.l4.dailyGross100, 41.47);
+});
+
+test('JDG pkt 348 + pkt 366: po ustaniu tytułu L4 ograniczone do 100% przeciętnego kwartalnego (2025-Q4), a macierzyński bez limitu', () => {
+  const input = createDefaultSurveyInput();
+  input.insuranceCode = '0510';
+  input.hasVoluntarySickness = true;
+  input.sicknessStartDate = '2024-01-01';
+  input.plannedL4Date = '2026-03-15';
+  input.selectedVariants.l4Pregnancy = true;
+  input.expectedBirthDate = '2026-06-15';
+  input.gapBetweenL4AndBirth = 'none_or_under_month';
+  input.l4TitleEndedBeforeEvent = true;
+  input.monthlyBases = generateLast12Months('2026-03-15', {
+    hasVoluntarySickness: true,
+    sicknessStartDate: '2024-01-01',
+    insuranceCode: '0510',
+  }).map((m) => ({ ...m, hasSickness: true, monthStatus: 'full', baseAmount: 20000, minStatutoryBase: 5652 }));
+
+  const res = calculateMaternityBenefit(input);
+  // 2026-03-15 korzysta z limitu kwartalnego 2025-Q4 = 9197,79 zł
+  assert.equal(res.l4.eligible, true);
+  assert.equal(res.l4.dailyGross100, 306.59);
+  assert.equal(res.l4.monthlyGross30, 9197.7);
+  assert.ok(
+    res.l4.note.includes('9\u00A0197,79\u00A0zł') || res.l4.note.includes('9 197,79 zł'),
+    `Notatka L4 powinna wskazywać limit kwartalny 9 197,79 zł, otrzymano: ${res.l4.note}`
+  );
+  // Macierzyński po ustaniu tytułu NIE podlega ograniczeniu do 100% (pkt 366)
+  assert.equal(res.basis.allowanceBasis, 17258);
+});
+
+test('JDG pkt 368: przerwa >= 1 miesiąca między L4 a porodem ustala odrębną podstawę dla L4 i dla macierzyńskiego', () => {
+  const input = createDefaultSurveyInput();
+  input.insuranceCode = '0510';
+  input.hasVoluntarySickness = true;
+  input.sicknessStartDate = '2024-01-01';
+  input.plannedL4Date = '2026-05-10';
+  input.selectedVariants.l4Pregnancy = true;
+  input.expectedBirthDate = '2026-10-15';
+  input.gapBetweenL4AndBirth = 'month_or_more';
+  input.contributionPeriods = [
+    {
+      id: 'p1',
+      fromMonth: '2024-01',
+      toMonth: '2025-09',
+      code: '0510',
+      hasSickness: true,
+      baseAmount: 6000,
+      minStatutoryBase: 5203.8,
+    },
+    {
+      id: 'p2',
+      fromMonth: '2025-10',
+      toMonth: '2026-12',
+      code: '0510',
+      hasSickness: true,
+      baseAmount: 10000,
+      minStatutoryBase: 5652,
+    },
+  ];
+  input.monthlyBases = generateLast12Months('2026-10-15', {
+    hasVoluntarySickness: true,
+    sicknessStartDate: '2024-01-01',
+    insuranceCode: '0510',
+    periods: input.contributionPeriods,
+  });
+
+  const res = calculateMaternityBenefit(input);
+  assert.equal(res.basis.allowanceBasis, 8629);
+  assert.ok(
+    res.l4.dailyGross100 < res.basis.dailyGross100,
+    'Stawka dzienna L4 z wcześniejszego okna 12 mies. powinna być niższa niż nowa podstawa macierzyńskiego'
+  );
+});
+
+test('Walidacja JDG: pkt355-below-60 zgłasza ostrzeżenie przy kodzie 0570, zaznaczonym pkt 355 i podstawie poniżej 60%', () => {
+  const input = createDefaultSurveyInput();
+  input.insuranceCode = '0570';
+  input.declaredAtLeast60Always = true;
+  input.contributionPeriods = [];
+  input.monthlyBases = input.monthlyBases.map((m) => ({
+    ...m,
+    insuranceCode: '0570',
+    hasSickness: true,
+    monthStatus: 'full',
+    baseAmount: 2000,
+    minStatutoryBase: 1441.8,
+  }));
+
+  const { issues } = validateSurveyInputDetailed(input);
+  const found = issues.find((i) => i.id === 'pkt355-below-60');
+  assert.ok(found, 'Powinno pojawić się ostrzeżenie pkt355-below-60');
+  assert.equal(found?.fieldId, 'declared-at-least-60-always');
+});
 

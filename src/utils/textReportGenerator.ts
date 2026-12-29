@@ -2,10 +2,23 @@ import {
   CalculationResult,
   INSURANCE_CODE_META,
   LeaveBasisType,
+  MonthLengthPayoutRow,
+  PhaseTotalSummary,
   SurveyCalculatorInput,
   formatPLN,
   formatShortPolishDate,
+  round2,
 } from './maternityCalculator';
+
+function formatMonthLengthLine(row: MonthLengthPayoutRow): string {
+  const topUpPart = row.topUp > 0 ? ` | dopłata +${formatPLN(row.topUp)}` : '';
+  return `- ${row.label} (${row.monthsNote}): brutto ${formatPLN(row.gross)} | PIT -${formatPLN(row.pit)}${topUpPart} | netto ${formatPLN(row.net)}`;
+}
+
+function formatPhaseTotalLine(label: string, summary: PhaseTotalSummary): string {
+  const topUpPart = summary.topUp > 0 ? ` | dopłata +${formatPLN(summary.topUp)}` : '';
+  return `- ${label} (${summary.weeks} tyg. / ${summary.days} dni): brutto ${formatPLN(summary.gross)} | PIT -${formatPLN(summary.pit)}${topUpPart} | netto ${formatPLN(summary.net)}`;
+}
 
 export function buildTextReport(
   input: SurveyCalculatorInput,
@@ -15,7 +28,7 @@ export function buildTextReport(
   const pitLabel =
     input.pitRate === 0
       ? '0% (ulga podatkowa)'
-      : `${Math.round(input.pitRate * 100)}%${input.applyTaxReduction ? ` z kwotą zmniejszającą (-${input.taxReductionAmount} zł/mies.)` : ' bez kwoty zmniejszającej'}`;
+      : `${Math.round(input.pitRate * 100)}% (bez 1/12 kwoty zmniejszającej podatek — JDG)`;
 
   const leaveBasisLabels: Record<LeaveBasisType, string> = {
     birth: 'Urodzenie dziecka (pkt 108, 129)',
@@ -39,7 +52,7 @@ export function buildTextReport(
     `- Przewidywany termin porodu / przyjęcia: ${formatShortPolishDate(input.expectedBirthDate)}`,
     `- Podstawa urlopu: ${leaveBasisLabels[input.leaveBasisType]}${input.leaveBasisType === 'birth' && input.maternityWeeksBeforeBirth > 0 ? ` (w tym ${input.maternityWeeksBeforeBirth} tyg. przed porodem – pkt 108/172)` : ''}`,
     `- Liczba dzieci: ${input.childrenCount === 5 ? '5 lub więcej' : input.childrenCount}${input.zaZyciem ? ' (zaświadczenie „Za życiem” – pkt 130/133)' : ''}`,
-    `- Rozliczenie PIT (pkt 194–195): ${pitLabel}${input.otherTitleMonthlyMaternityNet > 0 ? ` | Zbieg tytułów: +${formatPLN(input.otherTitleMonthlyMaternityNet)} netto/mies. (pkt 193)` : ''}`,
+    `- Rozliczenie PIT (pkt 194): ${pitLabel}${input.otherTitleMonthlyMaternityNet > 0 ? ` | Zbieg tytułów: +${formatPLN(input.otherTitleMonthlyMaternityNet)} netto/mies. (pkt 193)` : ''}`,
     '',
     '2. PODSTAWA WYMIARU ZASIŁKU:',
     `- Zastosowana zasada: ${result.basis.caseTitle} (${result.basis.commentaryPoints})`,
@@ -60,7 +73,7 @@ export function buildTextReport(
 
   if (input.selectedVariants.flat815) {
     lines.push(
-      `- Wariant 81,5% (wniosek do 21 dni – pkt 169, 171): ${formatPLN(result.comparison.flat815.phase1MonthlyNet30)} netto / 30 dni (łącznie ${formatPLN(result.comparison.flat815.totalPrimaryNet)} netto za ${result.durations.totalPrimaryWeeks} tyg.)`
+      `- Wariant 81,5% (wniosek do 21 dni – pkt 171, 181): ${formatPLN(result.comparison.flat815.phase1MonthlyNet30)} netto / 30 dni (łącznie ${formatPLN(result.comparison.flat815.totalPrimaryNet)} netto za ${result.durations.totalPrimaryWeeks} tyg.)`
     );
   }
   if (input.selectedVariants.split100_70) {
@@ -84,14 +97,58 @@ export function buildTextReport(
     );
   }
 
+  const activeVariantLabel =
+    result.selected.variant === 'flat815' ? 'Wariant 81,5%' : 'Wariant 100% + 70%';
   lines.push(
     '',
-    '4. KLUCZOWE DATY I DOKUMENTY (PKT 4, 69, 169, 210, 229):',
+    `4. WYPŁATA MIESIĘCZNA WG DŁUGOŚCI MIESIĄCA — 28 / 29 / 30 / 31 DNI (${activeVariantLabel}):`
+  );
+  if (result.selected.variant === 'flat815') {
+    for (const row of result.selected.phase1MonthLengths) {
+      lines.push(formatMonthLengthLine(row));
+    }
+  } else {
+    lines.push('Faza I — urlop macierzyński (100%):');
+    for (const row of result.selected.phase1MonthLengths) {
+      lines.push(formatMonthLengthLine(row));
+    }
+    lines.push('Faza II — urlop rodzicielski (70%):');
+    for (const row of result.selected.phase2MonthLengths) {
+      lines.push(formatMonthLengthLine(row));
+    }
+  }
+
+  const { maternity, parental, totalPrimary, secondParent } = result.selected.phaseTotals;
+  const maternityLabel =
+    input.leaveBasisType === 'birth' ? 'Urlop macierzyński' : 'Urlop na warunkach macierzyńskiego';
+  lines.push(
+    '',
+    `5. SUMA ZA CAŁY OKRES URLOPU — ROZBICIE NA ETAPY (${activeVariantLabel}):`,
+    formatPhaseTotalLine(maternityLabel, maternity),
+    formatPhaseTotalLine('Urlop rodzicielski', parental),
+    formatPhaseTotalLine('RAZEM cały urlop', totalPrimary)
+  );
+  if (secondParent) {
+    lines.push(formatPhaseTotalLine('9 tyg. drugiego rodzica (70%, pkt 170)', secondParent));
+    const familySummary: PhaseTotalSummary = {
+      weeks: result.durations.totalFamilyWeeks,
+      days: result.durations.totalFamilyDays,
+      gross: round2(totalPrimary.gross + secondParent.gross),
+      pit: round2(totalPrimary.pit + secondParent.pit),
+      topUp: round2(totalPrimary.topUp + secondParent.topUp),
+      net: result.selected.totalWithSecondParentNet,
+    };
+    lines.push(formatPhaseTotalLine('ŁĄCZNIE rodzina', familySummary));
+  }
+
+  lines.push(
+    '',
+    '6. KLUCZOWE DATY I DOKUMENTY (STR. 4, PKT 69, 171, 210, 229):',
     `- Termin złożenia wniosku o 81,5% (21 dni po porodzie/przyjęciu): ${formatShortPolishDate(result.milestones.longApplicationDeadline)}`,
     `- Urlop macierzyński / na warunkach (${result.durations.maternityWeeks} tyg.): ${formatShortPolishDate(result.milestones.maternityStart)} – ${formatShortPolishDate(result.milestones.maternityEnd)}`,
     `- Urlop rodzicielski (${result.durations.primaryParentalWeeks} tyg.): ${formatShortPolishDate(result.milestones.parentalStart)} – ${formatShortPolishDate(result.milestones.parentalEnd)}`,
     `- Powrót po urlopie: ${formatShortPolishDate(result.milestones.returnToWorkDate)}`,
-    `- Podstawowe dokumenty JDG do ZUS: Z-3b, skrócony odpis aktu urodzenia / dokumenty przysposobienia, wniosek przed rozpoczęciem urlopu rodzicielskiego${input.l4TitleEndedBeforeEvent ? ', druk Z-10 (po ustaniu tytułu)' : ''} (pkt 4b, 69, 210, 213–214, 229).`
+    `- Podstawowe dokumenty JDG do ZUS: Z-3b, skrócony odpis aktu urodzenia / dokumenty przysposobienia, wniosek przed rozpoczęciem urlopu rodzicielskiego${input.l4TitleEndedBeforeEvent ? ', druk Z-10 (po ustaniu tytułu)' : ''} (str. 4, pkt 69, 210, 213–214, 229).`
   );
 
   return lines.join('\n');

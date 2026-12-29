@@ -251,7 +251,7 @@ export const SurveyStep2CodeAndBases: React.FC<SurveyStep2CodeAndBasesProps> = (
         {/* Odnośniki do okien bocznych */}
         <div className="space-y-3 border-t border-[#E1E6EF] pt-5">
           <p className="text-xs font-medium text-[#69727D]">
-            Szczegółowe dane w oknach bocznych (bez wydłużania formularza):
+            Szczegółowe dane w oknach bocznych (bez rozbudowywania formularza):
           </p>
 
           <button
