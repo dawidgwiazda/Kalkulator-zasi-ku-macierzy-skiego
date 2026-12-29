@@ -187,15 +187,16 @@ test('PDF pkt 25: zadłużenie ZUS > 1% blokuje wypłatę zasiłku do czasu spł
   assert.equal(res.l4.blockedByDebt, true);
 });
 
-test('PDF pkt 194–195: indywidualna stawka PIT (12%, 32%, 0%) oraz 1/12 kwoty zmniejszającej', () => {
+test('PDF pkt 194: indywidualna stawka PIT (12%, 32%, 0%) dla JDG ignoruje pracownicze 1/12 kwoty zmniejszającej', () => {
   const r12 = calculateMonthlyNetFromGross(5000, {
     pitRate: 0.12,
     applyTaxReduction: true,
     taxReductionAmount: 300,
     applyMinimumFloor: true,
   });
-  assert.equal(r12.pit, 300);
-  assert.equal(r12.net, 4700);
+  // Dla JDG ZUS nie stosuje 1/12 kwoty zmniejszającej podatek (pola legacy są ignorowane)
+  assert.equal(r12.pit, 600);
+  assert.equal(r12.net, 4400);
 
   const r32 = calculateMonthlyNetFromGross(5000, {
     pitRate: 0.32,
@@ -949,31 +950,43 @@ test('Raport tekstowy zawiera rozbicie 28/29/30/31 dni oraz sumę za cały okres
   assert.ok(report.includes('6. KLUCZOWE DATY I DOKUMENTY'));
 });
 
-test('JDG pkt 360: niezdolność przez cały 2. miesiąc kalendarzowy przy 1. niepełnym przyjmuje podstawę z 1. miesiąca bez uzupełniania', () => {
-  const input = createDefaultSurveyInput();
-  input.insuranceCode = '0510';
-  input.hasVoluntarySickness = true;
-  input.sicknessStartDate = '2026-02-10';
-  input.plannedL4Date = '2026-03-01';
-  input.expectedBirthDate = '2026-06-15';
-  input.gapBetweenL4AndBirth = 'none_or_under_month';
-  input.hasPriorTitleContinuity = false;
-  input.secondMonthFullIncapacityPkt360 = true;
+test('JDG pkt 360: niezdolność przez cały 2. miesiąc wymaga ciągłości ≤ 30 dni (pkt 361), a bez ciągłości wraca do pkt 365', () => {
+  const buildPkt360Input = (hasContinuity: boolean, priorMonths: number) => {
+    const input = createDefaultSurveyInput();
+    input.insuranceCode = '0510';
+    input.hasVoluntarySickness = true;
+    input.sicknessStartDate = '2026-02-10';
+    input.plannedL4Date = '2026-03-01';
+    input.expectedBirthDate = '2026-06-15';
+    input.gapBetweenL4AndBirth = 'none_or_under_month';
+    input.hasPriorTitleContinuity = hasContinuity;
+    input.priorTitleFullMonths = priorMonths;
+    input.secondMonthFullIncapacityPkt360 = true;
 
-  const months = generateLast12Months('2026-03-01', {
-    hasVoluntarySickness: true,
-    sicknessStartDate: '2026-02-10',
-    insuranceCode: '0510',
-  });
-  input.monthlyBases = months.map((m) =>
-    m.monthKey === '2026-02'
-      ? { ...m, hasSickness: true, monthStatus: 'partial', baseAmount: 8000, minStatutoryBase: 5652 }
-      : { ...m, hasSickness: false, monthStatus: 'partial', baseAmount: 0, minStatutoryBase: 5652 }
-  );
+    const months = generateLast12Months('2026-03-01', {
+      hasVoluntarySickness: true,
+      sicknessStartDate: '2026-02-10',
+      insuranceCode: '0510',
+    });
+    input.monthlyBases = months.map((m) =>
+      m.monthKey === '2026-02'
+        ? { ...m, hasSickness: true, monthStatus: 'partial', baseAmount: 8000, minStatutoryBase: 5652 }
+        : { ...m, hasSickness: false, monthStatus: 'partial', baseAmount: 0, minStatutoryBase: 5652 }
+    );
+    return input;
+  };
 
-  const res = calculateMaternityBenefit(input);
-  assert.equal(res.basis.caseType, 'second_month_full_incapacity_pkt360');
-  assert.equal(res.basis.allowanceBasis, 6903.2);
+  // Bez ciągłości z poprzedniego tytułu -> pkt 365 (najniższa podstawa dla 0510 w 2026 r.: 5652 - 13,71% = 4877,11)
+  const resNoContinuity = calculateMaternityBenefit(buildPkt360Input(false, 0));
+  assert.equal(resNoContinuity.basis.caseType, 'under_1_month_no_prior_pkt365');
+  assert.equal(resNoContinuity.basis.allowanceBasis, 4877.11);
+
+  // Z ciągłością ≤ 30 dni (2 pełne mies. z poprzedniego tytułu + 1 za 1. mies. = 3/12 nadwyżki wg pkt 361)
+  // minAfter = 4877,11; excessAfter = 2348 * 0,8629 = 2026,09; 1/12 = 168,84; * 3 = 506,52 -> 5383,63
+  const resWithContinuity = calculateMaternityBenefit(buildPkt360Input(true, 2));
+  assert.equal(resWithContinuity.basis.caseType, 'second_month_full_incapacity_pkt360');
+  assert.equal(resWithContinuity.basis.effectiveMonthsForExcess, 3);
+  assert.equal(resWithContinuity.basis.allowanceBasis, 5383.63);
 });
 
 test('JDG pkt 354 Przykład 2 + pkt 355: mieszane kody 0510 i 0590 oraz wybiórcze nadpisanie 60% dla 0570/0590', () => {
@@ -1168,4 +1181,228 @@ test('Walidacja JDG: pkt355-below-60 zgłasza ostrzeżenie przy kodzie 0570, zaz
   assert.ok(found, 'Powinno pojawić się ostrzeżenie pkt355-below-60');
   assert.equal(found?.fieldId, 'declared-at-least-60-always');
 });
+
+test('JDG pkt 346 + 356 + 361: zaokrąglenie 1/12 nadwyżek przy 12 mies. nigdy nie przekracza limitu 250% po −13,71%', () => {
+  // Przypadek A: pkt 361 (1. niepełny miesiąc + 11 pełnych mies. z poprzedniego tytułu = 12/12)
+  const input361 = createDefaultSurveyInput();
+  input361.insuranceCode = '0510';
+  input361.hasVoluntarySickness = true;
+  input361.sicknessStartDate = '2026-05-10';
+  input361.plannedL4Date = '';
+  input361.expectedBirthDate = '2026-05-25';
+  input361.hasPriorTitleContinuity = true;
+  input361.priorTitleFullMonths = 11;
+  input361.currentMonthDeclaredBase = 23550; // 250% w 2026 r.
+  input361.monthlyBases = generateLast12Months('2026-05-25', {
+    hasVoluntarySickness: true,
+    sicknessStartDate: '2026-05-10',
+    insuranceCode: '0510',
+  });
+
+  const res361 = calculateMaternityBenefit(input361);
+  assert.equal(res361.basis.caseType, 'under_1_month_with_prior_pkt361');
+  assert.ok(
+    res361.basis.allowanceBasis <= 20321.29,
+    `Podstawa pkt 361 (${res361.basis.allowanceBasis}) nie może przekraczać 20321,29 zł (250% − 13,71%)`
+  );
+
+  // Przypadek B: pkt 352 + 356 (3 pełne mies. JDG na max 250% + 9 pełnych mies. z poprzedniego tytułu = 12/12)
+  const input352 = createDefaultSurveyInput();
+  input352.insuranceCode = '0510';
+  input352.hasVoluntarySickness = true;
+  input352.sicknessStartDate = '2026-01-01';
+  input352.plannedL4Date = '';
+  input352.expectedBirthDate = '2026-04-15';
+  input352.hasPriorTitleContinuity = true;
+  input352.priorTitleFullMonths = 9;
+  input352.monthlyBases = generateLast12Months('2026-04-15', {
+    hasVoluntarySickness: true,
+    sicknessStartDate: '2026-01-01',
+    insuranceCode: '0510',
+  }).map((m) =>
+    m.hasSickness
+      ? { ...m, monthStatus: 'full', baseAmount: 23550, minStatutoryBase: 5652 }
+      : m
+  );
+
+  const res352 = calculateMaternityBenefit(input352);
+  assert.equal(res352.basis.caseType, 'short_period_pkt352');
+  assert.ok(
+    res352.basis.allowanceBasis <= 20321.29,
+    `Podstawa pkt 352+356 (${res352.basis.allowanceBasis}) nie może przekraczać 20321,29 zł (250% − 13,71%)`
+  );
+});
+
+test('JDG pkt 357 + pkt 13: przerwa > 30 dni lub ustanie tytułu wyłącza priorTitleFullMonths i zeruje L4 nawet przy 0 pełnych mies. po przerwie', () => {
+  const input = createDefaultSurveyInput();
+  input.insuranceCode = '0510';
+  input.hasVoluntarySickness = true;
+  input.sicknessStartDate = '2024-01-01';
+  input.plannedL4Date = '2026-04-15';
+  input.selectedVariants.l4Pregnancy = true;
+  input.expectedBirthDate = '2026-08-15';
+  input.gapBetweenL4AndBirth = 'none_or_under_month';
+  input.gapType = 'over_30_or_title_ended';
+  input.hasPriorTitleContinuity = true;
+  input.priorTitleFullMonths = 10;
+
+  // Ostatni miesiąc okna (2026-07) bez chorobowego -> streak po przerwie = 0 pełnych mies.
+  input.monthlyBases = generateLast12Months('2026-08-15', {
+    hasVoluntarySickness: true,
+    sicknessStartDate: '2024-01-01',
+    insuranceCode: '0510',
+  }).map((m) =>
+    m.monthKey === '2026-07'
+      ? { ...m, hasSickness: false, monthStatus: 'partial', baseAmount: 0 }
+      : { ...m, hasSickness: true, monthStatus: 'full', baseAmount: 10000 }
+  );
+
+  const res = calculateMaternityBenefit(input);
+  assert.equal(res.basis.effectiveMonthsForExcess, 0);
+  assert.equal(res.basis.caseType, 'under_1_month_no_prior_pkt365');
+  assert.equal(res.l4.eligible, false);
+  assert.equal(
+    res.l4.waitingPeriodDaysLeft,
+    90,
+    'Po przerwie > 30 dni z zerowym ciągiem L4 musi wymagać nowego 90-dniowego wyczekiwania'
+  );
+});
+
+test('JDG pkt 368 + pkt 355: referenceDateOverride zachowuje declaredAtLeast60Always i ręczne monthlyBases dla osobnego L4', () => {
+  const input = createDefaultSurveyInput();
+  input.insuranceCode = '0570';
+  input.hasVoluntarySickness = true;
+  input.sicknessStartDate = '2025-10-01';
+  input.plannedL4Date = '2026-02-10';
+  input.selectedVariants.l4Pregnancy = true;
+  input.expectedBirthDate = '2026-06-15';
+  input.gapBetweenL4AndBirth = 'month_or_more';
+  input.declaredAtLeast60Always = false;
+  input.contributionPeriods = [];
+  input.monthlyBases = generateLast12Months('2026-06-15', {
+    hasVoluntarySickness: true,
+    sicknessStartDate: '2025-10-01',
+    insuranceCode: '0570',
+    declaredAtLeast60Always: false,
+  }).map((m) =>
+    m.hasSickness
+      ? { ...m, baseAmount: 10000 }
+      : m
+  );
+
+  const resWithout355 = calculateMaternityBenefit(input);
+  const resWith355 = calculateMaternityBenefit({ ...input, declaredAtLeast60Always: true });
+
+  assert.equal(resWith355.l4.eligible, true);
+  assert.ok(
+    resWith355.l4.dailyGross100 > resWithout355.l4.dailyGross100,
+    'Osobna podstawa L4 (referenceDateOverride) musi uwzględniać zasadę pkt 355 (60% zamiast 30%)'
+  );
+  // Sprawdzenie, że zachowano też ręczną podstawę 10 000 zł (a nie zresetowano do 30%/60% minimum)
+  assert.ok(
+    resWithout355.l4.dailyGross100 > 100,
+    'Osobna podstawa L4 musi zachowywać ręcznie wpisane podstawy z monthlyBases (10 000 zł)'
+  );
+});
+
+test('getEffectiveReferenceDate: zwraca datę macierzyńskiego, gdy L4 nie spełnia 90 dni wyczekiwania przed urlopem macierzyńskim', () => {
+  const input = createDefaultSurveyInput();
+  input.hasVoluntarySickness = true;
+  input.insuranceCode = '0510';
+  input.sicknessStartDate = '2026-05-01';
+  input.plannedL4Date = '2026-05-15';
+  input.expectedBirthDate = '2026-06-20';
+  input.selectedVariants.l4Pregnancy = true;
+  input.gapBetweenL4AndBirth = 'none_or_under_month';
+  input.hasPriorTitleContinuity = false;
+
+  // 90 dni od 2026-05-01 upływa dopiero pod koniec lipca 2026 (po porodzie 2026-06-20)
+  assert.equal(getEffectiveReferenceDate(input), '2026-06-20');
+
+  // Jeśli start chorobowego jest późniejszy niż planowane L4 -> również data macierzyńskiego
+  const lateSickness = { ...input, sicknessStartDate: '2026-06-01', plannedL4Date: '2026-05-15' };
+  assert.equal(getEffectiveReferenceDate(lateSickness), '2026-06-20');
+});
+
+test('Walidacja JDG: nowe reguły (sprzeczność przerwy > 30 dni z ciągłością, pkt 360 bez ciągłości, niepełny miesiąc oznaczony jako pełny, brak fałszywego alarmu pkt 355 na przełomie roku)', () => {
+  // 1. Sprzeczność gapType === 'over_30_or_title_ended' z hasPriorTitleContinuity
+  const conflictGap = createDefaultSurveyInput();
+  conflictGap.gapType = 'over_30_or_title_ended';
+  conflictGap.hasPriorTitleContinuity = true;
+  const gapIssues = validateSurveyInputDetailed(conflictGap).issues;
+  assert.ok(
+    gapIssues.some((i) => i.id === 'gap-over-30-prior-continuity-conflict'),
+    'Powinien pojawić się błąd gap-over-30-prior-continuity-conflict'
+  );
+
+  // 2. Zaznaczenie secondMonthFullIncapacityPkt360 bez ciągłości
+  const conflictPkt360 = createDefaultSurveyInput();
+  conflictPkt360.hasPriorTitleContinuity = false;
+  conflictPkt360.secondMonthFullIncapacityPkt360 = true;
+  const pkt360Issues = validateSurveyInputDetailed(conflictPkt360).issues;
+  assert.ok(
+    pkt360Issues.some((i) => i.id === 'pkt360-requires-prior-continuity'),
+    'Powinien pojawić się błąd pkt360-requires-prior-continuity'
+  );
+
+  // 3. Ręczne ustawienie 'full' dla miesiąca przystąpienia do chorobowego od dnia > 1
+  const partialMarkedFull = createDefaultSurveyInput();
+  partialMarkedFull.jdgStartDate = '2025-11-15';
+  partialMarkedFull.sicknessStartDate = '2025-11-15';
+  partialMarkedFull.expectedBirthDate = '2026-06-15';
+  partialMarkedFull.plannedL4Date = '';
+  partialMarkedFull.monthlyBases = generateLast12Months('2026-06-15', {
+    hasVoluntarySickness: true,
+    sicknessStartDate: '2025-11-15',
+    insuranceCode: '0510',
+  }).map((m) => (m.monthKey === '2025-11' ? { ...m, hasSickness: true, monthStatus: 'full' } : m));
+  const partialIssues = validateSurveyInputDetailed(partialMarkedFull).issues;
+  assert.ok(
+    partialIssues.some((i) => i.id === 'partial-start-month-marked-full'),
+    'Powinien pojawić się błąd partial-start-month-marked-full'
+  );
+
+  // 4. Przełom roku 2025/2026 przy pkt 355: 5203,80 zł w 2025 (60% dla 2025) + 5652 zł w 2026 (60% dla 2026) -> brak fałszywego błędu
+  const crossYear355 = createDefaultSurveyInput();
+  crossYear355.insuranceCode = '0570';
+  crossYear355.declaredAtLeast60Always = true;
+  crossYear355.jdgStartDate = '2025-07-01';
+  crossYear355.sicknessStartDate = '2025-07-01';
+  crossYear355.expectedBirthDate = '2026-06-15';
+  crossYear355.plannedL4Date = '';
+  crossYear355.contributionPeriods = [
+    {
+      id: 'cy-2025',
+      fromMonth: '2025-07',
+      toMonth: '2025-12',
+      code: '0570',
+      hasSickness: true,
+      baseAmount: 5203.8,
+      minStatutoryBase: 5203.8,
+    },
+    {
+      id: 'cy-2026',
+      fromMonth: '2026-01',
+      toMonth: '2026-05',
+      code: '0570',
+      hasSickness: true,
+      baseAmount: 5652,
+      minStatutoryBase: 5652,
+    },
+  ];
+  crossYear355.monthlyBases = generateLast12Months('2026-06-15', {
+    hasVoluntarySickness: true,
+    sicknessStartDate: '2025-07-01',
+    insuranceCode: '0570',
+    declaredAtLeast60Always: true,
+    periods: crossYear355.contributionPeriods,
+  });
+  const crossYearIssues = validateSurveyInputDetailed(crossYear355).issues;
+  assert.equal(
+    crossYearIssues.some((i) => i.id === 'pkt355-below-60'),
+    false,
+    'Przełom roku 2025 (5203,80) / 2026 (5652,00) nie powinien wywoływać fałszywego błędu pkt355-below-60'
+  );
+});
+
 

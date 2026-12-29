@@ -117,13 +117,13 @@ export interface SurveyCalculatorInput {
   priorTitleFullMonths: number;
   /** Absolwent szkoły/uczelni/szkoły doktorskiej przystępujący w ciągu 90 dni (pkt 22–23) */
   isRecentGraduate: boolean;
-  /** Niezdolność do pracy w wyniku wypadku w drodze do pracy lub z pracy — bez okresu wyczekiwania (pkt 24) */
+  /** Niezdolność w wyniku wypadku w drodze do/z miejsca prowadzenia działalności (ustawowo: wypadek w drodze do pracy lub z pracy) — bez okresu wyczekiwania (pkt 24) */
   isWorkCommuteAccident: boolean;
   /** Rodzaj ewentualnej przerwy w dobrowolnym ubezpieczeniu chorobowym (pkt 341, 357, 373) */
   gapType: GapType;
   /** Zadłużenie z tytułu składek społecznych > 1% minimalnego wynagrodzenia bez układu ratalnego (pkt 25–28) */
   hasZusDebtOver1Percent: boolean;
-  /** Zdarzenie po ustaniu tytułu ubezpieczenia (np. likwidacja JDG – pkt 31, 45, 52, 348, 366) */
+  /** Wypłata zasiłku za okres po ustaniu tytułu JDG (np. zamknięcie/zawieszenie JDG; w JDG prawo do macierzyńskiego musi powstać w trakcie ubezpieczenia — brak limitu 100% dotyczy jego kontynuacji, limit 100% dotyczy wyłącznie L4; pkt 31, 45, 52, 348, 366) */
   l4TitleEndedBeforeEvent: boolean;
   /** Przerwa między L4 w ciąży a porodem (pkt 368 vs pkt 373) */
   gapBetweenL4AndBirth: L4BirthGapType;
@@ -433,12 +433,12 @@ export const INSURANCE_CODE_META: Record<
       'Najniższa podstawa wymiaru wynosi 60% prognozowanego przeciętnego wynagrodzenia; górny limit dobrowolnego chorobowego to 250% (pkt 346).',
   },
   other: {
-    codeLabel: 'Inny',
-    name: 'Inny kod (np. osoba współpracująca przy JDG / ulga na start)',
-    shortName: 'Inny kod',
+    codeLabel: '05 11 / Inny',
+    name: '05 11 / Inny (osoba współpracująca przy JDG)',
+    shortName: 'Osoba współpracująca',
     allowsSickness: true,
     description:
-      'Osoba współpracująca z osobą prowadzącą działalność lub z osobą na uldze na start (pkt 3, pkt 365).',
+      'Osoba współpracująca przy działalności gospodarczej (kod 05 11) — identyczne zasady jak JDG: druk Z-3b, najniższa podstawa 60% prognozowanego wynagrodzenia, wypłata przez ZUS (pkt 3, pkt 365).',
   },
 };
 

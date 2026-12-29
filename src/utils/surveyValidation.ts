@@ -9,6 +9,7 @@ import {
   getEffectiveReferenceDate,
   getReferenceBasesForYear,
   isValidISODate,
+  parseISODateUTC,
 } from './maternityCalculator';
 
 export function validateSurveyInputDetailed(
@@ -161,18 +162,81 @@ export function validateSurveyInputDetailed(
       });
     }
 
+    const effectivePriorContinuity =
+      input.hasPriorTitleContinuity && input.gapType !== 'over_30_or_title_ended';
+
+    if (input.hasPriorTitleContinuity && input.gapType === 'over_30_or_title_ended') {
+      issues.push({
+        id: 'gap-over-30-prior-continuity-conflict',
+        step: 2,
+        drawer: 'specialCases',
+        fieldId: 'gap-type-select',
+        fieldLabel: 'Sprzeczność: przerwa > 30 dni oraz ciągłość z poprzedniego tytułu',
+        message:
+          'Zaznaczono jednocześnie przerwę dłuższą niż 30 dni / ustanie tytułu JDG oraz ciągłość ≤ 30 dni z poprzedniego tytułu.',
+        hint: 'Przerwa dłuższa niż 30 dni lub ustanie tytułu przerywa ciągłość ubezpieczenia chorobowego — odznacz ciągłość z poprzedniego tytułu albo popraw rodzaj przerwy w oknie „Przypadki szczególne” (pkt 341, 356, 365).',
+      });
+    }
+
+    if (input.secondMonthFullIncapacityPkt360 && !effectivePriorContinuity) {
+      issues.push({
+        id: 'pkt360-requires-prior-continuity',
+        step: 2,
+        drawer: 'specialCases',
+        fieldId: 'second-month-full-incapacity-pkt360',
+        fieldLabel: 'Zasada pkt 360 wymaga ciągłości ≤ 30 dni',
+        message:
+          'Zaznaczono zasadę pkt 360 (cały 2. miesiąc po 1. niepełnym), ale nie wskazano ciągłości ≤ 30 dni z poprzedniego tytułu ubezpieczenia.',
+        hint: 'W JDG zasada pkt 360 ma zastosowanie wyłącznie przy ciągłości ≤ 30 dni z poprzedniego tytułu (w przeciwnym razie obowiązuje pkt 365 — najniższa podstawa dla kodu po −13,71%). Zaznacz ciągłość z poprzedniego tytułu albo odznacz opcję pkt 360.',
+      });
+    }
+
+    if (sicknessValid) {
+      const startDay = Number(input.sicknessStartDate.trim().slice(8, 10));
+      const startMonthKey = input.sicknessStartDate.trim().slice(0, 7);
+      if (startDay > 1) {
+        const wrongFullStartMonth = input.monthlyBases.find(
+          (m) => m.monthKey === startMonthKey && m.hasSickness && m.monthStatus === 'full'
+        );
+        if (wrongFullStartMonth) {
+          issues.push({
+            id: 'partial-start-month-marked-full',
+            step: 2,
+            drawer: 'months',
+            fieldId: `status-${startMonthKey}`,
+            fieldLabel: `Miesiąc startu chorobowego (${wrongFullStartMonth.fullLabel}) oznaczony jako pełny`,
+            message: `Dobrowolne chorobowe rozpoczęło się ${formatShortPolishDate(input.sicknessStartDate)} (po 1. dniu miesiąca), więc ${wrongFullStartMonth.fullLabel} nie może mieć statusu „Pełny kalendarzowy”.`,
+            hint: 'Dla przedsiębiorców (JDG) pełnym miesiącem kalendarzowym jest wyłącznie miesiąc rozpoczęty 1. dnia kalendarzowego — nawet jeśli 1. dzień to niedziela lub święto (pkt 353). Zmień status tego miesiąca na „Niepełny kalendarzowy”.',
+          });
+        }
+      }
+    }
+
     const activeMonthsCount = input.monthlyBases.filter(
       (m) => m.hasSickness && m.monthStatus === 'full'
     ).length;
+    const refDateISO = getEffectiveReferenceDate(input);
+    const refDateObj = parseISODateUTC(refDateISO);
+    const prevMonthDate = new Date(
+      Date.UTC(refDateObj.getUTCFullYear(), refDateObj.getUTCMonth() - 1, 1)
+    );
+    const immediatePrevMonthKey = `${prevMonthDate.getUTCFullYear()}-${String(
+      prevMonthDate.getUTCMonth() + 1
+    ).padStart(2, '0')}`;
     const hasSecondMonthPkt360 = Boolean(
       input.secondMonthFullIncapacityPkt360 &&
+        effectivePriorContinuity &&
         input.monthlyBases.some(
-          (m) => m.hasSickness && m.monthStatus === 'partial' && m.baseAmount > 0
+          (m) =>
+            m.monthKey === immediatePrevMonthKey &&
+            m.hasSickness &&
+            m.monthStatus === 'partial' &&
+            m.baseAmount > 0
         )
     );
     if (
       activeMonthsCount === 0 &&
-      input.hasPriorTitleContinuity &&
+      effectivePriorContinuity &&
       !hasSecondMonthPkt360 &&
       (!Number.isFinite(input.currentMonthDeclaredBase) || input.currentMonthDeclaredBase <= 0)
     ) {
@@ -192,9 +256,12 @@ export function validateSurveyInputDetailed(
 
       for (const m of input.monthlyBases) {
         if (!m.hasSickness || m.monthStatus !== 'full') continue;
-        const matchedPeriod = input.contributionPeriods.find(
-          (p) => p.fromMonth <= m.monthKey && m.monthKey <= p.toMonth
-        );
+        let matchedPeriod = undefined;
+        for (const p of input.contributionPeriods) {
+          if (p.fromMonth && p.toMonth && p.fromMonth <= m.monthKey && m.monthKey <= p.toMonth) {
+            matchedPeriod = p;
+          }
+        }
         const code = m.insuranceCode ?? matchedPeriod?.code ?? input.insuranceCode;
         if (code !== '0570' && code !== '0590') continue;
         const yr = Number(m.monthKey.slice(0, 4)) || 2026;
@@ -206,13 +273,35 @@ export function validateSurveyInputDetailed(
       }
 
       if (!hasBelow60InPrefOrMalyZus) {
+        const coveredKeysInTable = new Set(
+          input.monthlyBases.filter((m) => m.hasSickness).map((m) => m.monthKey)
+        );
         for (const p of input.contributionPeriods) {
           if (p.code !== '0570' && p.code !== '0590') continue;
-          const yr = Number(p.toMonth.slice(0, 4)) || Number(p.fromMonth.slice(0, 4)) || 2026;
-          const full60 = getReferenceBasesForYear(yr).full60;
-          if (p.baseAmount > 0 && p.baseAmount < full60 - 0.01) {
-            hasBelow60InPrefOrMalyZus = true;
-            break;
+          if (!p.baseAmount || p.baseAmount <= 0) continue;
+          const fromYr = Number(p.fromMonth.slice(0, 4)) || 2026;
+          const toYr = Number(p.toMonth.slice(0, 4)) || fromYr;
+          if (fromYr === toYr) {
+            const hasAnyUncheckedMonth =
+              !p.fromMonth ||
+              !p.toMonth ||
+              !coveredKeysInTable.has(p.fromMonth) ||
+              !coveredKeysInTable.has(p.toMonth);
+            if (hasAnyUncheckedMonth) {
+              const full60 = getReferenceBasesForYear(fromYr).full60;
+              if (p.baseAmount < full60 - 0.01) {
+                hasBelow60InPrefOrMalyZus = true;
+                break;
+              }
+            }
+          } else {
+            // Okres przechodzący przez przełom roku: sprawdzamy względem roku początkowego okresu,
+            // ponieważ miesiące nowszego roku w oknie 12 mies. są zweryfikowane oddzielnie powyżej
+            const full60Start = getReferenceBasesForYear(fromYr).full60;
+            if (p.baseAmount < full60Start - 0.01) {
+              hasBelow60InPrefOrMalyZus = true;
+              break;
+            }
           }
         }
       }
@@ -220,13 +309,12 @@ export function validateSurveyInputDetailed(
       if (
         !hasBelow60InPrefOrMalyZus &&
         activeMonthsCount === 0 &&
-        input.hasPriorTitleContinuity &&
+        effectivePriorContinuity &&
         !hasSecondMonthPkt360 &&
         (input.insuranceCode === '0570' || input.insuranceCode === '0590') &&
         input.currentMonthDeclaredBase > 0
       ) {
-        const refDate = getEffectiveReferenceDate(input);
-        const yr = Number(refDate.slice(0, 4)) || 2026;
+        const yr = Number(refDateISO.slice(0, 4)) || 2026;
         const full60 = getReferenceBasesForYear(yr).full60;
         if (input.currentMonthDeclaredBase < full60 - 0.01) {
           hasBelow60InPrefOrMalyZus = true;

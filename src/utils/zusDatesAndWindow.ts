@@ -1,5 +1,6 @@
 import {
   INSURANCE_CODE_META,
+  VOLUNTARY_WAITING_PERIOD_DAYS,
   getDefaultMinBaseForCode,
   round2,
   type ContributionPeriod,
@@ -123,8 +124,9 @@ export function formatShortPolishDate(iso: string): string {
 
 /**
  * Wyznacza wspólną datę odniesienia dla tabeli 12 miesięcy i podstawy wymiaru (pkt 339, 108, 368, 373).
- * - Jeśli planowane jest ciągłe L4 w ciąży z przerwą < 1 mies. kalendarzowy bez przerwy w chorobowym,
- *   podstawa z L4 przechodzi na zasiłek macierzyński (data odniesienia = data L4).
+ * - Jeśli planowane jest ciągłe L4 w ciąży z przerwą < 1 mies. kalendarzowy bez przerwy w chorobowym
+ *   ORAZ ubezpieczona ma aktywne dobrowolne chorobowe i okres wyczekiwania (90 dni) upłynie przed
+ *   rozpoczęciem urlopu macierzyńskiego, podstawa z L4 przechodzi na zasiłek macierzyński (data odniesienia = data L4).
  * - W pozostałych przypadkach podstawę ustala się z 12 mies. przed rozpoczęciem urlopu macierzyńskiego.
  */
 export function getEffectiveReferenceDate(input: SurveyCalculatorInput): string {
@@ -142,7 +144,37 @@ export function getEffectiveReferenceDate(input: SurveyCalculatorInput): string 
     input.gapBetweenL4AndBirth === 'none_or_under_month' &&
     input.plannedL4Date.trim() <= maternityStart
   ) {
-    return input.plannedL4Date.trim();
+    const plannedL4 = input.plannedL4Date.trim();
+    const allowsSickness = INSURANCE_CODE_META[input.insuranceCode].allowsSickness;
+    if (!input.hasVoluntarySickness || !allowsSickness) {
+      return maternityStart;
+    }
+
+    const effectiveStart = isValidISODate(input.sicknessStartDate)
+      ? input.sicknessStartDate.trim()
+      : isValidISODate(input.jdgStartDate)
+        ? input.jdgStartDate.trim()
+        : plannedL4;
+
+    if (effectiveStart > plannedL4) {
+      return maternityStart;
+    }
+
+    const noWaitingPeriod = input.isRecentGraduate || input.isWorkCommuteAccident;
+    if (!noWaitingPeriod) {
+      const priorDays =
+        input.hasPriorTitleContinuity && input.gapType !== 'over_30_or_title_ended'
+          ? Math.max(0, Math.floor(input.priorTitleFullMonths)) * 30
+          : 0;
+      const remainingWaiting = Math.max(0, VOLUNTARY_WAITING_PERIOD_DAYS - priorDays);
+      const l4EligibleDate =
+        remainingWaiting === 0 ? effectiveStart : addDaysISO(effectiveStart, remainingWaiting);
+      if (l4EligibleDate >= maternityStart) {
+        return maternityStart;
+      }
+    }
+
+    return plannedL4;
   }
   return maternityStart;
 }

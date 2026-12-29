@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertTriangle, Calculator, Scale } from 'lucide-react';
+import { AlertTriangle, BookOpen, Calculator, Scale } from 'lucide-react';
 import {
   CalculationResult,
   INSURANCE_CODE_META,
@@ -22,7 +22,8 @@ export const BasisFormulaDrawer: React.FC<BasisFormulaDrawerProps> = ({
   const codeInfo = INSURANCE_CODE_META[input.insuranceCode];
   const isExcessFormula =
     basis.caseType === 'short_period_pkt352' ||
-    basis.caseType === 'under_1_month_with_prior_pkt361';
+    basis.caseType === 'under_1_month_with_prior_pkt361' ||
+    basis.caseType === 'second_month_full_incapacity_pkt360';
 
   const pitDescription =
     input.pitRate === 0
@@ -229,6 +230,45 @@ export const BasisFormulaDrawer: React.FC<BasisFormulaDrawerProps> = ({
           </ul>
         </section>
       )}
+
+      <section
+        aria-labelledby="accountant-methodology-heading"
+        className="border border-[#E1E6EF] border-l-4 border-l-[#1C244B] bg-[#F3F5F8] p-4"
+      >
+        <div className="flex items-center gap-2">
+          <BookOpen className="h-4 w-4 text-[#0141E4]" aria-hidden="true" />
+          <h3
+            id="accountant-methodology-heading"
+            className="font-display text-sm font-semibold text-[#1C244B]"
+          >
+            Nota metodologiczna dla księgowej (ZUS JDG)
+          </h3>
+        </div>
+        <ul className="mt-2.5 space-y-1.5 text-xs leading-relaxed text-[#1F242E]">
+          <li>
+            <strong className="font-semibold text-[#1C244B]">Odliczenie 13,71% (pkt 340):</strong>{' '}
+            każda miesięczna podstawa (ograniczona do 250% prognozowanego wynagrodzenia) jest
+            pomniejszana o 13,71% i zaokrąglana do 1 gr przed wyliczeniem średniej.
+          </li>
+          <li>
+            <strong className="font-semibold text-[#1C244B]">Stawka dzienna (÷ 30):</strong>{' '}
+            podstawa wymiaru dzielona jest przez 30 dni kalendarzowych (niezależnie od liczby dni w
+            miesiącu), a stawka dzienna zaokrąglana jest do 1 gr.
+          </li>
+          <li>
+            <strong className="font-semibold text-[#1C244B]">Zaliczka PIT (pkt 194):</strong>{' '}
+            liczona od kwoty zasiłku brutto z zaokrągleniem do pełnych złotych, dla JDG bez
+            odliczania 1/12 kwoty zmniejszającej podatek.
+          </li>
+          <li>
+            <strong className="font-semibold text-[#1C244B]">
+              Podwyższenie do 1 000 zł netto (pkt 184–192, 208):
+            </strong>{' '}
+            kwota dopłaty jest nieopodatkowana (bez PIT); za niepełny miesiąc limit proporcjonalny
+            zaokrąglany jest w górę do pełnych 10 groszy.
+          </li>
+        </ul>
+      </section>
     </div>
   );
 };

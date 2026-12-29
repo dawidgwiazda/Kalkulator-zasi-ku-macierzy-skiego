@@ -119,7 +119,7 @@ export const ZusDocumentsDrawer: React.FC<ZusDocumentsDrawerProps> = ({
       id: 'rezygnacja',
       title: 'Pisemny wniosek o rezygnację z rodzicielskiego i wyrównanie do 100%',
       reference: 'pkt 153, 174–176, 232',
-      deadline: 'Najpóźniej przed przystąpieniem do pracy',
+      deadline: 'Najpóźniej przed terminem rezygnacji z pobierania zasiłku',
       description:
         'Wniosek zawiera datę rezygnacji, żądanie jednorazowego wyrównania macierzyńskiego z 81,5% do 100% oraz oświadczenie, czy ubezpieczony ojciec dziecka będzie korzystał z urlopu rodzicielskiego za ten okres (warunek: 0 dni rodzicielskiego wykorzystanych w 1. roku życia dziecka).',
       appliesNow: input.resignFullParental && input.activeVariant === 'flat815',

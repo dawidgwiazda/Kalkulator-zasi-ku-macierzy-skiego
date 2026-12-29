@@ -110,6 +110,7 @@ export const SpecialCasesDrawerContent: React.FC<SpecialCasesDrawerContentProps>
           <FieldInfoButton helpKey="gapType" />
         </div>
         <select
+          id="gap-type-select"
           aria-label="Rodzaj przerwy w ubezpieczeniu chorobowym"
           value={input.gapType}
           onChange={(e) => onUpdate({ gapType: e.target.value as GapType })}
@@ -206,9 +207,11 @@ export const SpecialCasesDrawerContent: React.FC<SpecialCasesDrawerContentProps>
             className="mt-1 h-4 w-4 accent-[#0141E4]"
           />
           <span className="text-xs leading-relaxed text-[#1F242E]">
-            <strong>Zasada pkt 360 (cały 2. miesiąc po 1. niepełnym):</strong> niezdolność do pracy
-            powstała w 2. miesiącu kalendarzowym i trwa nieprzerwanie cały miesiąc, a 1. miesiąc
-            ubezpieczenia był niepełny — podstawą jest podstawa z 1. miesiąca po odliczeniu 13,71%.
+            <strong>Zasada pkt 360 (cały 2. miesiąc po 1. niepełnym — tylko przy ciągłości ≤ 30 dni):</strong>{' '}
+            niezdolność powstała w 2. miesiącu kalendarzowym i trwa nieprzerwanie cały miesiąc, a 1.
+            miesiąc ubezpieczenia był niepełny — przy ciągłości ≤ 30 dni z poprzedniego tytułu
+            podstawę ustala się z 1. miesiąca według wzoru z pkt 361 (bez ciągłości obowiązuje pkt
+            365 — najniższa podstawa dla kodu po −13,71%).
           </span>
         </label>
 
@@ -233,8 +236,8 @@ export const SpecialCasesDrawerContent: React.FC<SpecialCasesDrawerContentProps>
             className="mt-1 h-4 w-4 accent-[#0141E4]"
           />
           <span className="text-xs leading-relaxed text-[#1F242E]">
-            Niezdolność wskutek wypadku w drodze do pracy lub z pracy — L4 od 1. dnia bez
-            wyczekiwania (pkt 24).
+            Niezdolność wskutek wypadku w drodze do/z miejsca prowadzenia działalności (ustawowo:
+            wypadek w drodze do pracy lub z pracy) — L4 od 1. dnia bez wyczekiwania (pkt 24).
           </span>
         </label>
 
@@ -246,9 +249,10 @@ export const SpecialCasesDrawerContent: React.FC<SpecialCasesDrawerContentProps>
             className="mt-1 h-4 w-4 accent-[#0141E4]"
           />
           <span className="text-xs leading-relaxed text-[#1F242E]">
-            Zasiłek za okres po ustaniu tytułu ubezpieczenia (np. likwidacja JDG) — dla L4 limit
-            podstawy 100% przeciętnego wynagrodzenia (pkt 348), dla macierzyńskiego bez tego limitu
-            (pkt 366), wymagany druk Z-10 (str. 4).
+            Wypłata zasiłku za okres po ustaniu tytułu JDG (np. zamknięcie lub zawieszenie firmy) —
+            dla L4 limit podstawy 100% przeciętnego wynagrodzenia (pkt 348); na JDG prawo do
+            macierzyńskiego musi powstać w trakcie ubezpieczenia, a jego kontynuacja po ustaniu JDG
+            nie ma limitu 100% (pkt 366). Wymagany druk Z-10 (str. 4).
           </span>
         </label>
       </section>

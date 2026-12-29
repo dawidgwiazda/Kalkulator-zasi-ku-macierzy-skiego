@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertCircle, ArrowLeft, ArrowRight, SlidersHorizontal, Table2 } from 'lucide-react';
+import { AlertCircle, ArrowLeft, ArrowRight, FileText, SlidersHorizontal, Table2 } from 'lucide-react';
 import {
   InsuranceCode,
   INSURANCE_CODE_META,
@@ -55,6 +55,7 @@ export const SurveyStep2CodeAndBases: React.FC<SurveyStep2CodeAndBasesProps> = (
     if (input.hasPriorTitleContinuity) {
       parts.push(`poprzedni tytuł (${input.priorTitleFullMonths} mies.)`);
     }
+    if (input.secondMonthFullIncapacityPkt360) parts.push('pkt 360 (cały 2. mies.)');
     if (input.gapType !== 'none') parts.push('przerwa w chorobowym');
     if (input.hasZusDebtOver1Percent) parts.push('zadłużenie ZUS > 1%');
     if (input.declaredAtLeast60Always) parts.push('pkt 355 (≥ 60%)');
@@ -75,6 +76,17 @@ export const SurveyStep2CodeAndBases: React.FC<SurveyStep2CodeAndBasesProps> = (
           Wybierz aktualny kod ZUS i wpisz zadeklarowaną miesięczną podstawę. Jeśli podstawa
           zmieniała się w ciągu 12 miesięcy lub były przerwy, otwórz okno boczne poniżej.
         </p>
+
+        <div className="mt-3.5 flex items-start gap-2.5 border border-[#E1E6EF] border-l-4 border-l-[#0141E4] bg-[#F3F5F8] px-3.5 py-2.5 text-xs leading-relaxed text-[#1F242E]">
+          <FileText className="mt-0.5 h-4 w-4 shrink-0 text-[#0141E4]" aria-hidden="true" />
+          <p>
+            <strong className="font-semibold text-[#1C244B]">Co przygotować:</strong> deklaracje{' '}
+            <span className="font-medium text-[#1C244B]">ZUS DRA</span> z ostatnich 12 miesięcy.
+            Wpisuj <strong className="font-semibold text-[#1C244B]">podstawę wymiaru składek</strong>{' '}
+            (blok IV/V, np. 5 652 zł), a <strong className="font-semibold text-[#1C244B]">nie</strong>{' '}
+            kwotę miesięcznej składki do zapłaty przelewem.
+          </p>
+        </div>
       </div>
 
       <div className="mt-6 space-y-5">

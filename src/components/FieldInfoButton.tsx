@@ -1,5 +1,5 @@
 import React, { useCallback, useId, useRef, useState } from 'react';
-import { BookOpen, Info, X } from 'lucide-react';
+import { BookOpen, ClipboardList, Info, TrendingUp, X } from 'lucide-react';
 import { FIELD_HELP_CONTENT, FieldHelpKey } from '../utils/fieldHelpContent';
 import { useDialogFocusTrap } from '../hooks/useDialogFocusTrap';
 
@@ -39,10 +39,10 @@ export const FieldInfoButton: React.FC<FieldInfoButtonProps> = ({ helpKey, class
         aria-label={`Informacja o polu: ${content.title}`}
         aria-haspopup="dialog"
         aria-expanded={open}
-        title={`Co wpisać? ${content.title}`}
-        className={`group inline-flex shrink-0 items-center justify-center rounded-full p-1.5 -m-1.5 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0141E4] ${className}`}
+        title={`Pomoc: ${content.title}`}
+        className={`group inline-flex shrink-0 items-center justify-center rounded-full p-2 -m-2 align-middle focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0141E4] ${className}`}
       >
-        <span className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-[#628AEF] bg-[#F3F5F8] text-[#0141E4] transition-colors group-hover:border-[#0141E4] group-hover:bg-[#0141E4] group-hover:text-white">
+        <span className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-[#628AEF]/80 bg-[#F3F5F8] text-[#1C244B] transition-colors group-hover:border-[#0141E4] group-hover:bg-[#0141E4] group-hover:text-white group-focus-visible:border-[#0141E4] group-focus-visible:bg-[#0141E4] group-focus-visible:text-white">
           <Info className="h-3.5 w-3.5" aria-hidden="true" />
         </span>
       </button>
@@ -55,7 +55,7 @@ export const FieldInfoButton: React.FC<FieldInfoButtonProps> = ({ helpKey, class
           className="no-print fixed inset-0 z-[70] flex items-center justify-center p-4"
         >
           <div
-            className="fixed inset-0 bg-[#1C244B]/50 backdrop-blur-[1px]"
+            className="fixed inset-0 bg-[#1C244B]/55 backdrop-blur-[1px]"
             onClick={handleClose}
             aria-hidden="true"
           />
@@ -65,7 +65,7 @@ export const FieldInfoButton: React.FC<FieldInfoButtonProps> = ({ helpKey, class
             className="relative z-10 w-full max-w-lg border border-[#E1E6EF] bg-white shadow-2xl"
           >
             <div className="flex items-start justify-between gap-3 border-b border-[#E1E6EF] bg-[#F3F5F8] px-5 py-4">
-              <div className="flex items-start gap-2.5 min-w-0">
+              <div className="flex min-w-0 items-start gap-2.5">
                 <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#0141E4] text-white">
                   <Info className="h-3.5 w-3.5" aria-hidden="true" />
                 </span>
@@ -93,20 +93,36 @@ export const FieldInfoButton: React.FC<FieldInfoButtonProps> = ({ helpKey, class
               </button>
             </div>
 
-            <div className="max-h-[70vh] space-y-4 overflow-y-auto overscroll-contain px-5 py-4 text-sm">
+            <div className="max-h-[72vh] space-y-4 overflow-y-auto overscroll-contain px-5 py-4 text-sm">
               <div>
-                <p className="font-display text-xs font-semibold uppercase tracking-wide text-[#0141E4]">
-                  Co należy wpisać
+                <p className="flex items-center gap-1.5 font-display text-xs font-semibold uppercase tracking-wide text-[#0141E4]">
+                  <ClipboardList className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Co wpisać i skąd wziąć dane</span>
                 </p>
                 <p className="mt-1.5 leading-relaxed text-[#1F242E]">{content.whatToEnter}</p>
               </div>
 
               <div className="border-t border-[#E1E6EF] pt-3.5">
                 <p className="flex items-center gap-1.5 font-display text-xs font-semibold uppercase tracking-wide text-[#1C244B]">
-                  <BookOpen className="h-3.5 w-3.5 text-[#0141E4]" aria-hidden="true" />
-                  Jak to działa według wytycznych ZUS
+                  <TrendingUp className="h-3.5 w-3.5 shrink-0 text-[#0141E4]" aria-hidden="true" />
+                  <span>Jak to wpływa na wyliczenie zasiłku</span>
                 </p>
-                <p className="mt-1.5 text-xs leading-relaxed text-[#69727D]">{content.zusRule}</p>
+                <p className="mt-1.5 text-sm leading-relaxed text-[#1F242E]">
+                  {content.howItAffects}
+                </p>
+              </div>
+
+              <div className="border border-[#E1E6EF] border-l-4 border-l-[#1C244B] bg-[#F3F5F8] p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="flex items-center gap-1.5 font-display text-xs font-semibold uppercase tracking-wide text-[#1C244B]">
+                    <BookOpen className="h-3.5 w-3.5 shrink-0 text-[#0141E4]" aria-hidden="true" />
+                    <span>Wytyczne ZUS (dla księgowej)</span>
+                  </p>
+                  <span className="font-mono text-[11px] font-medium text-[#0141E4]">
+                    {content.pdfRef}
+                  </span>
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-[#1F242E]">{content.zusRule}</p>
               </div>
             </div>
 

@@ -142,12 +142,11 @@ export function calculateMonthlyNetFromGross(
   const daysInMonth = options.daysInMonth ?? 30;
 
   // Zaliczka PIT liczona od zaokrąglonej do pełnych złotych kwoty brutto (zob. przykłady pkt 192, 193, 198, 202)
+  // Dla przedsiębiorców (JDG) nie stosuje się 1/12 kwoty zmniejszającej podatek (PIT-2) — pola applyTaxReduction / taxReductionAmount są zachowane wyłącznie dla kompatybilności localStorage i są ignorowane.
   let pit = 0;
   if (options.pitRate > 0 && monthlyGross > 0) {
     const roundedTaxBase = Math.round(monthlyGross);
-    const rawTax = Math.round(roundedTaxBase * options.pitRate);
-    const reduction = options.applyTaxReduction ? Math.max(0, options.taxReductionAmount) : 0;
-    pit = Math.max(0, rawTax - reduction);
+    pit = Math.max(0, Math.round(roundedTaxBase * options.pitRate));
   }
 
   const netBeforeFloor = round2(Math.max(0, monthlyGross - pit));
@@ -212,7 +211,7 @@ export function evaluateAllowanceBasis(
 
   if (input.l4TitleEndedBeforeEvent) {
     warnings.push(
-      'Pkt 31, 45, 52, 348 i 366: Zasiłek po ustaniu ubezpieczenia dotyczy wyłącznie ustania tytułu (np. likwidacji JDG), a nie wyłączenia z chorobowego na wniosek (pkt 52). Podstawa L4 po ustaniu tytułu podlega ograniczeniu do 100% przeciętnego wynagrodzenia (pkt 348; w ciąży nie obowiązuje limit 91 dni – pkt 45), natomiast podstawa zasiłku macierzyńskiego NIE podlega temu ograniczeniu (pkt 366). Wymagany jest druk Z-10.'
+      'Pkt 31, 45, 52, 348 i 366: Zasiłek po ustaniu tytułu dotyczy wyłącznie ustania działalności (np. likwidacji JDG), a nie wyłączenia z chorobowego na wniosek (pkt 52). Na JDG prawo do zasiłku macierzyńskiego musi powstać w trakcie ubezpieczenia — brak ograniczenia do 100% przeciętnego wynagrodzenia dotyczy kontynuacji jego wypłaty po późniejszym ustaniu JDG (pkt 366). Limit 100% dotyczy wyłącznie zasiłku chorobowego L4 (pkt 348; w ciąży nie obowiązuje limit 91 dni – pkt 45). Wymagany jest druk Z-10.'
     );
   }
 
@@ -315,8 +314,11 @@ export function evaluateAllowanceBasis(
           hasVoluntarySickness: input.hasVoluntarySickness,
           sicknessStartDate: input.sicknessStartDate,
           insuranceCode: input.insuranceCode,
+          declaredAtLeast60Always: input.declaredAtLeast60Always,
           individualMinBase0590: input.individualMinBase0590,
           periods: input.contributionPeriods,
+          existingEntries: input.monthlyBases,
+          syncMode: 'preserve_all',
         })
       : input.monthlyBases;
   const months = [...monthsSource].sort((a, b) => a.monthKey.localeCompare(b.monthKey));
@@ -402,39 +404,99 @@ export function evaluateAllowanceBasis(
     return Math.max(0, m.baseAmount);
   };
 
+  const effectivePriorContinuity =
+    input.hasPriorTitleContinuity && input.gapType !== 'over_30_or_title_ended';
+
+  const findLastMatchingPeriod = (monthKey: string) => {
+    let matched = undefined;
+    for (const p of input.contributionPeriods) {
+      if (p.fromMonth && p.toMonth && monthKey >= p.fromMonth && monthKey <= p.toMonth) {
+        matched = p;
+      }
+    }
+    return matched;
+  };
+
   // PRZYPADEK 1: Przed upływem 1 pełnego miesiąca kalendarzowego (countedFullMonths === 0)
   if (countedFullMonths === 0) {
-    // Pkt 360: niezdolność powstała w 2. miesiącu kalendarzowym i trwa cały miesiąc, a 1. miesiąc był niepełny
-    if (input.secondMonthFullIncapacityPkt360) {
-      const firstPartialMonth = [...months]
-        .reverse()
-        .find((m) => m.hasSickness && m.monthStatus === 'partial' && m.baseAmount > 0);
+    const minForMonth = getDefaultMinBaseForCode(input.insuranceCode, refYear, {
+      declaredAtLeast60Always: input.declaredAtLeast60Always,
+      individualMinBase0590: input.individualMinBase0590,
+    });
+    const minAfter1371 = deduct1371(minForMonth);
+
+    // Pkt 360 + pkt 361: niezdolność powstała w 2. miesiącu kalendarzowym i trwa cały miesiąc,
+    // 1. miesiąc (bezpośrednio poprzedzający) był niepełny ORAZ istnieje ciągłość <= 30 dni z poprzedniego tytułu
+    if (input.secondMonthFullIncapacityPkt360 && effectivePriorContinuity) {
+      const refDateObj = parseISODateUTC(refDate);
+      const prevMonthDate = new Date(
+        Date.UTC(refDateObj.getUTCFullYear(), refDateObj.getUTCMonth() - 1, 1)
+      );
+      const immediatePrevMonthKey = `${prevMonthDate.getUTCFullYear()}-${String(
+        prevMonthDate.getUTCMonth() + 1
+      ).padStart(2, '0')}`;
+      const firstPartialMonth = months.find(
+        (m) =>
+          m.monthKey === immediatePrevMonthKey &&
+          m.hasSickness &&
+          m.monthStatus === 'partial' &&
+          m.baseAmount > 0
+      );
       if (firstPartialMonth) {
+        const prevYr = Number(firstPartialMonth.monthKey.slice(0, 4)) || refYear;
         const declaredCapped = getCappedDeclared(firstPartialMonth);
         if (cappedAnyMonth) {
           warnings.push(
             'Pkt 346: Podstawa wymiaru za 1. miesiąc przekraczała limit 250% prognozowanego przeciętnego wynagrodzenia i została do niego ograniczona.'
           );
         }
-        const allowanceBasis = deduct1371(declaredCapped);
+        const matchedPeriod = findLastMatchingPeriod(firstPartialMonth.monthKey);
+        const monthCode =
+          firstPartialMonth.insuranceCode ?? matchedPeriod?.code ?? input.insuranceCode;
+        const isPkt355Month =
+          input.declaredAtLeast60Always && (monthCode === '0570' || monthCode === '0590');
+        const effectivePrevMin = isPkt355Month
+          ? getReferenceBasesForYear(prevYr).full60
+          : firstPartialMonth.minStatutoryBase > 0
+            ? firstPartialMonth.minStatutoryBase
+            : getDefaultMinBaseForCode(monthCode, prevYr, {
+                individualMinBase0590: input.individualMinBase0590,
+              });
+
+        const minBasePart = Math.min(declaredCapped, effectivePrevMin);
+        const prevMinAfter1371 = deduct1371(minBasePart);
+        const excessGross = Math.max(0, round2(declaredCapped - effectivePrevMin));
+        const excessAfter1371 = deduct1371(excessGross);
+        const oneTwelfth = round2(excessAfter1371 / 12);
+        const effectiveMonths = Math.min(
+          12,
+          1 + Math.max(0, Math.floor(input.priorTitleFullMonths))
+        );
+        const excessProduct = round2(oneTwelfth * effectiveMonths);
+        const maxAllowedBasis = deduct1371(declaredCapped);
+        const allowanceBasis = Math.min(
+          maxAllowedBasis,
+          round2(prevMinAfter1371 + excessProduct)
+        );
         const dailyGross100 = round2(allowanceBasis / 30);
 
         return {
           caseType: 'second_month_full_incapacity_pkt360',
-          caseTitle: 'Niezdolność przez cały 2. miesiąc po 1. niepełnym miesiącu (pkt 360)',
-          caseExplanation: `Niezdolność powstała w 2. miesiącu kalendarzowym i trwa nieprzerwanie cały miesiąc, a 1. miesiąc ubezpieczenia był niepełny (${firstPartialMonth.label}) — podstawę stanowi podstawa wymiaru składek za 1. miesiąc (${formatPLN(declaredCapped)}) po odliczeniu 13,71% (${formatPLN(allowanceBasis)}).`,
-          commentaryPoints: 'pkt 360 Komentarza ZUS',
+          caseTitle:
+            'Niezdolność przez cały 2. miesiąc po 1. niepełnym miesiącu (ciągłość ≤ 30 dni, pkt 360–361)',
+          caseExplanation: `Niezdolność powstała w 2. miesiącu kalendarzowym i trwa nieprzerwanie cały miesiąc przy ciągłości ≤ 30 dni z poprzedniego tytułu, a 1. miesiąc (${firstPartialMonth.label}) był niepełny — podstawę ustala się z 1. miesiąca według wzoru z pkt 361: najniższa podstawa po −13,71% (${formatPLN(prevMinAfter1371)}) + 1/12 nadwyżki (${formatPLN(oneTwelfth)}) × ${effectiveMonths} mies. (łącznie ${formatPLN(allowanceBasis)}).`,
+          commentaryPoints: 'pkt 360–361 Komentarza ZUS',
           eligibleForMaternityZus: true,
           blockedByDebt: input.hasZusDebtOver1Percent,
           countedFullMonths: 0,
           streakCalendarMonths: 0,
-          effectiveMonthsForExcess: 0,
+          effectiveMonthsForExcess: effectiveMonths,
           excludedHalfMonthsCount: excludedHalf.length,
           gapDetected,
-          averageMinPartAfter1371: allowanceBasis,
-          averageExcessAfter1371: 0,
-          oneTwelfthExcess: 0,
-          excessProductAdded: 0,
+          averageMinPartAfter1371: prevMinAfter1371,
+          averageExcessAfter1371: excessAfter1371,
+          oneTwelfthExcess: oneTwelfth,
+          excessProductAdded: excessProduct,
           allowanceBasis,
           dailyGross100,
           warnings,
@@ -442,14 +504,8 @@ export function evaluateAllowanceBasis(
       }
     }
 
-    const minForMonth = getDefaultMinBaseForCode(input.insuranceCode, refYear, {
-      declaredAtLeast60Always: input.declaredAtLeast60Always,
-      individualMinBase0590: input.individualMinBase0590,
-    });
-    const minAfter1371 = deduct1371(minForMonth);
-
     // Pkt 358, 361–362: posiada wcześniejszy okres ubezpieczenia chorobowego z innego tytułu z przerwą <= 30 dni
-    if (input.hasPriorTitleContinuity) {
+    if (effectivePriorContinuity) {
       const max250 = getReferenceBasesForYear(refYear).max250;
       const declaredFull = Math.min(
         max250,
@@ -465,7 +521,11 @@ export function evaluateAllowanceBasis(
       const oneTwelfth = round2(excessAfter1371 / 12);
       const effectiveMonths = Math.min(12, 1 + Math.max(0, Math.floor(input.priorTitleFullMonths)));
       const excessProduct = round2(oneTwelfth * effectiveMonths);
-      const allowanceBasis = round2(minAfter1371 + excessProduct);
+      const maxBasisForDeclared = deduct1371(declaredFull);
+      const allowanceBasis = Math.min(
+        maxBasisForDeclared,
+        round2(minAfter1371 + excessProduct)
+      );
       const dailyGross100 = round2(allowanceBasis / 30);
 
       return {
@@ -567,14 +627,13 @@ export function evaluateAllowanceBasis(
   // Krok po kroku dokładnie jak w Przykładach 1 i 2 (str. 127–129) oraz pkt 355 (str. 129–130):
   let sumMinAfter1371 = 0;
   let sumExcessAfter1371 = 0;
+  let sumActualCappedAfter1371 = 0;
   let usedPkt355AnyMonth = false;
 
   for (const m of activeFullMonths) {
     const yr = Number(m.monthKey.slice(0, 4)) || refYear;
     const declared = getCappedDeclared(m);
-    const matchedPeriod = input.contributionPeriods.find(
-      (p) => m.monthKey >= p.fromMonth && m.monthKey <= p.toMonth
-    );
+    const matchedPeriod = findLastMatchingPeriod(m.monthKey);
     const monthCode = m.insuranceCode ?? matchedPeriod?.code ?? input.insuranceCode;
     const isPkt355Month =
       input.declaredAtLeast60Always && (monthCode === '0570' || monthCode === '0590');
@@ -596,6 +655,7 @@ export function evaluateAllowanceBasis(
 
     sumMinAfter1371 += deduct1371(minBasePart);
     sumExcessAfter1371 += deduct1371(excessGross);
+    sumActualCappedAfter1371 += deduct1371(declared);
   }
 
   if (cappedAnyMonth) {
@@ -606,16 +666,21 @@ export function evaluateAllowanceBasis(
 
   const averageMinPartAfter1371 = round2(sumMinAfter1371 / countedFullMonths);
   const averageExcessAfter1371 = round2(sumExcessAfter1371 / countedFullMonths);
+  const averageActualCappedAfter1371 = round2(sumActualCappedAfter1371 / countedFullMonths);
   const oneTwelfthExcess = round2(averageExcessAfter1371 / 12);
 
-  // Pkt 356: jeśli przerwa od poprzedniego tytułu <= 30 dni, doliczamy pełne miesiące z poprzedniego tytułu (max 12)
+  // Pkt 356: jeśli przerwa od poprzedniego tytułu <= 30 dni (bez późniejszej przerwy > 30 dni na JDG), doliczamy pełne miesiące z poprzedniego tytułu (max 12)
   // Pkt 352 ppkt 2: mnożnik to liczba pełnych miesięcy kalendarzowych ubezpieczenia, z których przychód podlega uwzględnieniu (bez wyłączonych z pkt 343)
-  const priorMonthsAdded = input.hasPriorTitleContinuity
+  const priorMonthsAdded = effectivePriorContinuity
     ? Math.max(0, Math.floor(input.priorTitleFullMonths))
     : 0;
   const effectiveMonthsForExcess = Math.min(12, countedFullMonths + priorMonthsAdded);
   const excessProductAdded = round2(oneTwelfthExcess * effectiveMonthsForExcess);
-  const allowanceBasis = round2(averageMinPartAfter1371 + excessProductAdded);
+  const rawAllowanceBasis = round2(averageMinPartAfter1371 + excessProductAdded);
+  const allowanceBasis =
+    effectiveMonthsForExcess >= 12
+      ? Math.min(averageActualCappedAfter1371, rawAllowanceBasis)
+      : rawAllowanceBasis;
   const dailyGross100 = round2(allowanceBasis / 30);
 
   if (excessProductAdded > 0) {
@@ -725,19 +790,32 @@ export function evaluateL4Eligibility(
   if (
     basis.gapDetected &&
     input.gapType !== 'within_30_same_title' &&
-    input.gapType !== 'holiday_or_sunday_only' &&
-    basis.streakCalendarMonths > 0
+    input.gapType !== 'holiday_or_sunday_only'
   ) {
     const sorted = [...input.monthlyBases].sort((a, b) => a.monthKey.localeCompare(b.monthKey));
-    const firstAfterGap = sorted.slice(sorted.length - basis.streakCalendarMonths)[0];
-    if (firstAfterGap && isValidISODate(`${firstAfterGap.monthKey}-01`)) {
-      effectiveStart = `${firstAfterGap.monthKey}-01`;
+    if (basis.streakCalendarMonths > 0) {
+      const firstAfterGap = sorted.slice(sorted.length - basis.streakCalendarMonths)[0];
+      if (firstAfterGap && isValidISODate(`${firstAfterGap.monthKey}-01`)) {
+        effectiveStart = `${firstAfterGap.monthKey}-01`;
+      }
+    } else {
+      // Przerwa > 30 dni (lub ustanie tytułu) i brak pełnego miesiąca po przerwie — okres wyczekiwania biegnie od nowa
+      const lastEntry = sorted[sorted.length - 1];
+      const latestMonthKey = lastEntry?.monthKey ?? '';
+      const sicknessAfterLastGap =
+        isValidISODate(input.sicknessStartDate) &&
+        latestMonthKey !== '' &&
+        input.sicknessStartDate.trim().slice(0, 7) >= latestMonthKey;
+      if (!sicknessAfterLastGap) {
+        effectiveStart = safeL4Date;
+      }
     }
   }
 
-  const priorDays = input.hasPriorTitleContinuity
-    ? Math.max(0, Math.floor(input.priorTitleFullMonths)) * 30
-    : 0;
+  const priorDays =
+    input.hasPriorTitleContinuity && input.gapType !== 'over_30_or_title_ended'
+      ? Math.max(0, Math.floor(input.priorTitleFullMonths)) * 30
+      : 0;
   const noWaitingPeriod = input.isRecentGraduate || input.isWorkCommuteAccident;
   const l4BeforeSicknessStart = effectiveStart > safeL4Date;
 
@@ -810,7 +888,9 @@ export function evaluateL4Eligibility(
   } else {
     const extras: string[] = [];
     if (input.isWorkCommuteAccident) {
-      extras.push('wypadek w drodze do/z pracy — prawo od 1. dnia (pkt 24)');
+      extras.push(
+        'wypadek w drodze do/z miejsca prowadzenia działalności (ustawowo: wypadek w drodze do pracy lub z pracy) — prawo od 1. dnia (pkt 24)'
+      );
     } else if (input.isRecentGraduate) {
       extras.push('absolwent do 90 dni — prawo od 1. dnia (pkt 22–23)');
     }

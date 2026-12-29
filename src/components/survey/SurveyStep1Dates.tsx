@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertCircle, ArrowRight, X } from 'lucide-react';
+import { AlertCircle, ArrowRight, FileText, X } from 'lucide-react';
 import {
   SurveyCalculatorInput,
   ValidationIssue,
@@ -33,6 +33,16 @@ export const SurveyStep1Dates: React.FC<SurveyStep1DatesProps> = ({
           Na podstawie tych dat ustalimy okres wyczekiwania (90 dni dla L4, 0 dni dla
           macierzyńskiego) oraz właściwe 12 miesięcy do podstawy ZUS.
         </p>
+
+        <div className="mt-3.5 flex items-start gap-2.5 border border-[#E1E6EF] border-l-4 border-l-[#0141E4] bg-[#F3F5F8] px-3.5 py-2.5 text-xs leading-relaxed text-[#1F242E]">
+          <FileText className="mt-0.5 h-4 w-4 shrink-0 text-[#0141E4]" aria-hidden="true" />
+          <p>
+            <strong className="font-semibold text-[#1C244B]">Co przygotować:</strong> zgłoszenie{' '}
+            <span className="font-medium text-[#1C244B]">ZUS ZUA</span> (lub podgląd PUE ZUS →{' '}
+            <em>Ubezpieczenia i płatnicy</em>) oraz kartę ciąży. Ten krok sprawdza prawo do L4 (90
+            dni wyczekiwania; na macierzyński 0 dni) i wyznacza 12-miesięczne okno podstawy ZUS.
+          </p>
+        </div>
       </div>
 
       <div className="mt-6 space-y-5">

@@ -501,6 +501,44 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
         </p>
       </section>
 
+      {/* Legenda metodologiczna statusów i kolumny Najniższa (JDG) */}
+      <section
+        aria-label="Legenda statusów miesięcy ZUS"
+        className="border border-[#E1E6EF] bg-[#F3F5F8] p-3.5 text-xs"
+      >
+        <p className="font-display text-xs font-semibold text-[#1C244B]">
+          Jak oznaczać miesiące i kolumnę „Najniższa” (ZUS JDG)
+        </p>
+        <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <div className="border border-[#E1E6EF] bg-white p-2.5">
+            <p className="font-semibold text-[#1C244B]">Pełny kalendarzowy</p>
+            <p className="mt-0.5 leading-relaxed text-[#69727D]">
+              Ubezpieczenie trwa od 1. dnia kalendarzowego (nawet gdy 1. dzień to weekend lub
+              święto) — wlicza się do średniej i mnożnika 1/12.
+            </p>
+          </div>
+          <div className="border border-[#E1E6EF] bg-white p-2.5">
+            <p className="font-semibold text-[#1C244B]">Niepełny (pkt 353)</p>
+            <p className="mt-0.5 leading-relaxed text-[#69727D]">
+              Przystąpienie od 2. lub kolejnego dnia — miesiąc jest wyłączany z podstawy (wyjątek:
+              ciągłość ≤ 30 dni w 1. miesiącu, pkt 358/361).
+            </p>
+          </div>
+          <div className="border border-[#E1E6EF] bg-white p-2.5">
+            <p className="font-semibold text-[#1C244B]">Wyłączony &lt; 1/2 (pkt 343)</p>
+            <p className="mt-0.5 leading-relaxed text-[#69727D]">
+              JDG prowadzona przez mniej niż połowę dni kalendarzowych z powodu zasiłku — wyłączany
+              ze średniej (zmniejsza mianownik).
+            </p>
+          </div>
+        </div>
+        <p className="mt-2.5 leading-relaxed text-[#69727D]">
+          <strong className="font-semibold text-[#1C244B]">Kolumna „Najniższa (pkt 354)”:</strong>{' '}
+          przy stażu krótszym niż 12 pełnych miesięcy oddziela część minimalną (wchodzącą w 100% po
+          −13,71%) od nadwyżki ponad minimum (wchodzącej po 1/12 za każdy pełny miesiąc).
+        </p>
+      </section>
+
       {/* Sekcja 3: Lista 12 miesięcy (responsywne wiersze — czytelne na desktopie i telefonie) */}
       <div className="space-y-2.5">
         {entries.map((entry, idx) => {

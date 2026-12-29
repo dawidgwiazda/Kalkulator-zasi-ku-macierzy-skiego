@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertCircle, ArrowLeft, ArrowRight, Calendar } from 'lucide-react';
+import { AlertCircle, ArrowLeft, ArrowRight, Calendar, FileText } from 'lucide-react';
 import {
   BenefitVariant,
   ChildrenCount,
@@ -66,6 +66,15 @@ export const SurveyStep3VariantAndLeave: React.FC<SurveyStep3VariantAndLeaveProp
           Wybierz preferowany sposób wypłaty (81,5% lub 100% + 70%) oraz liczbę dzieci. W wyniku i
           tak pokażemy porównanie obu wariantów obok siebie.
         </p>
+
+        <div className="mt-3.5 flex items-start gap-2.5 border border-[#E1E6EF] border-l-4 border-l-[#0141E4] bg-[#F3F5F8] px-3.5 py-2.5 text-xs leading-relaxed text-[#1F242E]">
+          <FileText className="mt-0.5 h-4 w-4 shrink-0 text-[#0141E4]" aria-hidden="true" />
+          <p>
+            <strong className="font-semibold text-[#1C244B]">Co ustala ten krok:</strong> wariant
+            wypłaty (długi wniosek o 81,5% składany do 21 dni po porodzie albo 100% + 70%) oraz
+            liczba dzieci wyznaczają długość zasiłku i miesięczny harmonogram przelewów z ZUS.
+          </p>
+        </div>
       </div>
 
       <div className="mt-6 space-y-5">
