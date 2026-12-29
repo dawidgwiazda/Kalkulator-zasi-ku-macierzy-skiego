@@ -51,12 +51,60 @@
   }
 }
 
+@page {
+  size: A4 portrait;
+  margin: 12mm 14mm;
+}
+
 @media print {
+  * {
+    print-color-adjust: exact !important;
+    -webkit-print-color-adjust: exact !important;
+  }
+
   .no-print {
     display: none !important;
   }
+
+  html,
   body {
     background: #ffffff !important;
-    color: #1C244B !important;
+    color: #1f242e !important;
+    font-size: 10.5pt;
+    line-height: 1.35;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .print-report {
+    width: 100% !important;
+    max-width: none !important;
+  }
+
+  .print-report table {
+    border-collapse: collapse !important;
+    width: 100% !important;
+  }
+
+  .print-report thead {
+    display: table-header-group;
+  }
+
+  .print-report tfoot {
+    display: table-row-group;
+  }
+
+  .print-report tr,
+  .print-avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-report h1,
+  .print-report h2,
+  .print-report h3,
+  .print-section-heading {
+    break-after: avoid;
+    page-break-after: avoid;
   }
 }

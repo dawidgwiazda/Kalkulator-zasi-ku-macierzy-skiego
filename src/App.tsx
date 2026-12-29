@@ -18,6 +18,7 @@ import { SideDrawer } from './components/SideDrawer';
 import { TwelveMonthsTable } from './components/TwelveMonthsTable';
 import { ValidationModal } from './components/ValidationModal';
 import { ZusDocumentsDrawer } from './components/ZusDocumentsDrawer';
+import { PrintableReport } from './components/report/PrintableReport';
 import {
   InsuranceCode,
   INSURANCE_CODE_META,
@@ -413,7 +414,7 @@ export function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F3F5F8] text-[#1F242E] flex flex-col">
+    <div className="min-h-screen bg-[#F3F5F8] text-[#1F242E] flex flex-col print:block print:min-h-0 print:bg-white">
       <a
         href="#main-content"
         className="no-print sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[80] focus:bg-[#0141E4] focus:px-4 focus:py-2.5 focus:text-sm focus:font-medium focus:text-white focus:shadow-lg focus:outline-2 focus:outline-offset-2 focus:outline-[#1C244B]"
@@ -510,51 +511,8 @@ export function App() {
         </div>
       </footer>
 
-      {/* Wersja do druku */}
-      <section className="hidden print:block p-6 text-[#1F242E]">
-        <h1 className="font-display text-xl font-bold text-[#1C244B]">
-          Kalkulator Macierzyński — Raport wyliczeń (jednazmam.pl)
-        </h1>
-        <p className="mt-1 text-xs text-[#69727D]">
-          Źródło: Komentarz ZUS do ustawy zasiłkowej (sierpień 2023 r., Nr 994800/0200/16/2023) ·{' '}
-          {result.basis.caseTitle}
-        </p>
-        <div className="mt-4 grid grid-cols-3 gap-4 border border-[#E1E6EF] p-4 text-xs">
-          <div>
-            <p className="text-[#69727D]">Podstawa wymiaru (−13,71%)</p>
-            <p className="font-mono text-base font-bold text-[#1C244B]">
-              {formatPLN(result.basis.allowanceBasis)}
-            </p>
-          </div>
-          <div>
-            <p className="text-[#69727D]">
-              {result.selected.variant === 'flat815'
-                ? 'Miesięcznie netto (30 dni · 81,5%)'
-                : 'Macierzyński / Rodzicielski netto (30 dni)'}
-            </p>
-            <p className="font-mono text-base font-bold text-[#1C244B]">
-              {result.selected.variant === 'flat815'
-                ? formatPLN(result.selected.phase1MonthlyNet30)
-                : `${formatPLN(result.selected.phase1MonthlyNet30)} / ${formatPLN(result.selected.phase2MonthlyNet30)}`}
-            </p>
-          </div>
-          <div>
-            <p className="text-[#69727D]">
-              Łącznie netto ({result.durations.totalPrimaryWeeks} tyg.)
-            </p>
-            <p className="font-mono text-base font-bold text-[#1C244B]">
-              {formatPLN(result.selected.totalPrimaryNet)}
-            </p>
-          </div>
-        </div>
-        <div className="mt-6">
-          <MonthlyScheduleTable
-            rows={result.selected.schedule}
-            variantLabel={activeVariantLabel}
-            appliedMinimumTopUp={result.selected.appliedMinimumTopUp}
-          />
-        </div>
-      </section>
+      {/* Profesjonalny raport A4 do druku / zapisu jako PDF */}
+      <PrintableReport input={input} result={result} />
 
       {/* OKNA BOCZNE (Slide-Over Drawers — leniwe renderowanie zawartości) */}
       <SideDrawer

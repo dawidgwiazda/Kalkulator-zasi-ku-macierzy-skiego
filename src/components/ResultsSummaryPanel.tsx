@@ -8,6 +8,7 @@ import {
   Check,
   Copy,
   FileCheck2,
+  FileDown,
   Printer,
   SlidersHorizontal,
   Table2,
@@ -45,11 +46,15 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
 }) => {
   const [copied, setCopied] = useState(false);
   const copiedTimerRef = useRef<number | null>(null);
+  const restoreTitleCleanupRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     return () => {
       if (copiedTimerRef.current !== null) {
         window.clearTimeout(copiedTimerRef.current);
+      }
+      if (restoreTitleCleanupRef.current) {
+        restoreTitleCleanupRef.current();
       }
     };
   }, []);
@@ -86,6 +91,35 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
     }
   };
 
+  const handlePrintReport = () => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    if (restoreTitleCleanupRef.current) {
+      restoreTitleCleanupRef.current();
+    }
+
+    const originalTitle = document.title;
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const dateStamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    document.title = `Raport-Macierzynski-JDG-${dateStamp}`;
+
+    let restored = false;
+    const restoreTitle = () => {
+      if (restored) return;
+      restored = true;
+      document.title = originalTitle;
+      window.removeEventListener('afterprint', restoreTitle);
+      window.clearTimeout(fallbackTimer);
+      restoreTitleCleanupRef.current = null;
+    };
+
+    window.addEventListener('afterprint', restoreTitle);
+    const fallbackTimer = window.setTimeout(restoreTitle, 4000);
+    restoreTitleCleanupRef.current = restoreTitle;
+
+    window.print();
+  };
+
   return (
     <div className="space-y-6">
       {/* Główny panel wyniku netto po PIT */}
@@ -115,10 +149,19 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
             <button
               type="button"
               onClick={onRequestSave}
-              className="inline-flex min-h-[44px] items-center gap-1.5 bg-[#0141E4] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#467FF7]"
+              className="inline-flex min-h-[44px] items-center gap-1.5 border border-white/30 bg-white/10 px-3.5 py-2 text-xs font-medium text-white transition-colors hover:border-white hover:bg-white/20"
             >
               <BookmarkPlus className="h-4 w-4" aria-hidden="true" />
               Zapisz wariant
+            </button>
+            <button
+              type="button"
+              data-testid="print-pdf-report-btn"
+              onClick={handlePrintReport}
+              className="inline-flex min-h-[44px] items-center gap-1.5 bg-[#0141E4] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#467FF7]"
+            >
+              <FileDown className="h-4 w-4" aria-hidden="true" />
+              Generuj raport PDF / Drukuj
             </button>
           </div>
         </div>
@@ -841,11 +884,11 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => window.print()}
-            className="inline-flex min-h-[44px] items-center gap-1.5 border border-[#E1E6EF] bg-white px-3.5 py-2 text-xs font-medium text-[#1C244B] hover:border-[#0141E4] hover:text-[#0141E4]"
+            onClick={handlePrintReport}
+            className="inline-flex min-h-[44px] items-center gap-1.5 border border-[#1C244B] bg-[#1C244B] px-3.5 py-2 text-xs font-medium text-white transition-colors hover:border-[#0141E4] hover:bg-[#0141E4]"
           >
             <Printer className="h-4 w-4" aria-hidden="true" />
-            Drukuj ({activeShortLabel})
+            Generuj raport PDF / Drukuj ({activeShortLabel})
           </button>
         </div>
       </section>
