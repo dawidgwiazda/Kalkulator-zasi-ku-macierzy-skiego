@@ -21,6 +21,16 @@ const CHILDREN_OPTIONS: { value: ChildrenCount; label: string }[] = [
   { value: 5, label: '5 lub więcej' },
 ];
 
+function formatIssuesPlural(count: number): string {
+  if (count === 1) return 'problem do poprawy';
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
+    return 'problemy do poprawy';
+  }
+  return 'problemów do poprawy';
+}
+
 export interface SurveyStep3VariantAndLeaveProps {
   input: SurveyCalculatorInput;
   issues: ValidationIssue[];
@@ -53,7 +63,13 @@ export const SurveyStep3VariantAndLeave: React.FC<SurveyStep3VariantAndLeaveProp
     if (input.leaveBasisType === 'birth' && input.maternityWeeksBeforeBirth > 0) {
       parts.push(`${input.maternityWeeksBeforeBirth} tyg. przed porodem`);
     }
-    if (input.zaZyciem) parts.push('„Za życiem” (65/67 tyg.)');
+    if (input.zaZyciem) {
+      parts.push(
+        input.leaveBasisType === 'adoption_foster_age_limited'
+          ? '„Za życiem” (62 tyg.)'
+          : '„Za życiem” (65/67 tyg.)'
+      );
+    }
     if (input.resignFullParental) parts.push('rezygnacja z rodzicielskiego');
     if (input.includePaternity2Weeks) parts.push('ojcowski 2 tyg.');
     parts.push(`PIT ${Math.round(input.pitRate * 100)}% (JDG)`);
@@ -172,12 +188,9 @@ export const SurveyStep3VariantAndLeave: React.FC<SurveyStep3VariantAndLeaveProp
           tabIndex={-1}
           className="border-t border-[#E1E6EF] pt-5 focus:outline-none"
         >
-          <div className="flex items-center gap-2">
-            <legend className="font-display text-sm font-semibold text-[#1C244B]">
-              Jakie elementy uwzględnić w raporcie i porównaniu?
-            </legend>
-            <FieldInfoButton helpKey="secondParent9Weeks" />
-          </div>
+          <legend className="font-display text-sm font-semibold text-[#1C244B]">
+            Jakie elementy uwzględnić w raporcie i porównaniu?
+          </legend>
           <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
             <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 border border-[#E1E6EF] bg-white px-3.5 py-2.5 text-sm text-[#1F242E]">
               <input
@@ -230,22 +243,25 @@ export const SurveyStep3VariantAndLeave: React.FC<SurveyStep3VariantAndLeaveProp
               <span>Zasiłek chorobowy L4 w ciąży (100%)</span>
             </label>
 
-            <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 border border-[#E1E6EF] bg-white px-3.5 py-2.5 text-sm text-[#1F242E]">
-              <input
-                type="checkbox"
-                checked={input.selectedVariants.secondParent9Weeks}
-                onChange={(e) =>
-                  onUpdate({
-                    selectedVariants: {
-                      ...input.selectedVariants,
-                      secondParent9Weeks: e.target.checked,
-                    },
-                  })
-                }
-                className="h-4 w-4 accent-[#0141E4]"
-              />
-              <span>9 tygodni dla drugiego rodzica (70%, pkt 170)</span>
-            </label>
+            <div className="flex min-h-[44px] items-center justify-between gap-2 border border-[#E1E6EF] bg-white px-3.5 py-2.5 text-sm text-[#1F242E]">
+              <label className="flex flex-1 cursor-pointer items-center gap-2.5">
+                <input
+                  type="checkbox"
+                  checked={input.selectedVariants.secondParent9Weeks}
+                  onChange={(e) =>
+                    onUpdate({
+                      selectedVariants: {
+                        ...input.selectedVariants,
+                        secondParent9Weeks: e.target.checked,
+                      },
+                    })
+                  }
+                  className="h-4 w-4 accent-[#0141E4]"
+                />
+                <span>9 tygodni dla drugiego rodzica (70%, pkt 170)</span>
+              </label>
+              <FieldInfoButton helpKey="secondParent9Weeks" />
+            </div>
           </div>
         </fieldset>
 
@@ -256,9 +272,8 @@ export const SurveyStep3VariantAndLeave: React.FC<SurveyStep3VariantAndLeaveProp
           >
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" aria-hidden="true" />
             <span>
-              Wykryto {issues.length}{' '}
-              {issues.length === 1 ? 'problem do poprawy' : 'problemy do poprawy'} — kliknij „Oblicz
-              i zobacz wynik”, aby zobaczyć dokładną listę brakujących pól.
+              Wykryto {issues.length} {formatIssuesPlural(issues.length)} — kliknij „Oblicz i
+              zobacz wynik”, aby zobaczyć dokładną listę brakujących pól.
             </span>
           </div>
         )}

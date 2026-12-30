@@ -591,10 +591,18 @@ export const ReportSimulationsSection: React.FC<ReportSimulationsSectionProps> =
               <div className="print-avoid-break border border-[#CBD5E1] bg-white px-3 py-2 text-[10px]">
                 <div className="flex items-baseline justify-between gap-2">
                   <strong className="font-display text-[11px] text-[#1C244B]">
-                    Rezygnacja z pełnego rodzicielskiego na 81,5% — wyrównanie do 100% (pkt 174–178)
+                    {resignationEqualization.hadTopUpReconciliation
+                      ? 'Rezygnacja z pełnego rodzicielskiego na 81,5% — wyrównanie do 100% (pkt 174–178, 200–203)'
+                      : 'Rezygnacja z pełnego rodzicielskiego na 81,5% — wyrównanie do 100% (pkt 174–178)'}
                   </strong>
                   <span className="font-mono text-[11px] font-bold tabular-nums text-[#0141E4]">
-                    +{formatPLN(resignationEqualization.netDifferenceBeforeTopUpCheck)} netto
+                    +
+                    {formatPLN(
+                      resignationEqualization.hadTopUpReconciliation
+                        ? resignationEqualization.netDifferenceAfterTopUp
+                        : resignationEqualization.netDifferenceBeforeTopUpCheck
+                    )}{' '}
+                    netto
                   </span>
                 </div>
                 <p className="mt-1 text-[#1F242E]">
@@ -604,7 +612,20 @@ export const ReportSimulationsSection: React.FC<ReportSimulationsSectionProps> =
                   </strong>{' '}
                   (100%: {formatPLN(resignationEqualization.maternityGross100)} vs 81,5%:{' '}
                   {formatPLN(resignationEqualization.maternityGross815)}), szacowany PIT −
-                  {formatPLN(resignationEqualization.estimatedPitOnDifference)}. {resignationEqualization.note}
+                  {formatPLN(resignationEqualization.estimatedPitOnDifference)}
+                  {resignationEqualization.hadTopUpReconciliation && (
+                    <>
+                      , dopłata netto przed weryfikacją{' '}
+                      <strong className="font-mono tabular-nums">
+                        {formatPLN(resignationEqualization.netDifferenceBeforeTopUpCheck)}
+                      </strong>
+                      , potrącona nadpłata podwyższenia do 1 000 zł{' '}
+                      <strong className="font-mono tabular-nums">
+                        −{formatPLN(resignationEqualization.topUpReconciliationDeduction)}
+                      </strong>
+                    </>
+                  )}
+                  . {resignationEqualization.note}
                 </p>
               </div>
             )}

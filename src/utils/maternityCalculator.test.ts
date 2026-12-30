@@ -1630,5 +1630,181 @@ test('generateLast12Months (sync_coverage_and_min): zachowuje historyczne kody Z
   assert.equal(dec25Pkt355?.minStatutoryBase, 5203.8);
 });
 
+test('JDG pkt 200–203: rezygnacja z rodzicielskiego na 81,5% przy niskiej podstawie (0570 / 1 020 zł) potrąca nadpłatę podwyższenia do 1 000 zł', () => {
+  const buildLowBaseInput = (declaredBase: number) => {
+    const input = createDefaultSurveyInput();
+    input.insuranceCode = '0570';
+    input.hasVoluntarySickness = true;
+    input.jdgStartDate = '2024-01-01';
+    input.sicknessStartDate = '2024-01-01';
+    input.expectedBirthDate = '2026-08-14';
+    input.plannedL4Date = '';
+    input.selectedVariants.l4Pregnancy = false;
+    input.activeVariant = 'flat815';
+    input.resignFullParental = true;
+    input.pitRate = 0.12;
+    input.otherTitleMonthlyMaternityNet = 0;
+    input.contributionPeriods = [
+      {
+        id: 'p-low-2025',
+        fromMonth: '2025-08',
+        toMonth: '2026-07',
+        code: '0570',
+        hasSickness: true,
+        baseAmount: declaredBase,
+        minStatutoryBase: declaredBase,
+      },
+    ];
+    input.monthlyBases = generateLast12Months('2026-08-14', {
+      hasVoluntarySickness: true,
+      sicknessStartDate: '2024-01-01',
+      insuranceCode: '0570',
+      periods: input.contributionPeriods,
+    }).map((m) => ({
+      ...m,
+      baseAmount: declaredBase,
+      minStatutoryBase: declaredBase,
+    }));
+    return input;
+  };
+
+  // Przypadek A: podstawa 1 020 zł -> nawet 100% netto < 1 000 zł, więc całe wyrównanie pochłania nadpłata podwyższenia
+  const res1020 = calculateMaternityBenefit(buildLowBaseInput(1020));
+  assert.equal(res1020.resignationEqualization.enabled, true);
+  assert.equal(res1020.resignationEqualization.hadTopUpReconciliation, true);
+  assert.ok(res1020.resignationEqualization.topUpReconciliationDeduction > 0);
+  assert.equal(res1020.resignationEqualization.netDifferenceAfterTopUp, 0);
+  assert.match(res1020.resignationEqualization.note, /potrącono nadpłatę podwyższenia do 1 000 zł/);
+
+  // Przypadek B: podstawa 1 441,80 zł -> 81,5% miało dopłatę do 1 000 zł, 100% przekracza 1 000 zł -> częściowe potrącenie
+  const res1441 = calculateMaternityBenefit(buildLowBaseInput(1441.8));
+  assert.equal(res1441.resignationEqualization.enabled, true);
+  assert.equal(res1441.resignationEqualization.hadTopUpReconciliation, true);
+  assert.ok(res1441.resignationEqualization.topUpReconciliationDeduction > 0);
+  assert.ok(res1441.resignationEqualization.netDifferenceAfterTopUp > 0);
+  assert.ok(
+    res1441.resignationEqualization.netDifferenceAfterTopUp <
+      res1441.resignationEqualization.netDifferenceBeforeTopUpCheck
+  );
+});
+
+test('JDG pkt 362 w zw. z pkt 355 i 361: 0570 + ciągłość ≤ 30 dni + deklaracja ≥ 60% przed 1. pełnym miesiącem podnosi część minimalną do 60%', () => {
+  const buildPkt362Input = (declaredAtLeast60Always: boolean) => {
+    const input = createDefaultSurveyInput();
+    input.insuranceCode = '0570';
+    input.hasVoluntarySickness = true;
+    input.jdgStartDate = '2026-07-10';
+    input.sicknessStartDate = '2026-07-10';
+    input.expectedBirthDate = '2026-07-25';
+    input.plannedL4Date = '';
+    input.selectedVariants.l4Pregnancy = false;
+    input.hasPriorTitleContinuity = true;
+    input.priorTitleFullMonths = 2;
+    input.declaredAtLeast60Always = declaredAtLeast60Always;
+    input.currentMonthDeclaredBase = 10000;
+    input.contributionPeriods = [];
+    input.monthlyBases = generateLast12Months('2026-07-25', {
+      hasVoluntarySickness: true,
+      sicknessStartDate: '2026-07-10',
+      insuranceCode: '0570',
+      declaredAtLeast60Always,
+    });
+    return input;
+  };
+
+  const without355 = calculateMaternityBenefit(buildPkt362Input(false));
+  const with355 = calculateMaternityBenefit(buildPkt362Input(true));
+
+  assert.equal(without355.basis.caseType, 'under_1_month_with_prior_pkt361');
+  assert.equal(with355.basis.caseType, 'under_1_month_with_prior_pkt361');
+  // 30% płacy min. w 2026 r. = 1 441,80 zł -> po -13,71% = 1 244,13 zł
+  assert.equal(without355.basis.averageMinPartAfter1371, 1244.13);
+  // 60% prognozowanego w 2026 r. = 5 652,00 zł -> po -13,71% = 4 877,11 zł
+  assert.equal(with355.basis.averageMinPartAfter1371, 4877.11);
+  assert.ok(with355.basis.allowanceBasis > without355.basis.allowanceBasis);
+});
+
+test('JDG pkt 198: zmienne długości miesięcy przy progu 1 000 zł — podstawa ~1 200 zł (100%, PIT 12%) daje dopłatę 14,00 zł dla 28 dni i 0,00 zł dla 29/30/31 dni', () => {
+  const input = createDefaultSurveyInput();
+  input.insuranceCode = '0570';
+  input.hasVoluntarySickness = true;
+  input.jdgStartDate = '2024-01-01';
+  input.sicknessStartDate = '2024-01-01';
+  input.expectedBirthDate = '2026-08-15';
+  input.plannedL4Date = '';
+  input.selectedVariants.l4Pregnancy = false;
+  input.activeVariant = 'split100_70';
+  input.pitRate = 0.12;
+  input.otherTitleMonthlyMaternityNet = 0;
+
+  // 1 390,66 × (1 - 0,1371) = 1 200,00 zł -> stawka dzienna 100% = 40,00 zł
+  const declaredBase = 1390.66;
+  input.contributionPeriods = [
+    {
+      id: 'p-198',
+      fromMonth: '2025-08',
+      toMonth: '2026-07',
+      code: '0570',
+      hasSickness: true,
+      baseAmount: declaredBase,
+      minStatutoryBase: declaredBase,
+    },
+  ];
+  input.monthlyBases = generateLast12Months('2026-08-15', {
+    hasVoluntarySickness: true,
+    sicknessStartDate: '2024-01-01',
+    insuranceCode: '0570',
+    periods: input.contributionPeriods,
+  }).map((m) => ({
+    ...m,
+    baseAmount: declaredBase,
+    minStatutoryBase: declaredBase,
+  }));
+
+  const res = calculateMaternityBenefit(input);
+  assert.equal(res.basis.allowanceBasis, 1200);
+  assert.equal(res.basis.dailyGross100, 40);
+
+  const rows = res.comparison.split100_70.phase1MonthLengths;
+  const row28 = rows.find((r) => r.days === 28);
+  const row29 = rows.find((r) => r.days === 29);
+  const row30 = rows.find((r) => r.days === 30);
+  const row31 = rows.find((r) => r.days === 31);
+
+  assert.equal(row28?.topUp, 14);
+  assert.equal(row28?.net, 1000);
+  assert.equal(row29?.topUp, 0);
+  assert.equal(row30?.topUp, 0);
+  assert.equal(row31?.topUp, 0);
+});
+
+test('JDG przełom roku pkt 26 + 365 + 368: L4 przed 1. pełnym miesiącem z 91. dniem w 2026 r. przenosi stawkę 2026 r. (1 244,13 zł / 41,47 zł) także na macierzyński', () => {
+  const input = createDefaultSurveyInput();
+  input.insuranceCode = '0570';
+  input.hasVoluntarySickness = true;
+  input.jdgStartDate = '2025-11-10';
+  input.sicknessStartDate = '2025-11-10';
+  input.plannedL4Date = '2025-11-20';
+  input.expectedBirthDate = '2026-06-15';
+  input.selectedVariants.l4Pregnancy = true;
+  input.gapBetweenL4AndBirth = 'none_or_under_month';
+  input.hasPriorTitleContinuity = false;
+  input.priorTitleFullMonths = 0;
+  input.contributionPeriods = [];
+  input.monthlyBases = generateLast12Months('2025-11-20', {
+    hasVoluntarySickness: true,
+    sicknessStartDate: '2025-11-10',
+    insuranceCode: '0570',
+  });
+
+  const res = calculateMaternityBenefit(input);
+  assert.equal(res.basis.caseType, 'under_1_month_no_prior_pkt365');
+  assert.equal(res.l4.l4EligibleDate?.slice(0, 4), '2026');
+  assert.equal(res.l4.dailyGross100, 41.47);
+  assert.equal(res.basis.allowanceBasis, 1244.13);
+  assert.equal(res.basis.dailyGross100, 41.47);
+});
+
+
 
 

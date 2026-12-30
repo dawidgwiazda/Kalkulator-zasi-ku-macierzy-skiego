@@ -1425,7 +1425,7 @@ export function calculateMaternityBenefit(input: SurveyCalculatorInput): Calcula
   const maternityStart =
     preBirthWeeks > 0 ? addDaysISO(safeBirthDate, -preBirthWeeks * 7) : safeBirthDate;
 
-  const basis = evaluateAllowanceBasis(input);
+  let basis = evaluateAllowanceBasis(input);
   const hasValidL4Date = isValidISODate(input.plannedL4Date);
   const useSeparateL4Basis =
     hasValidL4Date &&
@@ -1450,6 +1450,9 @@ export function calculateMaternityBenefit(input: SurveyCalculatorInput): Calcula
       referenceDateOverride: l4RefDate,
       rightAcquiredDateOverride: l4.l4EligibleDate,
     });
+    if (!useSeparateL4Basis) {
+      basis = l4Basis;
+    }
     l4 = evaluateL4Eligibility(input, l4Basis, maternityStart);
   }
 
@@ -1514,10 +1517,19 @@ export function calculateMaternityBenefit(input: SurveyCalculatorInput): Calcula
     0,
     round2(grossDifference - estimatedPitOnDifference)
   );
-  const hadTopUpReconciliation = flat815.appliedMinimumTopUp;
-
   const resignationEnabled =
     input.resignFullParental && eligibleZus && input.activeVariant === 'flat815';
+  const topUpReconciliationDeduction = resignationEnabled
+    ? Math.max(
+        0,
+        round2(flat815.phaseTotals.maternity.topUp - split100_70.phaseTotals.maternity.topUp)
+      )
+    : 0;
+  const hadTopUpReconciliation = resignationEnabled && topUpReconciliationDeduction > 0;
+  const netDifferenceAfterTopUp = resignationEnabled
+    ? Math.max(0, round2(netDifferenceBeforeTopUpCheck - topUpReconciliationDeduction))
+    : 0;
+
   const resignationEqualization: ResignationEqualizationSummary = {
     enabled: resignationEnabled,
     maternityDays: durations.maternityDays,
@@ -1526,9 +1538,11 @@ export function calculateMaternityBenefit(input: SurveyCalculatorInput): Calcula
     grossDifference: resignationEnabled ? grossDifference : 0,
     estimatedPitOnDifference: resignationEnabled ? estimatedPitOnDifference : 0,
     netDifferenceBeforeTopUpCheck: resignationEnabled ? netDifferenceBeforeTopUpCheck : 0,
-    hadTopUpReconciliation: resignationEnabled ? hadTopUpReconciliation : false,
+    topUpReconciliationDeduction,
+    netDifferenceAfterTopUp,
+    hadTopUpReconciliation,
     note: hadTopUpReconciliation
-      ? 'Pkt 174–176 i 200–203: Przy rezygnacji z pełnego urlopu rodzicielskiego (0 dni wykorzystanych w 1. roku i brak pobrania przez ojca na 81,5%) ZUS wyrówna zasiłek za urlop macierzyński do 100%, ale wcześniej wypłacone podwyższenie do 1.000 zł podlega wstecznej weryfikacji i zaliczeniu na poczet dopłaty netto.'
+      ? `Pkt 174–176 i 200–203: Przy rezygnacji z pełnego urlopu rodzicielskiego (0 dni wykorzystanych w 1. roku i brak pobrania przez ojca na 81,5%) ZUS wyrówna zasiłek za urlop macierzyński do 100%, lecz z dopłaty netto przed weryfikacją (${formatPLN(netDifferenceBeforeTopUpCheck)}) potrącono nadpłatę podwyższenia do 1 000 zł (${formatPLN(topUpReconciliationDeduction)}). Faktyczna dopłata na rękę wynosi ${formatPLN(netDifferenceAfterTopUp)}.`
       : 'Pkt 174–176: Przy rezygnacji z pełnego urlopu rodzicielskiego (0 dni wykorzystanych w 1. roku i brak pobrania przez ojca na 81,5%) przysługuje jednorazowe wyrównanie za urlop macierzyński z 81,5% do 100% podstawy na pisemny wniosek z oświadczeniem.',
   };
 

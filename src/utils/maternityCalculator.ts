@@ -362,6 +362,8 @@ export interface ResignationEqualizationSummary {
   grossDifference: number;
   estimatedPitOnDifference: number;
   netDifferenceBeforeTopUpCheck: number;
+  topUpReconciliationDeduction: number;
+  netDifferenceAfterTopUp: number;
   hadTopUpReconciliation: boolean;
   note: string;
 }

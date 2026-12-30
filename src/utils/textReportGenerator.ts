@@ -94,8 +94,11 @@ export function buildTextReport(
     );
   }
   if (result.resignationEqualization.enabled) {
+    const eq = result.resignationEqualization;
     lines.push(
-      `- Rezygnacja z pełnego rodzicielskiego na 81,5% (pkt 174–178): jednorazowa dopłata za ${result.resignationEqualization.maternityDays} dni macierzyńskiego ok. ${formatPLN(result.resignationEqualization.netDifferenceBeforeTopUpCheck)} netto (brutto ${formatPLN(result.resignationEqualization.grossDifference)})`
+      eq.hadTopUpReconciliation
+        ? `- Rezygnacja z pełnego rodzicielskiego na 81,5% (pkt 174–178, 200–203): faktyczna dopłata na rękę za ${eq.maternityDays} dni macierzyńskiego ok. ${formatPLN(eq.netDifferenceAfterTopUp)} netto (przed rozliczeniem podwyższenia: ${formatPLN(eq.netDifferenceBeforeTopUpCheck)} netto, potrącona nadpłata podwyższenia do 1 000 zł: −${formatPLN(eq.topUpReconciliationDeduction)}, brutto ${formatPLN(eq.grossDifference)})`
+        : `- Rezygnacja z pełnego rodzicielskiego na 81,5% (pkt 174–178): jednorazowa dopłata za ${eq.maternityDays} dni macierzyńskiego ok. ${formatPLN(eq.netDifferenceBeforeTopUpCheck)} netto (brutto ${formatPLN(eq.grossDifference)})`
     );
   }
   if (result.paternity2Weeks.enabled) {

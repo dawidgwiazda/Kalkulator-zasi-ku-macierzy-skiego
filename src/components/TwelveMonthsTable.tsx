@@ -73,6 +73,11 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
     () => entries.filter((item) => item.hasSickness && item.monthStatus === 'full').length,
     [entries]
   );
+  const firstCoveredIndex = useMemo(
+    () => entries.findIndex((item) => item.hasSickness),
+    [entries]
+  );
+  const codeAllowsSickness = INSURANCE_CODE_META[insuranceCode].allowsSickness;
 
   const excludedHalfSummary = useMemo(() => {
     const coveredNonPartial = entries.filter(
@@ -554,8 +559,14 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
             </button>
             <button
               type="button"
+              disabled={!codeAllowsSickness}
               onClick={() => handleToggleAllSickness(true)}
-              className="min-h-[44px] border border-[#E1E6EF] bg-white px-3 py-2 text-xs font-medium text-[#1C244B] hover:border-[#0141E4] hover:text-[#0141E4]"
+              title={
+                !codeAllowsSickness
+                  ? 'Kod 05 40 (Ulga na start) wyklucza dobrowolne ubezpieczenie chorobowe.'
+                  : undefined
+              }
+              className="min-h-[44px] border border-[#E1E6EF] bg-white px-3 py-2 text-xs font-medium text-[#1C244B] hover:border-[#0141E4] hover:text-[#0141E4] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-[#E1E6EF] disabled:hover:text-[#1C244B]"
             >
               Zaznacz 12/12
             </button>
@@ -731,7 +742,7 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
                       >
                         Status miesiąca (pkt 343, 353)
                       </label>
-                      {idx === 0 && <FieldInfoButton helpKey="monthStatus" />}
+                      {idx === firstCoveredIndex && <FieldInfoButton helpKey="monthStatus" />}
                     </div>
                     <select
                       id={`status-${entry.monthKey}`}
@@ -779,7 +790,7 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
                       >
                         Najniższa (pkt 354)
                       </label>
-                      {idx === 0 && <FieldInfoButton helpKey="minStatutoryBase" />}
+                      {idx === firstCoveredIndex && <FieldInfoButton helpKey="minStatutoryBase" />}
                     </div>
                     <input
                       id={`min-${entry.monthKey}`}

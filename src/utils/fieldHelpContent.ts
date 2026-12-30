@@ -84,8 +84,8 @@ export const FIELD_HELP_CONTENT: Record<FieldHelpKey, FieldHelpEntry> = {
     howItAffects:
       'Jeśli na dzień L4 spełniasz 90 dni wyczekiwania, okno 12 miesięcy do podstawy liczy się wstecz od miesiąca L4, a kalkulator wylicza także kwotę zasiłku chorobowego 100% za okres przed porodem oraz przenosi podstawę na macierzyński (przy braku długiej przerwy).',
     zusRule:
-      'Na JDG zasiłek chorobowy w ciąży wypłaca ZUS od 1. dnia e-ZLA (brak wynagrodzenia chorobowego), w wysokości 100% podstawy do 270 dni, po 90 dniach nieprzerwanego chorobowego. Jeśli przerwa między L4 a porodem jest krótsza niż pełny miesiąc kalendarzowy i bez przerwy w chorobowym, podstawa nie jest ustalana na nowo.',
-    pdfRef: 'Komentarz ZUS: pkt 13, pkt 43, pkt 53, pkt 368, pkt 373',
+      'Na JDG zasiłek chorobowy w ciąży wypłaca ZUS od 1. dnia e-ZLA, w wysokości 100% podstawy do 270 dni, po 90 dniach nieprzerwanego chorobowego; jeśli przerwa między L4 a porodem jest krótsza niż pełny miesiąc kalendarzowy i bez przerwy w chorobowym, podstawa nie jest ustalana na nowo. W ciąży nie działa limit 91 dni zasiłku po ustaniu tytułu (pkt 45), L4 w ciąży po przerwie ≤ 60 dni od zwykłego L4 otwiera nowy 270-dniowy okres zasiłkowy (pkt 47), a przy wypłacie 80% bez kodu „B” po porodzie przysługuje wyrównanie do 100% na wniosek (pkt 62).',
+    pdfRef: 'Komentarz ZUS: pkt 13, pkt 43, pkt 45, pkt 47, pkt 53, pkt 62, pkt 368, pkt 373',
   },
   insuranceCode: {
     title: 'Aktualny kod tytułu ubezpieczenia ZUS',
@@ -194,8 +194,8 @@ export const FIELD_HELP_CONTENT: Record<FieldHelpKey, FieldHelpEntry> = {
     howItAffects:
       'Przychód sprzed zamknięcia lub zawieszenia JDG nie wchodzi do średniej podstawy (tabela 12 mies. obejmuje tylko okres po wznowieniu / otwarciu nowej JDG), ale pełne miesiące sprzed przerwy skracają 90-dniowy okres wyczekiwania na L4 oraz podnoszą mnożnik 1/12 nadwyżek (np. 3 pełne mies. nowej JDG + 9 pełnych mies. poprzedniego okresu = 12/12 nadwyżki).',
     zusRule:
-      'Poprzedni okres chorobowego z przerwą ≤ 30 dni (także po zamknięciu lub zawieszeniu JDG na maks. 30 dni) dolicza się do 90 dni wyczekiwania na L4 (pkt 16) i do liczby pełnych miesięcy we wzorze z nadwyżkami — łącznie maks. 12 (pkt 356, 361). Przy zdarzeniu w 1. niepełnym miesiącu to JEDYNY przypadek uzupełnienia podstawy w JDG (do pełnego miesiąca, maks. 250% po −13,71%, pkt 358, 361).',
-    pdfRef: 'Komentarz ZUS: pkt 16, pkt 356, pkt 358, pkt 360–362',
+      'Poprzedni okres chorobowego z przerwą ≤ 30 dni (także po zamknięciu lub zawieszeniu JDG na maks. 30 dni) dolicza się do 90 dni wyczekiwania na L4 (pkt 16) i do liczby pełnych miesięcy we wzorze z nadwyżkami — łącznie maks. 12 (pkt 356, 361). W JDG nie działa pracownicze zwolnienie z wyczekiwania po 10 latach stażu (pkt 18), natomiast do 90 dni dolicza się poprzedni KRUS (pkt 17) oraz okresy po przerwie wynikającej z urlopu wychowawczego/bezpłatnego, z wyłączeniem zasiłków pobieranych po ustaniu tytułu (pkt 16, 21). Przy zdarzeniu w 1. niepełnym miesiącu to JEDYNY przypadek uzupełnienia podstawy w JDG (do pełnego miesiąca, maks. 250% po −13,71%, pkt 358, 361).',
+    pdfRef: 'Komentarz ZUS: pkt 16–18, pkt 21, pkt 356, pkt 358, pkt 360–362',
   },
   gapType: {
     title: 'Przerwa w dobrowolnym ubezpieczeniu chorobowym',
@@ -204,8 +204,8 @@ export const FIELD_HELP_CONTENT: Record<FieldHelpKey, FieldHelpEntry> = {
     howItAffects:
       'Przerwa > 30 dni w trakcie analizowanego okresu zeruje wcześniejszy staż (zarówno w tabeli 12 miesięcy, jak i w 90-dniowym wyczekiwaniu na L4 oraz wyłącza ciągłość z poprzedniego tytułu).',
     zusRule:
-      'Przerwa przypadająca wyłącznie na niedzielę lub dzień ustawowo wolny od pracy nie przerywa ciągłości (pkt 341). Przerwa ≤ 30 dni przy trwającym tym samym tytule JDG (wyłączenie na wniosek bez zawieszania firmy) pozwala wliczyć przychód sprzed przerwy, jeśli po przerwie upłynął min. 1 pełny miesiąc (pkt 357). Przerwa > 30 dni (w tym zawieszenie/zamknięcie JDG > 30 dni) resetuje podstawę i okres wyczekiwania.',
-    pdfRef: 'Komentarz ZUS: pkt 341, pkt 357, pkt 373',
+      'Przerwa przypadająca wyłącznie na niedzielę lub dzień ustawowo wolny od pracy nie przerywa ciągłości (pkt 341). Przerwa ≤ 30 dni przy trwającym tym samym tytule JDG (wyłączenie na wniosek bez zawieszania firmy) pozwala wliczyć przychód sprzed przerwy, jeśli po przerwie upłynął min. 1 pełny miesiąc (pkt 357), lecz samo wyłączenie z chorobowego na wniosek przy dalszym prowadzeniu JDG nie daje prawa do zasiłku chorobowego po wyłączeniu (pkt 52). Przerwa > 30 dni (w tym zawieszenie/zamknięcie JDG > 30 dni) resetuje podstawę i okres wyczekiwania.',
+    pdfRef: 'Komentarz ZUS: pkt 52, pkt 341, pkt 357, pkt 373',
   },
   gapBetweenL4AndBirth: {
     title: 'Przerwa między L4 w ciąży a dniem porodu',
@@ -224,7 +224,7 @@ export const FIELD_HELP_CONTENT: Record<FieldHelpKey, FieldHelpEntry> = {
     howItAffects:
       'Dodaje w raporcie ostrzeżenie blokujące wypłatę świadczenia do momentu uregulowania zaległości (pokazuje przy tym wyliczoną kwotę, którą ZUS wypłaci po spłacie w ciągu 6 miesięcy).',
     zusRule:
-      'Od 1 stycznia 2022 r. nieterminowa wpłata składki nie powoduje już automatycznego ustania dobrowolnego chorobowego, lecz zadłużenie w składkach na ubezpieczenia społeczne przekraczające 1% płacy minimalnej w dniu powstania prawa wstrzymuje wypłatę zasiłku do czasu spłaty całości długu. Spłata w ciągu 6 miesięcy od powstania prawa przywraca wypłatę za cały okres; po 6 miesiącach prawo się przedawnia.',
+      'Od 1 stycznia 2022 r. nieterminowa wpłata składki nie powoduje już automatycznego ustania dobrowolnego chorobowego, lecz zadłużenie w składkach na ubezpieczenia społeczne przekraczające 1% płacy minimalnej w dniu powstania prawa wstrzymuje wypłatę zasiłku do czasu spłaty całości długu. Spłata w ciągu 6 miesięcy od powstania prawa przywraca wypłatę za cały okres (ZUS wypłaca zasiłek w terminie do 60 dni od dnia spłaty całości zadłużenia — pkt 30); po 6 miesiącach prawo się przedawnia.',
     pdfRef: 'Komentarz ZUS: pkt 25–30',
   },
   rulePkt355: {
@@ -264,8 +264,8 @@ export const FIELD_HELP_CONTENT: Record<FieldHelpKey, FieldHelpEntry> = {
     howItAffects:
       'Wydłuża urlop rodzicielski o 24 tygodnie („Za życiem”), przelicza jednorazowe wyrównanie ze stawki 81,5% do 100% (przy rezygnacji) albo dopisuje osobne 14 dni wypłaty w 100% dla urlopu ojcowskiego.',
     zusRule:
-      '„Za życiem” podnosi wymiar rodzicielskiego o 24 tyg. (do 65 / 67 lub 62 tyg., pkt 130, 133). Rezygnacja z całego rodzicielskiego na 81,5% (0 dni wykorzystanych w 1. roku) daje wyrównanie macierzyńskiego do 100% z weryfikacją podwyższenia do 1 000 zł (pkt 174–178, 200–203). Ojcowski to 14 dni w 100% bez podwyższenia do 1 000 zł — wniosek najpóźniej przed dniem rozpoczęcia (pkt 161–164, 186).',
-    pdfRef: 'Komentarz ZUS: pkt 130, 133, 161–164, 167–168, 174–178, 186, 200–203',
+      '„Za życiem” podnosi wymiar rodzicielskiego o 24 tyg. (do 65 / 67 lub 62 tyg., pkt 130, 133). Rezygnacja z całego rodzicielskiego na 81,5% (0 dni wykorzystanych w 1. roku) daje wyrównanie macierzyńskiego do 100% z weryfikacją podwyższenia do 1 000 zł (pkt 174–178, 200–203). Ojcowski to 14 dni w 100% bez podwyższenia do 1 000 zł — wniosek najpóźniej przed dniem rozpoczęcia (pkt 161–164, 186). Urodzenie kolejnego dziecka w trakcie urlopu rodzicielskiego uruchamia nowy zasiłek macierzyński od dnia porodu (pkt 154–156).',
+    pdfRef: 'Komentarz ZUS: pkt 130, 133, 154–156, 161–164, 167–168, 174–178, 186, 200–203',
   },
   pitAndTopUp: {
     title: 'Zaliczka PIT (JDG) i podwyższenie do 1 000 zł',

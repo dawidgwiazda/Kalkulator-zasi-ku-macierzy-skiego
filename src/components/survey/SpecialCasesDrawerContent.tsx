@@ -98,6 +98,10 @@ export const SpecialCasesDrawerContent: React.FC<SpecialCasesDrawerContentProps>
                 }
                 className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3 text-right font-mono text-base tabular-nums text-[#1F242E] focus:border-[#0141E4] focus:outline-none sm:text-sm"
               />
+              <p className="mt-1 text-[11px] leading-relaxed text-[#69727D]">
+                Wypełnij tylko wtedy, gdy L4 lub poród przypada przed upływem 1. pełnego miesiąca
+                JDG.
+              </p>
             </div>
           </div>
         )}
@@ -173,28 +177,30 @@ export const SpecialCasesDrawerContent: React.FC<SpecialCasesDrawerContentProps>
 
       {/* Zadłużenie, pkt 355, wyjątki wyczekiwania i ustanie tytułu */}
       <section className="space-y-2.5 border border-[#E1E6EF] bg-white p-4">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="font-display text-sm font-semibold text-[#1C244B]">
-            Zadłużenie ZUS, wyjątki wyczekiwania i pkt 355
-          </h3>
-          <FieldInfoButton helpKey="zusDebt" />
-        </div>
+        <h3 className="font-display text-sm font-semibold text-[#1C244B]">
+          Zadłużenie ZUS, wyjątki wyczekiwania i pkt 355
+        </h3>
 
-        <label className="flex min-h-[44px] cursor-pointer items-start gap-2.5 py-1">
-          <input
-            type="checkbox"
-            checked={input.hasZusDebtOver1Percent}
-            onChange={(e) => onUpdate({ hasZusDebtOver1Percent: e.target.checked })}
-            className="mt-1 h-4 w-4 accent-[#0141E4]"
-          />
-          <span className="text-xs leading-relaxed text-[#1F242E]">
-            <strong>Zadłużenie składek ZUS &gt; 1% minimalnego wynagrodzenia</strong> w dniu
-            powstania prawa (bez układu ratalnego / odroczenia) — brak prawa do zasiłku do czasu
-            spłaty; przedawnienie po 6 mies. (pkt 25–30). Od 2022 r. samo spóźnienie w opłaceniu
-            składki nie wyłącza już automatycznie z dobrowolnego chorobowego — decyduje wyłącznie
-            saldo zadłużenia &gt; 1%.
-          </span>
-        </label>
+        <div className="flex items-start justify-between gap-2 py-1">
+          <label className="flex min-h-[44px] flex-1 cursor-pointer items-start gap-2.5">
+            <input
+              type="checkbox"
+              checked={input.hasZusDebtOver1Percent}
+              onChange={(e) => onUpdate({ hasZusDebtOver1Percent: e.target.checked })}
+              className="mt-1 h-4 w-4 accent-[#0141E4]"
+            />
+            <span className="text-xs leading-relaxed text-[#1F242E]">
+              <strong>Zadłużenie składek ZUS &gt; 1% minimalnego wynagrodzenia</strong> w dniu
+              powstania prawa (bez układu ratalnego / odroczenia) — brak prawa do zasiłku do czasu
+              spłaty; przedawnienie po 6 mies. (pkt 25–30). Od 2022 r. samo spóźnienie w opłaceniu
+              składki nie wyłącza już automatycznie z dobrowolnego chorobowego — decyduje wyłącznie
+              saldo zadłużenia &gt; 1%.
+            </span>
+          </label>
+          <div className="pt-0.5">
+            <FieldInfoButton helpKey="zusDebt" />
+          </div>
+        </div>
 
         <div className="flex items-start justify-between gap-2 py-1">
           <label className="flex min-h-[44px] flex-1 cursor-pointer items-start gap-2.5">

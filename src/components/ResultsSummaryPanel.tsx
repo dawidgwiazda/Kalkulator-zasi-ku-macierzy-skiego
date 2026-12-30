@@ -830,11 +830,27 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
             {result.resignationEqualization.enabled && (
               <div className="border border-[#E1E6EF] bg-white p-3.5">
                 <p className="font-display text-xs font-semibold text-[#1C244B]">
-                  Wyrównanie po rezygnacji (pkt 174–178)
+                  {result.resignationEqualization.hadTopUpReconciliation
+                    ? 'Wyrównanie po rezygnacji (pkt 174–178, 200–203)'
+                    : 'Wyrównanie po rezygnacji (pkt 174–178)'}
                 </p>
                 <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-[#0141E4]">
-                  +{formatPLN(result.resignationEqualization.netDifferenceBeforeTopUpCheck)} netto
+                  +
+                  {formatPLN(
+                    result.resignationEqualization.hadTopUpReconciliation
+                      ? result.resignationEqualization.netDifferenceAfterTopUp
+                      : result.resignationEqualization.netDifferenceBeforeTopUpCheck
+                  )}{' '}
+                  netto
                 </p>
+                {result.resignationEqualization.hadTopUpReconciliation && (
+                  <p className="mt-1 font-mono text-[11px] tabular-nums text-[#1C244B]">
+                    Dopłata przed weryfikacją:{' '}
+                    {formatPLN(result.resignationEqualization.netDifferenceBeforeTopUpCheck)} ·
+                    potrącenie nadpłaty podwyższenia 1 000 zł: −
+                    {formatPLN(result.resignationEqualization.topUpReconciliationDeduction)}
+                  </p>
+                )}
                 <p className="mt-1 text-xs leading-relaxed text-[#69727D]">
                   {result.resignationEqualization.note}
                 </p>

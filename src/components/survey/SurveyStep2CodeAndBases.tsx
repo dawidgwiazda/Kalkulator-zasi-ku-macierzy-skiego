@@ -199,10 +199,53 @@ export const SurveyStep2CodeAndBases: React.FC<SurveyStep2CodeAndBasesProps> = (
               }`}
             />
             <p className="mt-1.5 text-xs text-[#69727D]">
-              Dla {birthYear} r.: min. 60% ={' '}
-              <span className="font-mono tabular-nums">{formatPLN(yearRef.full60)}</span>
-              {' · '}limit 250% ={' '}
-              <span className="font-mono tabular-nums">{formatPLN(yearRef.max250)}</span>
+              {input.insuranceCode === '0540' ? (
+                <>
+                  Kod 05 40 (Ulga na start) wyklucza dobrowolne ubezpieczenie chorobowe (brak prawa
+                  do zasiłków).
+                </>
+              ) : input.insuranceCode === '0570' && !input.declaredAtLeast60Always ? (
+                <>
+                  Dla {birthYear} r. (05 70): min. 30% ={' '}
+                  <span className="font-mono tabular-nums">{formatPLN(yearRef.preferential30)}</span>
+                  {' · '}limit 250% ={' '}
+                  <span className="font-mono tabular-nums">{formatPLN(yearRef.max250)}</span>
+                </>
+              ) : input.insuranceCode === '0590' && !input.declaredAtLeast60Always ? (
+                <>
+                  Dla {birthYear} r. (05 90):{' '}
+                  {input.individualMinBase0590 > 0 ? (
+                    <>
+                      indywidualne min. ={' '}
+                      <span className="font-mono tabular-nums">
+                        {formatPLN(input.individualMinBase0590)}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      widełki 30%–60% (
+                      <span className="font-mono tabular-nums">
+                        {formatPLN(yearRef.preferential30)}–{formatPLN(yearRef.full60)}
+                      </span>
+                      )
+                    </>
+                  )}
+                  {' · '}limit 250% ={' '}
+                  <span className="font-mono tabular-nums">{formatPLN(yearRef.max250)}</span>
+                </>
+              ) : (
+                <>
+                  Dla {birthYear} r.
+                  {(input.insuranceCode === '0570' || input.insuranceCode === '0590') &&
+                  input.declaredAtLeast60Always
+                    ? ' (pkt 355)'
+                    : ''}
+                  : min. 60% ={' '}
+                  <span className="font-mono tabular-nums">{formatPLN(yearRef.full60)}</span>
+                  {' · '}limit 250% ={' '}
+                  <span className="font-mono tabular-nums">{formatPLN(yearRef.max250)}</span>
+                </>
+              )}
             </p>
           </div>
 
