@@ -265,6 +265,114 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
         </div>
       </section>
 
+      {/* Personalizacja nagłówka raportu PDF (zwijana) — bezpośrednio pod głównym wynikiem */}
+      {(onChangeCaseReference || onChangePreparerName) && (
+        <section
+          data-testid="pdf-personalization-section"
+          className="no-print border border-[#E1E6EF] bg-white"
+        >
+          <button
+            type="button"
+            data-testid="pdf-personalization-toggle"
+            aria-expanded={personalizationOpen}
+            onClick={() => setPersonalizationOpen((prev) => !prev)}
+            className="flex min-h-[44px] w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-[#F3F5F8]"
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              <FilePenLine className="h-4 w-4 shrink-0 text-[#0141E4]" aria-hidden="true" />
+              <span className="font-display text-xs font-semibold text-[#1C244B]">
+                Personalizacja nagłówka raportu PDF i tekstu
+              </span>
+              {hasPersonalization && (
+                <span className="border border-[#0141E4]/35 bg-[#EEF3FF] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#0141E4]">
+                  Ustawiono
+                </span>
+              )}
+            </div>
+            <ChevronDown
+              className={`h-4 w-4 shrink-0 text-[#525B66] transition-transform ${
+                personalizationOpen ? 'rotate-180' : ''
+              }`}
+              aria-hidden="true"
+            />
+          </button>
+
+          {personalizationOpen && (
+            <div className="grid grid-cols-1 gap-4 border-t border-[#E1E6EF] bg-[#F3F5F8]/60 p-4 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="pdf-case-reference"
+                  className="block text-xs font-semibold text-[#1C244B]"
+                >
+                  Symbol / sprawa (bieżąca symulacja)
+                </label>
+                <input
+                  id="pdf-case-reference"
+                  type="text"
+                  maxLength={MAX_PERSONALIZATION_LENGTH}
+                  value={caseReference}
+                  onChange={(e) => onChangeCaseReference?.(e.target.value)}
+                  placeholder="np. Anna Kowalska · sprawa 04/2026"
+                  className="mt-1.5 min-h-[40px] w-full border border-[#E1E6EF] bg-white px-3 text-xs text-[#1F242E] focus:border-[#0141E4] focus:outline-none"
+                />
+                <p className="mt-1 text-[11px] text-[#525B66]">
+                  Zapisywane w wariancie; zerowane automatycznie przy resecie lub wczytaniu przykładu.
+                </p>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="pdf-preparer-name"
+                  className="block text-xs font-semibold text-[#1C244B]"
+                >
+                  Sporządził(a) / Biuro (zapamiętywane lokalnie)
+                </label>
+                <input
+                  id="pdf-preparer-name"
+                  type="text"
+                  maxLength={MAX_PERSONALIZATION_LENGTH}
+                  value={preparerName}
+                  onChange={(e) => onChangePreparerName?.(e.target.value)}
+                  placeholder="np. Biuro Rachunkowe ABC"
+                  className="mt-1.5 min-h-[40px] w-full border border-[#E1E6EF] bg-white px-3 text-xs text-[#1F242E] focus:border-[#0141E4] focus:outline-none"
+                />
+                <p className="mt-1 text-[11px] text-[#525B66]">
+                  Zapamiętywane w przeglądarce między sesjami — nie znika przy resecie formularza.
+                </p>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Wyeksponowany termin 21 dni na wniosek o stawkę 81,5% */}
+      <section
+        data-testid="deadline-21-highlight"
+        className="flex flex-wrap items-center justify-between gap-3 border border-[#0141E4]/30 border-l-4 border-l-[#0141E4] bg-white px-4 py-3 text-xs"
+      >
+        <div className="flex items-start gap-2.5">
+          <CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-[#0141E4]" aria-hidden="true" />
+          <p className="leading-relaxed text-[#1F242E]">
+            <strong className="font-display font-semibold text-[#1C244B]">
+              Kluczowy termin na wniosek o 81,5% (21 dni po porodzie/przyjęciu):
+            </strong>{' '}
+            <span className="font-mono font-semibold text-[#0141E4]">
+              do {formatPolishDate(milestones.longApplicationDeadline)}
+            </span>{' '}
+            <span className="text-[#525B66]">
+              — po przekroczeniu terminu ZUS stosuje wariant 100% + 70% (pkt 171).
+            </span>
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => onOpenDrawer('documents')}
+          className="no-print shrink-0 text-xs font-medium text-[#0141E4] underline-offset-2 hover:underline"
+        >
+          Zobacz wszystkie terminy
+        </button>
+      </section>
+
       {/* 3 główne odnośniki do okien bocznych */}
       <section className="no-print grid grid-cols-1 gap-3 md:grid-cols-3">
         <button
@@ -278,7 +386,7 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
               <span className="block font-display text-sm font-semibold text-[#1C244B]">
                 Wzór i szczegóły podstawy ZUS
               </span>
-              <span className="mt-0.5 block text-xs text-[#69727D]">
+              <span className="mt-0.5 block text-xs text-[#525B66]">
                 Podstawa{' '}
                 <span className="font-mono tabular-nums">{formatPLN(basis.allowanceBasis)}</span> ·
                 stawka dzienna{' '}
@@ -299,8 +407,8 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
               <span className="block font-display text-sm font-semibold text-[#1C244B]">
                 Harmonogram miesiąc po miesiącu
               </span>
-              <span className="mt-0.5 block text-xs text-[#69727D]">
-                {selected.schedule.length} wypłat · brutto, PIT, dopłata 1.000 zł i netto
+              <span className="mt-0.5 block text-xs text-[#525B66]">
+                {selected.schedule.length} wypłat · brutto, PIT, dopłata 1 000 zł i netto
               </span>
             </div>
           </div>
@@ -317,7 +425,7 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
               <span className="block font-display text-sm font-semibold text-[#1C244B]">
                 Dokumenty i terminy ZUS
               </span>
-              <span className="mt-0.5 block text-xs text-[#69727D]">
+              <span className="mt-0.5 block text-xs text-[#525B66]">
                 Z-3b, ZAM{input.l4TitleEndedBeforeEvent ? ', Z-10' : ''}, termin 21 dni (
                 {formatShortPolishDate(milestones.longApplicationDeadline)})
               </span>
@@ -348,7 +456,7 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
             <h2 className="font-display text-lg font-semibold text-[#1C244B]">
               Porównanie wariantów wypłaty
             </h2>
-            <p className="mt-0.5 text-xs text-[#69727D]">
+            <p className="mt-0.5 text-xs text-[#525B66]">
               Kliknij wariant, aby przełączyć aktywny harmonogram i raport.
             </p>
           </div>
@@ -358,7 +466,7 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
               {formatPLN(Math.abs(comparison.differencePrimaryNet))}
             </span>
             {comparison.betterVariant !== 'equal' && (
-              <span className="text-[#69727D]">
+              <span className="text-[#525B66]">
                 {' '}
                 (wyższy wariant:{' '}
                 {comparison.betterVariant === 'flat815' ? '81,5%' : '100% + 70%'})
@@ -406,12 +514,12 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
                       {isActive ? 'Aktywny' : 'Wybierz'}
                     </span>
                   </div>
-                  <p className="mt-1 text-xs text-[#69727D]">{card.subtitle}</p>
+                  <p className="mt-1 text-xs text-[#525B66]">{card.subtitle}</p>
                 </div>
 
                 <dl className="mt-4 space-y-1.5 border-t border-[#E1E6EF] pt-3 text-xs">
                   <div className="flex justify-between gap-2">
-                    <dt className="text-[#69727D]">
+                    <dt className="text-[#525B66]">
                       {card.key === 'flat815'
                         ? 'Miesięcznie netto (30 dni · 81,5%)'
                         : 'Macierzyński netto (30 dni · 100%)'}
@@ -421,7 +529,7 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
                     </dd>
                   </div>
                   <div className="flex justify-between gap-2">
-                    <dt className="text-[#69727D]">
+                    <dt className="text-[#525B66]">
                       {card.key === 'flat815'
                         ? 'Rodzicielski netto (30 dni · 81,5%)'
                         : 'Rodzicielski netto (30 dni · 70%)'}
@@ -455,7 +563,7 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
             <h2 className="font-display text-lg font-semibold text-[#1C244B]">
               Wypłata w zależności od długości miesiąca (28–31 dni)
             </h2>
-            <p className="mt-0.5 text-xs text-[#69727D]">
+            <p className="mt-0.5 text-xs text-[#525B66]">
               ZUS nalicza zasiłek za każdy dzień kalendarzowy miesiąca — dlatego kwota przelewu
               zależy od tego, czy miesiąc ma 28, 29, 30 czy 31 dni.
             </p>
@@ -477,7 +585,7 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
               <div data-testid={testId} className="border border-[#E1E6EF] bg-white">
                 <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[#E1E6EF] bg-[#F3F5F8] px-4 py-2.5">
                   <h3 className="font-display text-sm font-semibold text-[#1C244B]">{title}</h3>
-                  <span className="text-xs text-[#69727D]">
+                  <span className="text-xs text-[#525B66]">
                     Stawka dzienna brutto:{' '}
                     <span className="font-mono font-medium tabular-nums text-[#1C244B]">
                       {formatPLN(dailyGross)}
@@ -487,7 +595,7 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
                 <div className="overflow-x-auto">
                   <table className="w-full border-collapse text-xs">
                     <thead>
-                      <tr className="border-b border-[#E1E6EF] text-[#69727D]">
+                      <tr className="border-b border-[#E1E6EF] text-[#525B66]">
                         <th scope="col" className="px-4 py-2.5 text-left font-medium">
                           Długość miesiąca
                         </th>
@@ -515,12 +623,12 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
                         >
                           <td className="px-4 py-2.5">
                             <span className="font-medium text-[#1C244B]">{row.label}</span>
-                            <span className="ml-2 text-[#69727D]">{row.monthsNote}</span>
+                            <span className="ml-2 text-[#525B66]">{row.monthsNote}</span>
                           </td>
                           <td className="px-3 py-2.5 text-right font-mono tabular-nums whitespace-nowrap text-[#1F242E]">
                             {formatPLN(row.gross)}
                           </td>
-                          <td className="px-3 py-2.5 text-right font-mono tabular-nums whitespace-nowrap text-[#69727D]">
+                          <td className="px-3 py-2.5 text-right font-mono tabular-nums whitespace-nowrap text-[#525B66]">
                             {row.pit > 0 ? `−${formatPLN(row.pit)}` : formatPLN(0)}
                           </td>
                           {hasTopUp && (
@@ -582,7 +690,7 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
             <h2 className="font-display text-lg font-semibold text-[#1C244B]">
               Podsumowanie sumy za cały okres urlopu
             </h2>
-            <p className="mt-0.5 text-xs text-[#69727D]">
+            <p className="mt-0.5 text-xs text-[#525B66]">
               Łączne kwoty z pełnego harmonogramu wypłat dla aktywnego wariantu ({activeShortLabel})
               — rozbicie na urlop macierzyński, rodzicielski i sumę całości.
             </p>
@@ -613,7 +721,7 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
             <div className="mt-4 overflow-x-auto border border-[#E1E6EF]">
               <table className="w-full border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-[#E1E6EF] bg-[#F3F5F8] text-[#69727D]">
+                  <tr className="border-b border-[#E1E6EF] bg-[#F3F5F8] text-[#525B66]">
                     <th scope="col" className="px-4 py-2.5 text-left font-medium">
                       Etap urlopu
                     </th>
@@ -640,15 +748,15 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
                   <tr className="bg-white">
                     <td className="px-4 py-3">
                       <span className="font-medium text-[#1C244B]">{maternityLabel}</span>
-                      <span className="ml-2 text-[#69727D]">stawka {phase1Pct}</span>
+                      <span className="ml-2 text-[#525B66]">stawka {phase1Pct}</span>
                     </td>
-                    <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-[#69727D]">
+                    <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-[#525B66]">
                       {maternity.weeks} tyg. ({maternity.days} dni)
                     </td>
                     <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-[#1F242E]">
                       {formatPLN(maternity.gross)}
                     </td>
-                    <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-[#69727D]">
+                    <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-[#525B66]">
                       {maternity.pit > 0 ? `−${formatPLN(maternity.pit)}` : formatPLN(0)}
                     </td>
                     {hasAnyTopUp && (
@@ -664,15 +772,15 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
                   <tr className="bg-white">
                     <td className="px-4 py-3">
                       <span className="font-medium text-[#1C244B]">Urlop rodzicielski</span>
-                      <span className="ml-2 text-[#69727D]">stawka {phase2Pct}</span>
+                      <span className="ml-2 text-[#525B66]">stawka {phase2Pct}</span>
                     </td>
-                    <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-[#69727D]">
+                    <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-[#525B66]">
                       {parental.weeks} tyg. ({parental.days} dni)
                     </td>
                     <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-[#1F242E]">
                       {formatPLN(parental.gross)}
                     </td>
-                    <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-[#69727D]">
+                    <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-[#525B66]">
                       {parental.pit > 0 ? `−${formatPLN(parental.pit)}` : formatPLN(0)}
                     </td>
                     {hasAnyTopUp && (
@@ -713,15 +821,15 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
                           <span className="font-medium text-[#1C244B]">
                             9 tyg. drugiego rodzica
                           </span>
-                          <span className="ml-2 text-[#69727D]">stawka 70% (pkt 170)</span>
+                          <span className="ml-2 text-[#525B66]">stawka 70% (pkt 170)</span>
                         </td>
-                        <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-[#69727D]">
+                        <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-[#525B66]">
                           {secondParent.weeks} tyg. ({secondParent.days} dni)
                         </td>
                         <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-[#1F242E]">
                           {formatPLN(secondParent.gross)}
                         </td>
-                        <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-[#69727D]">
+                        <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-[#525B66]">
                           {secondParent.pit > 0 ? `−${formatPLN(secondParent.pit)}` : formatPLN(0)}
                         </td>
                         {hasAnyTopUp && (
@@ -769,7 +877,7 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
         </h2>
         <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="border border-[#E1E6EF] bg-[#F3F5F8] p-3.5">
-            <p className="text-xs text-[#69727D]">
+            <p className="text-xs text-[#525B66]">
               Urlop macierzyński ({durations.maternityWeeks} tyg. · {durations.maternityDays} dni)
             </p>
             <p className="mt-1 font-mono text-xs font-semibold text-[#1C244B]">
@@ -779,14 +887,14 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
           </div>
 
           <div className="border border-[#E1E6EF] bg-[#F3F5F8] p-3.5">
-            <p className="text-xs text-[#69727D]">Termin na wniosek o 81,5% (21 dni)</p>
+            <p className="text-xs text-[#525B66]">Termin na wniosek o 81,5% (21 dni)</p>
             <p className="mt-1 font-mono text-xs font-semibold text-[#0141E4]">
               do {formatPolishDate(milestones.longApplicationDeadline)}
             </p>
           </div>
 
           <div className="border border-[#E1E6EF] bg-[#F3F5F8] p-3.5">
-            <p className="text-xs text-[#69727D]">
+            <p className="text-xs text-[#525B66]">
               Urlop rodzicielski ({durations.primaryParentalWeeks} tyg. ·{' '}
               {durations.primaryParentalDays} dni)
             </p>
@@ -797,7 +905,7 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
           </div>
 
           <div className="border border-[#E1E6EF] bg-[#F3F5F8] p-3.5">
-            <p className="text-xs text-[#69727D]">Powrót do działalności (po urlopie)</p>
+            <p className="text-xs text-[#525B66]">Powrót do działalności (po urlopie)</p>
             <p className="mt-1 font-mono text-xs font-semibold text-[#1C244B]">
               {formatPolishDate(milestones.returnToWorkDate)}
             </p>
@@ -817,7 +925,7 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
                 <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-[#0141E4]">
                   {formatPLN(selected.secondParentMonthlyNet30)} / 30 dni
                 </p>
-                <p className="mt-1 text-xs text-[#69727D]">
+                <p className="mt-1 text-xs text-[#525B66]">
                   {milestones.secondParentStart && milestones.secondParentEnd
                     ? `${formatShortPolishDate(milestones.secondParentStart)} – ${formatShortPolishDate(milestones.secondParentEnd)} · `
                     : ''}
@@ -851,7 +959,7 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
                     {formatPLN(result.resignationEqualization.topUpReconciliationDeduction)}
                   </p>
                 )}
-                <p className="mt-1 text-xs leading-relaxed text-[#69727D]">
+                <p className="mt-1 text-xs leading-relaxed text-[#525B66]">
                   {result.resignationEqualization.note}
                 </p>
               </div>
@@ -865,9 +973,9 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
                 <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-[#0141E4]">
                   {formatPLN(result.paternity2Weeks.net14Days)} za 14 dni
                 </p>
-                <p className="mt-1 text-xs leading-relaxed text-[#69727D]">
+                <p className="mt-1 text-xs leading-relaxed text-[#525B66]">
                   Brutto {formatPLN(result.paternity2Weeks.gross14Days)} · PIT −
-                  {formatPLN(result.paternity2Weeks.pit14Days)} · bez dopłaty 1.000 zł (pkt 186).
+                  {formatPLN(result.paternity2Weeks.pit14Days)} · bez dopłaty 1 000 zł (pkt 186).
                 </p>
               </div>
             )}
@@ -902,7 +1010,7 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
             przekracza 1&nbsp;000&nbsp;zł — kwoty świadczenia rodzicielskiego).
           </li>
         </ul>
-        <p className="mt-3 border-t border-[#E1E6EF] pt-2.5 text-xs leading-relaxed text-[#69727D]">
+        <p className="mt-3 border-t border-[#E1E6EF] pt-2.5 text-xs leading-relaxed text-[#525B66]">
           <strong className="font-semibold text-[#1C244B]">
             Uzupełniający urlop macierzyński (od 19 marca 2025 r.):
           </strong>{' '}
@@ -911,86 +1019,6 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
           automatycznie.
         </p>
       </section>
-
-      {/* Personalizacja nagłówka raportu PDF (zwijana) */}
-      {(onChangeCaseReference || onChangePreparerName) && (
-        <section
-          data-testid="pdf-personalization-section"
-          className="no-print border border-[#E1E6EF] bg-white"
-        >
-          <button
-            type="button"
-            data-testid="pdf-personalization-toggle"
-            aria-expanded={personalizationOpen}
-            onClick={() => setPersonalizationOpen((prev) => !prev)}
-            className="flex min-h-[44px] w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-[#F3F5F8]"
-          >
-            <div className="flex min-w-0 items-center gap-2">
-              <FilePenLine className="h-4 w-4 shrink-0 text-[#0141E4]" aria-hidden="true" />
-              <span className="font-display text-xs font-semibold text-[#1C244B]">
-                Personalizacja nagłówka raportu PDF i tekstu
-              </span>
-              {hasPersonalization && (
-                <span className="border border-[#0141E4]/35 bg-[#EEF3FF] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#0141E4]">
-                  Ustawiono
-                </span>
-              )}
-            </div>
-            <ChevronDown
-              className={`h-4 w-4 shrink-0 text-[#69727D] transition-transform ${
-                personalizationOpen ? 'rotate-180' : ''
-              }`}
-              aria-hidden="true"
-            />
-          </button>
-
-          {personalizationOpen && (
-            <div className="grid grid-cols-1 gap-4 border-t border-[#E1E6EF] bg-[#F3F5F8]/60 p-4 sm:grid-cols-2">
-              <div>
-                <label
-                  htmlFor="pdf-case-reference"
-                  className="block text-xs font-semibold text-[#1C244B]"
-                >
-                  Symbol / sprawa (bieżąca symulacja)
-                </label>
-                <input
-                  id="pdf-case-reference"
-                  type="text"
-                  maxLength={MAX_PERSONALIZATION_LENGTH}
-                  value={caseReference}
-                  onChange={(e) => onChangeCaseReference?.(e.target.value)}
-                  placeholder="np. Anna Kowalska · sprawa 04/2026"
-                  className="mt-1.5 min-h-[40px] w-full border border-[#E1E6EF] bg-white px-3 text-xs text-[#1F242E] focus:border-[#0141E4] focus:outline-none"
-                />
-                <p className="mt-1 text-[11px] text-[#69727D]">
-                  Zapisywane w wariancie; zerowane automatycznie przy resecie lub wczytaniu przykładu.
-                </p>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="pdf-preparer-name"
-                  className="block text-xs font-semibold text-[#1C244B]"
-                >
-                  Sporządził(a) / Biuro (zapamiętywane lokalnie)
-                </label>
-                <input
-                  id="pdf-preparer-name"
-                  type="text"
-                  maxLength={MAX_PERSONALIZATION_LENGTH}
-                  value={preparerName}
-                  onChange={(e) => onChangePreparerName?.(e.target.value)}
-                  placeholder="np. Biuro Rachunkowe ABC"
-                  className="mt-1.5 min-h-[40px] w-full border border-[#E1E6EF] bg-white px-3 text-xs text-[#1F242E] focus:border-[#0141E4] focus:outline-none"
-                />
-                <p className="mt-1 text-[11px] text-[#69727D]">
-                  Zapamiętywane w przeglądarce między sesjami — nie znika przy resecie formularza.
-                </p>
-              </div>
-            </div>
-          )}
-        </section>
-      )}
 
       {/* Pasek akcji: szybkie poprawki, kopiowanie, druk */}
       <section className="no-print flex flex-wrap items-center justify-between gap-3 border border-[#E1E6EF] bg-[#F3F5F8] p-4">
@@ -1015,7 +1043,7 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
               className={`border px-1.5 py-0.5 font-mono text-[11px] font-semibold ${
                 drawerCounts.specialCases > 0
                   ? 'border-[#0141E4]/35 bg-[#EEF3FF] text-[#0141E4]'
-                  : 'border-[#E1E6EF] bg-[#F3F5F8] text-[#69727D]'
+                  : 'border-[#E1E6EF] bg-[#F3F5F8] text-[#525B66]'
               }`}
             >
               {formatDrawerExceptionLabel(drawerCounts.specialCases)}
@@ -1032,7 +1060,7 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
               className={`border px-1.5 py-0.5 font-mono text-[11px] font-semibold ${
                 drawerCounts.leaveTax > 0
                   ? 'border-[#0141E4]/35 bg-[#EEF3FF] text-[#0141E4]'
-                  : 'border-[#E1E6EF] bg-[#F3F5F8] text-[#69727D]'
+                  : 'border-[#E1E6EF] bg-[#F3F5F8] text-[#525B66]'
               }`}
             >
               {formatDrawerExceptionLabel(drawerCounts.leaveTax)}
@@ -1068,6 +1096,18 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
           </button>
         </div>
       </section>
+
+      {/* Nota informacyjna / zastrzeżenie prawne */}
+      <p
+        data-testid="step4-legal-disclaimer"
+        className="border border-[#E1E6EF] bg-white px-4 py-3 text-[11px] leading-relaxed text-[#525B66]"
+      >
+        <strong className="font-semibold text-[#1C244B]">Zastrzeżenie informacyjne:</strong>{' '}
+        Kalkulacja ma charakter symulacji pomocniczej sporządzonej zgodnie z Komentarzem ZUS do
+        ustawy zasiłkowej (sierpień 2023 r.) na podstawie danych wprowadzonych przez użytkownika.
+        Wiążącą wysokość świadczenia ustala Zakład Ubezpieczeń Społecznych na podstawie rozliczeń na
+        indywidualnym koncie płatnika i złożonych dokumentów (Z-3b).
+      </p>
     </div>
   );
 };

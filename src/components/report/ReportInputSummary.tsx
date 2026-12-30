@@ -29,7 +29,7 @@ const GAP_TYPE_LABELS: Record<GapType, string> = {
   holiday_or_sunday_only:
     'Przerwa obejmująca wyłącznie niedzielę lub dzień ustawowo wolny od pracy (pkt 341 — ciągłość zachowana)',
   within_30_same_title:
-    'Przerwa ≤ 30 dni w tym samym tytule JDG (pkt 357 — przerwanie ciągłości podstawy przy braku zmiany tytułu)',
+    'Przerwa ≤ 30 dni w tym samym tytule JDG — wyłączenie na wniosek przy trwającej firmie (pkt 357 — ciągłość podstawy zachowana, uwzględniany przychód sprzed i po przerwie po upływie min. 1 pełnego miesiąca)',
   over_30_or_title_ended:
     'Przerwa > 30 dni w analizowanym okresie (w tym zawieszenie lub zamknięcie JDG z przerwą > 30 dni — nowy bieg wyczekiwania i stażu podstawy, pkt 13, 341, 357)',
 };
@@ -181,7 +181,8 @@ export const ReportInputSummary: React.FC<ReportInputSummaryProps> = ({
   if (input.zaZyciem) {
     activeSpecialCases.push({
       title: 'Zaświadczenie z ustawy „Za życiem” (pkt 130, 133)',
-      detail: 'Wydłużony wymiar urlopu rodzicielskiego (65 tyg. na 1 dziecko lub 67 tyg. przy porodzie mnogim).',
+      detail:
+        'Wydłużony wymiar urlopu rodzicielskiego (65 tyg. na 1 dziecko, 67 tyg. przy porodzie mnogim lub 62 tyg. przy przyjęciu dziecka przed granicą wieku).',
     });
   }
   if (input.resignFullParental) {
@@ -262,7 +263,7 @@ export const ReportInputSummary: React.FC<ReportInputSummaryProps> = ({
 
         {input.contributionPeriods.length > 0 && (
           <div className="mt-2 print-avoid-break">
-            <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[#69727D]">
+            <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[#525B66]">
               Zdefiniowane okresy opłacania składek ({input.contributionPeriods.length})
             </p>
             <table className="w-full border-collapse border border-[#CBD5E1] text-[10px]">
@@ -300,7 +301,7 @@ export const ReportInputSummary: React.FC<ReportInputSummaryProps> = ({
                     <td className="px-2 py-1 text-right font-mono tabular-nums text-[#1F242E]">
                       {period.hasSickness ? formatPLN(period.baseAmount) : '—'}
                     </td>
-                    <td className="px-2 py-1 text-right font-mono tabular-nums text-[#69727D]">
+                    <td className="px-2 py-1 text-right font-mono tabular-nums text-[#525B66]">
                       {formatPLN(period.minStatutoryBase)}
                     </td>
                   </tr>
@@ -311,7 +312,7 @@ export const ReportInputSummary: React.FC<ReportInputSummaryProps> = ({
         )}
 
         <div className="mt-2.5">
-          <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[#69727D]">
+          <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[#525B66]">
             Tabela 12 miesięcy poprzedzających miesiąc zdarzenia (odliczenie 13,71% · pkt 339–355)
           </p>
           <table className="w-full border-collapse border border-[#CBD5E1] text-[10px]">
@@ -352,7 +353,7 @@ export const ReportInputSummary: React.FC<ReportInputSummaryProps> = ({
                 return (
                   <tr
                     key={entry.monthKey}
-                    className={entry.hasSickness ? 'bg-white' : 'bg-[#F8FAFC] text-[#69727D]'}
+                    className={entry.hasSickness ? 'bg-white' : 'bg-[#F8FAFC] text-[#525B66]'}
                   >
                     <td className="px-2 py-1 font-medium text-[#1C244B]">
                       {idx + 1}. {entry.fullLabel}
@@ -369,7 +370,7 @@ export const ReportInputSummary: React.FC<ReportInputSummaryProps> = ({
                     <td className="px-2 py-1 text-right font-mono tabular-nums whitespace-nowrap">
                       {entry.hasSickness ? formatPLN(entry.baseAmount) : '—'}
                     </td>
-                    <td className="px-2 py-1 text-right font-mono tabular-nums whitespace-nowrap text-[#69727D]">
+                    <td className="px-2 py-1 text-right font-mono tabular-nums whitespace-nowrap text-[#525B66]">
                       {formatPLN(entry.minStatutoryBase)}
                     </td>
                     <td className="px-2 py-1 text-right font-mono font-semibold tabular-nums whitespace-nowrap text-[#1C244B]">

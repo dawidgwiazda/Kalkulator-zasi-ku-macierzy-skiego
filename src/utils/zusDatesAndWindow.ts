@@ -2,6 +2,7 @@ import {
   INSURANCE_CODE_META,
   getDefaultMinBaseForCode,
   getEffectiveStatutoryParams,
+  getLatestConfiguredYear,
   round2,
   type ContributionPeriod,
   type InsuranceCode,
@@ -314,7 +315,10 @@ export function syncContributionPeriods(
       const matchedOldMin =
         period.hasSickness && oldMin > 0 && Math.abs(period.baseAmount - oldMin) < 0.01;
       nextFrom = floorMonth;
-      const newYear = Number(floorMonth.slice(0, 4)) || Number(windowEnd.slice(0, 4)) || 2026;
+      const newYear =
+        Number(floorMonth.slice(0, 4)) ||
+        Number(windowEnd.slice(0, 4)) ||
+        getLatestConfiguredYear();
       nextMin = getDefaultMinBaseForCode(period.code, newYear, {
         declaredAtLeast60Always: options.declaredAtLeast60Always,
         individualMinBase0590: options.individualMinBase0590,
@@ -346,7 +350,10 @@ export function syncContributionPeriods(
         const oldMin = first.minStatutoryBase;
         const matchedOldMin =
           first.hasSickness && oldMin > 0 && Math.abs(first.baseAmount - oldMin) < 0.01;
-        const newYear = Number(firstFloor.slice(0, 4)) || Number(windowEnd.slice(0, 4)) || 2026;
+        const newYear =
+          Number(firstFloor.slice(0, 4)) ||
+          Number(windowEnd.slice(0, 4)) ||
+          getLatestConfiguredYear();
         const newMin = getDefaultMinBaseForCode(first.code, newYear, {
           declaredAtLeast60Always: options.declaredAtLeast60Always,
           individualMinBase0590: options.individualMinBase0590,
@@ -378,7 +385,10 @@ export function syncContributionPeriods(
     const activeSickness = allows && options.hasVoluntarySickness;
     const startMonth = (activeSickness ? minSicknessMonth : minJdgMonth) || windowStart;
     const endMonth = windowEnd >= startMonth ? windowEnd : startMonth;
-    const startYear = Number(startMonth.slice(0, 4)) || Number(windowEnd.slice(0, 4)) || 2026;
+    const startYear =
+      Number(startMonth.slice(0, 4)) ||
+      Number(windowEnd.slice(0, 4)) ||
+      getLatestConfiguredYear();
     const minBase = getDefaultMinBaseForCode(options.insuranceCode, startYear, {
       declaredAtLeast60Always: options.declaredAtLeast60Always,
       individualMinBase0590: options.individualMinBase0590,

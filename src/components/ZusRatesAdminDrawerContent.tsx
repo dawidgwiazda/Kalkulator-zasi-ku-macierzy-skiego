@@ -237,6 +237,14 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
     [effectiveCaps, overrides]
   );
 
+  const minConfiguredYear =
+    annualRows[annualRows.length - 1]?.year ?? 2023;
+  const maxConfiguredYear =
+    annualRows[0]?.year ?? getLatestConfiguredYear();
+  const latestQuarterShortLabel =
+    quarterRows[0]?.entry.periodLabel.split(' (')[0] ?? quarterRows[0]?.quarterKey ?? '—';
+  const showSourceColumn = isUnlocked || hasLocalOverrides;
+
   const hasUnsavedAnnualDraft =
     annualPref30.trim().length > 0 ||
     annualFull60.trim().length > 0 ||
@@ -323,8 +331,19 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
     const p30 = parseDecimalInput(annualPref30);
     const f60 = parseDecimalInput(annualFull60);
     const m250 = parseDecimalInput(annualMax250);
-    if (!Number.isFinite(p30) || p30 <= 0 || !Number.isFinite(f60) || f60 <= 0 || !Number.isFinite(m250) || m250 <= 0) {
+    if (
+      !Number.isFinite(p30) ||
+      p30 <= 0 ||
+      !Number.isFinite(f60) ||
+      f60 <= 0 ||
+      !Number.isFinite(m250) ||
+      m250 <= 0
+    ) {
       setAnnualError('Wszystkie trzy podstawy (30%, 60%, 250%) muszą być dodatnimi kwotami w zł.');
+      return;
+    }
+    if (p30 > 1_000_000 || f60 > 1_000_000 || m250 > 1_000_000) {
+      setAnnualError('Kwoty podstaw nie mogą przekraczać 1 000 000 zł.');
       return;
     }
     if (!(p30 < f60 && f60 < m250)) {
@@ -392,6 +411,10 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
     const amt = parseDecimalInput(quarterAmount);
     if (!Number.isFinite(amt) || amt <= 0) {
       setQuarterError('Wpisz dodatnią kwotę 100% przeciętnego wynagrodzenia GUS w zł.');
+      return;
+    }
+    if (amt > 1_000_000) {
+      setQuarterError('Kwota przeciętnego wynagrodzenia GUS nie może przekraczać 1 000 000 zł.');
       return;
     }
     const qKey = `${yr}-Q${quarterNum}`;
@@ -554,7 +577,7 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
       className={`inline-block border px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide ${
         isLocal
           ? 'border-[#0141E4]/40 bg-[#EEF3FF] text-[#0141E4]'
-          : 'border-[#E1E6EF] bg-[#F3F5F8] text-[#69727D]'
+          : 'border-[#E1E6EF] bg-[#F3F5F8] text-[#525B66]'
       }`}
     >
       {isLocal ? 'Lokalne' : 'Wbudowane'}
@@ -563,6 +586,26 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
 
   return (
     <div className="space-y-6 text-sm text-[#1F242E]">
+      {/* Pasek aktualności wskaźników ZUS/GUS */}
+      <div
+        data-testid="rates-freshness-bar"
+        className="flex flex-wrap items-center justify-between gap-2 border border-[#E1E6EF] bg-[#F3F5F8] px-3.5 py-2.5 text-xs text-[#1C244B]"
+      >
+        <span>
+          Zakres stawek ZUS:{' '}
+          <strong className="font-mono tabular-nums">
+            {minConfiguredYear}–{maxConfiguredYear}
+          </strong>
+          {' · '}Ostatni kwartał GUS:{' '}
+          <strong className="font-semibold">{latestQuarterShortLabel}</strong>
+        </span>
+        {hasLocalOverrides && (
+          <span className="border border-[#0141E4]/35 bg-[#EEF3FF] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#0141E4]">
+            Aktywne nadpisania lokalne
+          </span>
+        )}
+      </div>
+
       {/* Tryb odblokowany — baner administratora */}
       {isUnlocked && (
         <div className="border border-[#0141E4]/35 bg-[#EEF3FF] p-4">
@@ -600,12 +643,66 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
           <h3 className="font-display text-sm font-semibold text-[#1C244B]">
             1. Stawki roczne ZUS (podstawy wymiaru)
           </h3>
-          <span className="font-mono text-[11px] text-[#69727D]">
+          <span className="font-mono text-[11px] text-[#525B66]">
             {annualRows.length} roczników
           </span>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Karty mobilne (sm:hidden) */}
+        <div className="space-y-2.5 sm:hidden" data-testid="annual-rates-mobile-cards">
+          {annualRows.map(({ year, bases, isLocal }) => (
+            <article key={year} className="border border-[#E1E6EF] bg-[#F8FAFC] p-3 text-xs">
+              <div className="flex items-center justify-between gap-2 border-b border-[#E1E6EF] pb-2">
+                <span className="font-mono text-sm font-semibold text-[#1C244B]">Rok {year}</span>
+                {showSourceColumn && sourceBadge(isLocal)}
+              </div>
+              <dl className="mt-2 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="text-[#525B66]">30% [05 70]</dt>
+                  <dd className="font-mono font-medium tabular-nums text-[#1F242E]">
+                    {formatPLN(bases.preferential30)}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="text-[#525B66]">60% [05 10 / 05 11]</dt>
+                  <dd className="font-mono font-medium tabular-nums text-[#1F242E]">
+                    {formatPLN(bases.full60)}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="text-[#525B66]">Limit 250%</dt>
+                  <dd className="font-mono font-semibold tabular-nums text-[#1C244B]">
+                    {formatPLN(bases.max250)}
+                  </dd>
+                </div>
+              </dl>
+              {isUnlocked && (
+                <div className="mt-2.5 flex items-center gap-2 border-t border-[#E1E6EF] pt-2">
+                  <button
+                    type="button"
+                    onClick={() => handleEditAnnualRow(year)}
+                    className="inline-flex min-h-[36px] items-center gap-1 border border-[#E1E6EF] bg-white px-2.5 py-1 text-[11px] font-medium text-[#1C244B] hover:border-[#0141E4] hover:text-[#0141E4]"
+                  >
+                    <Pencil className="h-3 w-3" aria-hidden="true" />
+                    Edytuj
+                  </button>
+                  {isLocal && (
+                    <button
+                      type="button"
+                      onClick={() => handleRevertAnnualRow(year)}
+                      className="inline-flex min-h-[36px] items-center gap-1 border border-red-200 bg-white px-2.5 py-1 text-[11px] font-medium text-red-700 hover:border-red-600"
+                    >
+                      Cofnij
+                    </button>
+                  )}
+                </div>
+              )}
+            </article>
+          ))}
+        </div>
+
+        {/* Tabela desktopowa (hidden sm:block) */}
+        <div className="hidden overflow-x-auto sm:block">
           <table className="w-full border-collapse text-left text-xs">
             <thead>
               <tr className="border-b border-[#E1E6EF] bg-[#F3F5F8] text-[#1C244B]">
@@ -615,7 +712,9 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
                   60% [05 10 / 05 11]
                 </th>
                 <th className="px-2.5 py-2 text-right font-display font-semibold">Limit 250%</th>
-                <th className="px-2.5 py-2 font-display font-semibold">Źródło</th>
+                {showSourceColumn && (
+                  <th className="px-2.5 py-2 font-display font-semibold">Źródło</th>
+                )}
                 {isUnlocked && (
                   <th className="px-2.5 py-2 text-right font-display font-semibold">Akcje</th>
                 )}
@@ -634,7 +733,7 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
                   <td className="px-2.5 py-2 text-right font-mono tabular-nums">
                     {formatPLN(bases.max250)}
                   </td>
-                  <td className="px-2.5 py-2">{sourceBadge(isLocal)}</td>
+                  {showSourceColumn && <td className="px-2.5 py-2">{sourceBadge(isLocal)}</td>}
                   {isUnlocked && (
                     <td className="px-2.5 py-2 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-1.5">
@@ -770,19 +869,64 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
           <h3 className="font-display text-sm font-semibold text-[#1C244B]">
             2. Limity kwartalne GUS — L4 po ustaniu JDG (pkt 348)
           </h3>
-          <span className="font-mono text-[11px] text-[#69727D]">
+          <span className="font-mono text-[11px] text-[#525B66]">
             {quarterRows.length} kwartałów
           </span>
         </div>
 
-        <div className="max-h-72 overflow-y-auto overflow-x-auto border border-[#E1E6EF]">
+        {/* Karty mobilne (sm:hidden) */}
+        <div
+          className="max-h-72 space-y-2 overflow-y-auto sm:hidden"
+          data-testid="quarter-rates-mobile-cards"
+        >
+          {quarterRows.map(({ quarterKey, entry, isLocal }) => (
+            <article key={quarterKey} className="border border-[#E1E6EF] bg-[#F8FAFC] p-3 text-xs">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="font-mono font-semibold text-[#1C244B]">{quarterKey}</span>
+                <span className="font-mono font-semibold tabular-nums text-[#0141E4]">
+                  {formatPLN(entry.amount)}
+                </span>
+              </div>
+              <div className="mt-1 flex flex-wrap items-center justify-between gap-1.5">
+                <span className="text-[11px] text-[#525B66]">{entry.periodLabel}</span>
+                {showSourceColumn && sourceBadge(isLocal)}
+              </div>
+              {isUnlocked && (
+                <div className="mt-2 flex items-center gap-2 border-t border-[#E1E6EF] pt-2">
+                  <button
+                    type="button"
+                    onClick={() => handleEditQuarterRow(quarterKey)}
+                    className="inline-flex min-h-[36px] items-center gap-1 border border-[#E1E6EF] bg-white px-2.5 py-1 text-[11px] font-medium text-[#1C244B] hover:border-[#0141E4] hover:text-[#0141E4]"
+                  >
+                    <Pencil className="h-3 w-3" aria-hidden="true" />
+                    Edytuj
+                  </button>
+                  {isLocal && (
+                    <button
+                      type="button"
+                      onClick={() => handleRevertQuarterRow(quarterKey)}
+                      className="inline-flex min-h-[36px] items-center gap-1 border border-red-200 bg-white px-2.5 py-1 text-[11px] font-medium text-red-700 hover:border-red-600"
+                    >
+                      Cofnij
+                    </button>
+                  )}
+                </div>
+              )}
+            </article>
+          ))}
+        </div>
+
+        {/* Tabela desktopowa (hidden sm:block) */}
+        <div className="hidden max-h-72 overflow-x-auto overflow-y-auto border border-[#E1E6EF] sm:block">
           <table className="w-full border-collapse text-left text-xs">
             <thead className="sticky top-0 bg-[#F3F5F8]">
               <tr className="border-b border-[#E1E6EF] text-[#1C244B]">
                 <th className="px-2.5 py-2 font-display font-semibold">Kwartał</th>
                 <th className="px-2.5 py-2 font-display font-semibold">Okres w ZUS</th>
                 <th className="px-2.5 py-2 text-right font-display font-semibold">Kwota 100%</th>
-                <th className="px-2.5 py-2 font-display font-semibold">Źródło</th>
+                {showSourceColumn && (
+                  <th className="px-2.5 py-2 font-display font-semibold">Źródło</th>
+                )}
                 {isUnlocked && (
                   <th className="px-2.5 py-2 text-right font-display font-semibold">Akcje</th>
                 )}
@@ -798,7 +942,7 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
                   <td className="px-2.5 py-2 text-right font-mono tabular-nums">
                     {formatPLN(entry.amount)}
                   </td>
-                  <td className="px-2.5 py-2">{sourceBadge(isLocal)}</td>
+                  {showSourceColumn && <td className="px-2.5 py-2">{sourceBadge(isLocal)}</td>}
                   {isUnlocked && (
                     <td className="px-2.5 py-2 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-1.5">
@@ -883,7 +1027,7 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
               </div>
             </div>
 
-            <p className="text-[11px] text-[#69727D]">
+            <p className="text-[11px] text-[#525B66]">
               Okres obowiązywania w ZUS:{' '}
               <strong className="font-medium text-[#1C244B]">{liveQuarterLabel}</strong>
             </p>
@@ -917,7 +1061,7 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
           <h3 className="font-display text-sm font-semibold text-[#1C244B]">
             3. Parametry ustawowe (ustawa zasiłkowa)
           </h3>
-          <span className="font-mono text-[11px] text-[#69727D]">
+          <span className="font-mono text-[11px] text-[#525B66]">
             {STATUTORY_PARAM_META.length} parametrów
           </span>
         </div>
@@ -928,7 +1072,9 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
               <tr className="border-b border-[#E1E6EF] bg-[#F3F5F8] text-[#1C244B]">
                 <th className="px-2.5 py-2 font-display font-semibold">Parametr</th>
                 <th className="px-2.5 py-2 text-right font-display font-semibold">Wartość</th>
-                <th className="px-2.5 py-2 font-display font-semibold">Źródło</th>
+                {showSourceColumn && (
+                  <th className="px-2.5 py-2 font-display font-semibold">Źródło</th>
+                )}
                 {isUnlocked && (
                   <th className="px-2.5 py-2 text-right font-display font-semibold">Akcja</th>
                 )}
@@ -941,14 +1087,14 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
                   <tr key={meta.key} className="hover:bg-[#F8FAFC]">
                     <td className="px-2.5 py-2 text-[#1F242E]">
                       <span className="block font-medium text-[#1C244B]">{meta.label}</span>
-                      <span className="font-mono text-[10px] text-[#69727D]">
+                      <span className="font-mono text-[10px] text-[#525B66]">
                         {meta.commentaryRef}
                       </span>
                     </td>
                     <td className="px-2.5 py-2 text-right font-mono font-semibold tabular-nums text-[#1C244B]">
                       {formatStatutoryDisplayValue(meta, effectiveStatutory[meta.key])}
                     </td>
-                    <td className="px-2.5 py-2">{sourceBadge(isLocal)}</td>
+                    {showSourceColumn && <td className="px-2.5 py-2">{sourceBadge(isLocal)}</td>}
                     {isUnlocked && (
                       <td className="px-2.5 py-2 text-right whitespace-nowrap">
                         {isLocal ? (
@@ -960,7 +1106,7 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
                             Cofnij
                           </button>
                         ) : (
-                          <span className="text-[11px] text-[#69727D]">—</span>
+                          <span className="text-[11px] text-[#525B66]">—</span>
                         )}
                       </td>
                     )}
@@ -992,7 +1138,7 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
                 onSubmit={handleSaveStatutory}
                 className="mt-2 space-y-3 border border-[#E1E6EF] bg-[#F3F5F8] p-3.5"
               >
-                <p className="text-[11px] leading-relaxed text-[#69727D]">
+                <p className="text-[11px] leading-relaxed text-[#525B66]">
                   Edytuj wyłącznie w przypadku oficjalnej nowelizacji ustawy zasiłkowej. Stawki
                   procentowe wpisuj w procentach (np. <code className="font-mono">13,71</code>,{' '}
                   <code className="font-mono">81,5</code>, <code className="font-mono">70</code>).
@@ -1055,10 +1201,10 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
               Aktualizacja stawek (tylko administrator)
             </h3>
           </div>
-          <p className="text-xs leading-relaxed text-[#69727D]">
+          <p className="text-xs leading-relaxed text-[#525B66]">
             Domyślnie widok stawek działa w trybie tylko do odczytu. Aby dodać nowy rok ZUS,
-            kwartał GUS lub przygotować plik <code className="font-mono">zusRatesData.json</code>{' '}
-            do publikacji, odblokuj edycję 4-cyfrowym kodem PIN.
+            kwartał GUS lub zaktualizować parametry ustawowe, odblokuj edycję 4-cyfrowym kodem PIN
+            administratora.
           </p>
 
           {!showPinForm ? (
@@ -1115,7 +1261,7 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
                     setPinInput('');
                     setPinError(null);
                   }}
-                  className="inline-flex min-h-[44px] items-center border border-[#E1E6EF] bg-white px-3 py-2 text-xs font-medium text-[#69727D] hover:border-[#1C244B] hover:text-[#1C244B]"
+                  className="inline-flex min-h-[44px] items-center border border-[#E1E6EF] bg-white px-3 py-2 text-xs font-medium text-[#525B66] hover:border-[#1C244B] hover:text-[#1C244B]"
                 >
                   Anuluj
                 </button>
@@ -1181,7 +1327,7 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
               </h4>
 
               {changesSummary.length === 0 ? (
-                <p className="border border-[#E1E6EF] bg-white p-3 text-xs text-[#69727D]">
+                <p className="border border-[#E1E6EF] bg-white p-3 text-xs text-[#525B66]">
                   Brak lokalnych zmian względem wersji wbudowanej na serwerze. Możesz mimo to pobrać
                   aktualną kopię pliku <code className="font-mono">zusRatesData.json</code>.
                 </p>
@@ -1207,7 +1353,7 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
                       <div className="font-mono text-[11px] tabular-nums text-[#1F242E] sm:text-right">
                         {item.before !== null ? (
                           <>
-                            <span className="text-[#69727D] line-through">{item.before}</span>
+                            <span className="text-[#525B66] line-through">{item.before}</span>
                             <span className="mx-1.5 text-[#0141E4]">→</span>
                             <strong className="font-semibold text-[#1C244B]">{item.after}</strong>
                           </>
@@ -1285,12 +1431,12 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
                 </p>
                 <div className="space-y-1.5">
                   <p>
-                    <span className="text-[#69727D]">Repozytorium:</span>{' '}
+                    <span className="text-[#525B66]">Repozytorium:</span>{' '}
                     <code className="font-mono font-medium text-[#1C244B]">{GITHUB_REPO_SLUG}</code>
                   </p>
                   <div className="flex flex-wrap items-center gap-2">
                     <span>
-                      <span className="text-[#69727D]">Ścieżka docelowa:</span>{' '}
+                      <span className="text-[#525B66]">Ścieżka docelowa:</span>{' '}
                       <code className="font-mono font-semibold text-[#0141E4]">
                         {GITHUB_TARGET_PATH}
                       </code>

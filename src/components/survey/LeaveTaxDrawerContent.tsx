@@ -18,7 +18,7 @@ export const LeaveTaxDrawerContent: React.FC<LeaveTaxDrawerContentProps> = ({
 }) => {
   return (
     <div className="space-y-6 text-sm">
-      <p className="text-xs leading-relaxed text-[#69727D]">
+      <p className="text-xs leading-relaxed text-[#525B66]">
         Dostosuj szczególne rodzaje urlopów oraz parametry zaliczki na podatek dochodowy PIT (pkt
         108, 122–133, 161–164, 167–168, 170–178, 184–188, 190–194, 200–203).
       </p>
@@ -113,7 +113,7 @@ export const LeaveTaxDrawerContent: React.FC<LeaveTaxDrawerContentProps> = ({
           <span className="text-xs leading-relaxed text-[#1F242E]">
             <strong>Symuluj rezygnację z całego urlopu rodzicielskiego</strong> w wariancie 81,5% —
             wylicza jednorazowe wyrównanie za urlop macierzyński do 100% oraz weryfikację
-            podwyższenia 1.000 zł (pkt 174–178, 200–203).
+            podwyższenia 1 000 zł (pkt 174–178, 200–203).
           </span>
         </label>
         {input.resignFullParental && input.activeVariant !== 'flat815' && (
@@ -132,7 +132,7 @@ export const LeaveTaxDrawerContent: React.FC<LeaveTaxDrawerContentProps> = ({
           />
           <span className="text-xs leading-relaxed text-[#1F242E]">
             <strong>Symuluj urlop ojcowski (2 tygodnie / 14 dni)</strong> w wysokości 100% podstawy
-            — niezależny od liczby dzieci, bez podwyższenia do 1.000 zł (pkt 161–164, 167–168, 186).
+            — niezależny od liczby dzieci, bez podwyższenia do 1 000 zł (pkt 161–164, 167–168, 186).
           </span>
         </label>
       </section>
@@ -141,7 +141,7 @@ export const LeaveTaxDrawerContent: React.FC<LeaveTaxDrawerContentProps> = ({
       <section className="space-y-4 border border-[#E1E6EF] bg-white p-4">
         <div className="flex items-center gap-2">
           <h3 className="font-display text-sm font-semibold text-[#1C244B]">
-            Zaliczka PIT i podwyższenie do 1.000 zł (pkt 184, 193–194)
+            Zaliczka PIT i podwyższenie do 1 000 zł (pkt 184, 193–194)
           </h3>
           <FieldInfoButton helpKey="pitAndTopUp" />
         </div>
@@ -176,7 +176,7 @@ export const LeaveTaxDrawerContent: React.FC<LeaveTaxDrawerContentProps> = ({
               );
             })}
           </div>
-          <p className="mt-2 text-xs leading-relaxed text-[#69727D]">
+          <p className="mt-2 text-xs leading-relaxed text-[#525B66]">
             Dla osób prowadzących działalność gospodarczą (JDG) zaliczka PIT liczona jest bez
             1/12 kwoty zmniejszającej podatek (pkt 194).
           </p>
@@ -201,9 +201,9 @@ export const LeaveTaxDrawerContent: React.FC<LeaveTaxDrawerContentProps> = ({
             }
             className="mt-1 min-h-[44px] w-44 border border-[#E1E6EF] bg-white px-3 text-right font-mono text-base tabular-nums text-[#1F242E] focus:border-[#0141E4] focus:outline-none sm:text-sm"
           />
-          <p className="mt-1 text-xs text-[#69727D]">
+          <p className="mt-1 text-xs text-[#525B66]">
             Wpisz 0, jeśli JDG to Twój jedyny tytuł. Przy kilku tytułach ZUS sumuje kwoty netto przy
-            ustalaniu dopłaty do 1.000 zł (pkt 193, 206).
+            ustalaniu dopłaty do 1 000 zł (pkt 193, 206).
           </p>
         </div>
       </section>

@@ -31,6 +31,12 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund --legacy-peer-deps
 
+      - name: Typecheck (TypeScript)
+        run: npm run lint
+
+      - name: Run test suite
+        run: npm test
+
       - name: Build application
         run: npm run build
 

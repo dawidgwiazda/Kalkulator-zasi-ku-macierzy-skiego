@@ -5,6 +5,7 @@ import {
   ArrowRight,
   ChevronDown,
   FileText,
+  Info,
   Sparkles,
 } from 'lucide-react';
 import {
@@ -110,7 +111,7 @@ export const SurveyStep1Dates: React.FC<SurveyStep1DatesProps> = ({
                 <Sparkles className="h-3.5 w-3.5 text-[#0141E4]" aria-hidden="true" />
                 <span>Wczytaj przykład</span>
                 <ChevronDown
-                  className={`h-3.5 w-3.5 text-[#69727D] transition-transform ${
+                  className={`h-3.5 w-3.5 text-[#525B66] transition-transform ${
                     examplesOpen ? 'rotate-180' : ''
                   }`}
                   aria-hidden="true"
@@ -127,7 +128,7 @@ export const SurveyStep1Dates: React.FC<SurveyStep1DatesProps> = ({
                     <p className="font-display text-xs font-semibold text-[#1C244B]">
                       Szybkie przykłady JDG
                     </p>
-                    <p className="mt-0.5 text-[11px] text-[#69727D]">
+                    <p className="mt-0.5 text-[11px] text-[#525B66]">
                       Wypełniają arkusz realistycznymi danymi bez naruszania zapisanych wariantów.
                     </p>
                   </div>
@@ -149,7 +150,7 @@ export const SurveyStep1Dates: React.FC<SurveyStep1DatesProps> = ({
                             {preset.shortTag}
                           </span>
                         </span>
-                        <span className="mt-1 block text-[11px] leading-snug text-[#69727D]">
+                        <span className="mt-1 block text-[11px] leading-snug text-[#525B66]">
                           {preset.description}
                         </span>
                       </button>
@@ -161,7 +162,7 @@ export const SurveyStep1Dates: React.FC<SurveyStep1DatesProps> = ({
           )}
         </div>
 
-        <p className="mt-1.5 text-sm leading-relaxed text-[#69727D]">
+        <p className="mt-1.5 text-sm leading-relaxed text-[#525B66]">
           Na podstawie tych dat ustalimy okres wyczekiwania (90 dni dla L4, 0 dni dla
           macierzyńskiego) oraz właściwe 12 miesięcy do podstawy ZUS.
         </p>
@@ -198,6 +199,19 @@ export const SurveyStep1Dates: React.FC<SurveyStep1DatesProps> = ({
                 Anuluj
               </button>
             </div>
+          </div>
+        )}
+
+        {!hasUnsavedChanges && (
+          <div
+            data-testid="example-data-notice"
+            className="mt-3 flex items-start gap-2 border border-[#E1E6EF] bg-[#F3E8ED]/55 px-3 py-2 text-xs leading-relaxed text-[#1C244B]"
+          >
+            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1C244B]" aria-hidden="true" />
+            <span>
+              Formularz zawiera dane przykładowe — wpisz dane klientki albo użyj przycisku «Wczytaj
+              przykład».
+            </span>
           </div>
         )}
 
@@ -294,7 +308,7 @@ export const SurveyStep1Dates: React.FC<SurveyStep1DatesProps> = ({
                 }}
                 className="mt-1.5 w-full max-w-xs"
               />
-              <p className="mt-1.5 text-xs text-[#69727D]">
+              <p className="mt-1.5 text-xs text-[#525B66]">
                 Nie może być wcześniejsza niż rozpoczęcie JDG (poprzedni tytuł ubezpieczenia
                 chorobowego z przerwą ≤ 30 dni zaznacz w „Przypadkach szczególnych” — pkt 16, 356).
                 Pełny miesiąc kalendarzowy liczy się wyłącznie od 1. dnia miesiąca (pkt 353).
@@ -355,19 +369,23 @@ export const SurveyStep1Dates: React.FC<SurveyStep1DatesProps> = ({
               onChange={(iso) => onUpdate({ plannedL4Date: iso })}
               className="mt-1.5 w-full"
             />
-            <p className="mt-1.5 text-xs text-[#69727D]">
+            <p className="mt-1.5 text-xs text-[#525B66]">
               Zostaw puste, jeśli nie planujesz zwolnienia lekarskiego przed porodem.
             </p>
           </div>
         </div>
 
-        {stepIssues[0] && (
+        {stepIssues.length > 0 && (
           <div
             role="alert"
-            className="flex items-start gap-2.5 border border-red-300 bg-red-50 p-3.5 text-xs text-red-900"
+            className="space-y-2 border border-red-300 bg-red-50 p-3.5 text-xs text-red-900"
           >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" aria-hidden="true" />
-            <span>{stepIssues[0].message}</span>
+            {stepIssues.map((issue) => (
+              <div key={issue.id} className="flex items-start gap-2">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" aria-hidden="true" />
+                <span>{issue.message}</span>
+              </div>
+            ))}
           </div>
         )}
 

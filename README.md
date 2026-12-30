@@ -38,13 +38,6 @@ npm run lint
 npm test
 ```
 
-## Roczna aktualizacja stawek ZUS (przed 1 stycznia każdego roku)
-1. Otwórz `src/utils/zusAnnualRates.ts`.
-2. Zaktualizuj `ZUS_LATEST_CONFIGURED_YEAR` na nowy rok.
-3. Wydziel poprzedni rok jako jawny obiekt w `ZUS_ANNUAL_REFERENCE_BASES`, aby zachować historię bez zmian.
-4. Zaktualizuj `FALLBACK_LATEST_YEAR_BASES` o nowe oficjalne progi (`preferential30`, `full60`, `max250`) i przypisz je pod nowy rok w `ZUS_ANNUAL_REFERENCE_BASES`.
-5. Zaktualizuj test progu roku orientacyjnego w `src/utils/maternityCalculator.test.ts` i uruchom pełny zestaw testów (`npm test`).
-
 ## Prywatność i dane
 - Aplikacja nie wysyła danych użytkowników na żaden serwer zewnętrzny.
 - Zapisane scenariusze są przechowywane wyłącznie lokalnie w `localStorage` przeglądarki.

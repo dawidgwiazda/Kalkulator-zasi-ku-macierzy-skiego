@@ -5,6 +5,8 @@ import {
   formatShortPolishDate,
 } from './maternityCalculator';
 
+export type DocumentChecklistOwner = 'klientka' | 'ksiegowa' | 'wspolne';
+
 export interface DocumentChecklistItem {
   id: string;
   title: string;
@@ -12,6 +14,7 @@ export interface DocumentChecklistItem {
   deadline?: string;
   description: string;
   appliesNow: boolean;
+  owner: DocumentChecklistOwner;
 }
 
 /**
@@ -36,6 +39,7 @@ export function buildZusDocumentsChecklist(
       description:
         'Podstawowy druk składany przez osoby prowadzące działalność pozarolniczą i osoby współpracujące. W przypadku kolejnego, nieprzerwanego zwolnienia L4 wystarczy wypełnić Z-3b tylko do pkt 1 albo złożyć wniosek ZAS-53 / wydruk e-ZLA.',
       appliesNow: true,
+      owner: 'ksiegowa',
     },
     {
       id: 'z10',
@@ -45,6 +49,7 @@ export function buildZusDocumentsChecklist(
       description:
         'Wymagane dodatkowo, jeśli w okresie niezdolności do pracy lub przed zdarzeniem ustał tytuł ubezpieczenia (np. zamknięcie albo zawieszenie działalności). Wyłączenie na wniosek przy dalszym prowadzeniu JDG nie daje zasiłku po ustaniu (pkt 52).',
       appliesNow: input.l4TitleEndedBeforeEvent,
+      owner: 'ksiegowa',
     },
     {
       id: 'l4-b',
@@ -56,6 +61,7 @@ export function buildZusDocumentsChecklist(
       description:
         'Podstawą wypłaty 100% zasiłku chorobowego (do 270 dni okresu zasiłkowego) jest e-ZLA z kodem literowym „B” albo odrębne zaświadczenie lekarskie potwierdzające stan ciąży. Postępowanie dla JDG wszczyna Z-3b, ZAS-53 lub wydruk e-ZLA.',
       appliesNow: Boolean(input.plannedL4Date && input.selectedVariants.l4Pregnancy),
+      owner: 'klientka',
     },
     {
       id: 'pre-birth',
@@ -65,6 +71,7 @@ export function buildZusDocumentsChecklist(
       description:
         'Wymagane na zwykłym druku za okres urlopu macierzyńskiego przypadający przed porodem (maksymalnie do 6 tygodni przed przewidywaną datą porodu).',
       appliesNow: input.leaveBasisType === 'birth' && input.maternityWeeksBeforeBirth > 0,
+      owner: 'klientka',
     },
     {
       id: 'birth-cert',
@@ -74,6 +81,7 @@ export function buildZusDocumentsChecklist(
       description:
         'Podstawowy dowód do wypłaty zasiłku macierzyńskiego za okres od dnia porodu. Kopia musi być potwierdzona za zgodność z oryginałem przez płatnika składek albo ZUS.',
       appliesNow: !isAdoption,
+      owner: 'klientka',
     },
     {
       id: 'adoption-docs',
@@ -83,6 +91,7 @@ export function buildZusDocumentsChecklist(
       description:
         'Dla przysposobienia: zaświadczenie sądu opiekuńczego o dacie wniosku (z datą urodzenia dziecka) oraz oświadczenie o dacie przyjęcia. Dla rodziny zastępczej: prawomocne orzeczenie sądu lub umowa ze starostą oraz dokument wieku dziecka (i ew. decyzja o odroczeniu obowiązku szkolnego).',
       appliesNow: isAdoption,
+      owner: 'klientka',
     },
     {
       id: 'wniosek-21dni',
@@ -92,6 +101,7 @@ export function buildZusDocumentsChecklist(
       description:
         'Złożenie wniosku w terminie 21 dni po porodzie lub przyjęciu dziecka daje stawkę 81,5% za cały okres urlopu macierzyńskiego i rodzicielskiego (poza nieprzenoszalnymi 9 tyg. drugiego rodzica na 70%). Jeśli część macierzyńskiego była przed porodem na 100%, ZUS rozliczy różnicę (pkt 172).',
       appliesNow: input.activeVariant === 'flat815' || input.selectedVariants.flat815,
+      owner: 'wspolne',
     },
     {
       id: 'rodzicielski-jdg',
@@ -101,6 +111,7 @@ export function buildZusDocumentsChecklist(
       description:
         'Przedsiębiorca (JDG) składa wniosek do ZUS przed rozpoczęciem korzystania z zasiłku za okres urlopu rodzicielskiego. Dołącza się oświadczenie o braku zamiaru albo okresie korzystania z rodzicielskiego przez drugiego rodzica. Gdy ostatni dzień terminu przypada na sobotę lub dzień ustawowo wolny od pracy, wniosek złożony następnego dnia niebędącego dniem wolnym uznaje się za złożony w terminie.',
       appliesNow: true,
+      owner: 'wspolne',
     },
     {
       id: 'za-zyciem',
@@ -108,8 +119,9 @@ export function buildZusDocumentsChecklist(
       reference: 'pkt 130, 133, 226',
       deadline: 'Dołączyć do wniosku o zasiłek macierzyński / rodzicielski',
       description:
-        'Oświadczenie ubezpieczonego o posiadaniu przez dziecko zaświadczenia z art. 4 ust. 3 ustawy „Za życiem” uprawnia do wyższego wymiaru urlopu rodzicielskiego (65 tyg. na 1 dziecko lub 67 tyg. przy porodzie mnogim).',
+        'Oświadczenie ubezpieczonego o posiadaniu przez dziecko zaświadczenia z art. 4 ust. 3 ustawy „Za życiem” uprawnia do wyższego wymiaru urlopu rodzicielskiego (65 tyg. na 1 dziecko, 67 tyg. przy porodzie mnogim lub 62 tyg. przy przyjęciu przed granicą wieku).',
       appliesNow: input.zaZyciem,
+      owner: 'klientka',
     },
     {
       id: 'rezygnacja',
@@ -119,15 +131,17 @@ export function buildZusDocumentsChecklist(
       description:
         'Wniosek zawiera datę rezygnacji, żądanie jednorazowego wyrównania macierzyńskiego z 81,5% do 100% oraz oświadczenie, czy ubezpieczony ojciec dziecka będzie korzystał z urlopu rodzicielskiego za ten okres (warunek: 0 dni rodzicielskiego wykorzystanych w 1. roku życia dziecka).',
       appliesNow: input.resignFullParental && input.activeVariant === 'flat815',
+      owner: 'wspolne',
     },
     {
       id: 'zbieg-1000',
-      title: 'Oświadczenie o zbiegu tytułów przy podwyższeniu do 1.000 zł',
+      title: 'Oświadczenie o zbiegu tytułów przy podwyższeniu do 1 000 zł',
       reference: 'pkt 193, 204–206, 236',
-      deadline: 'W miesiącach z dopłatą do 1.000 zł netto',
+      deadline: 'W miesiącach z dopłatą do 1 000 zł netto',
       description:
-        'Podwyższenie do 1.000 zł netto ZUS wypłaca z urzędu bez wniosku (pkt 204), ale przy równoległym tytule ubezpieczenia wymagane jest oświadczenie o zbiegu tytułów i zaświadczenia pozostałych płatników o miesięcznej kwocie netto zasiłku.',
+        'Podwyższenie do 1 000 zł netto ZUS wypłaca z urzędu bez wniosku (pkt 204), ale przy równoległym tytule ubezpieczenia wymagane jest oświadczenie o zbiegu tytułów i zaświadczenia pozostałych płatników o miesięcznej kwocie netto zasiłku.',
       appliesNow: hasTopUp || input.otherTitleMonthlyMaternityNet > 0,
+      owner: 'wspolne',
     },
     {
       id: 'ojcowski',
@@ -137,6 +151,7 @@ export function buildZusDocumentsChecklist(
       description:
         'Wniosek wskazujący datę rozpoczęcia urlopu, skrócony akt urodzenia (lub postanowienie o przysposobieniu) oraz oświadczenie, czy zasiłek ojcowski nie został pobrany z innego tytułu.',
       appliesNow: input.includePaternity2Weeks,
+      owner: 'wspolne',
     },
   ];
 }

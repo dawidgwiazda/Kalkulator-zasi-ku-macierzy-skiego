@@ -5,8 +5,10 @@ import {
   MAX_PERSONALIZATION_LENGTH,
   MAX_SAVED_SCENARIOS,
   SavedScenario,
+  buildSavedScenariosBackupJson,
   duplicateSavedScenario,
   loadPdfPreparerName,
+  parseAndMergeSavedScenariosBackup,
   persistPdfPreparerName,
   sanitizeSavedScenarios,
 } from './scenariosStorage';
@@ -256,6 +258,143 @@ test('loadPdfPreparerName i persistPdfPreparerName zapisują, przycinają i czys
   persistPdfPreparerName('   ', mockStorage);
   assert.equal(loadPdfPreparerName(mockStorage), '');
   assert.equal(map.size, 0);
+});
+
+test('buildSavedScenariosBackupJson i parseAndMergeSavedScenariosBackup eksportują, scalają bez duplikatów i rozwiązują kolizje id', () => {
+  const baseInput = createDefaultSurveyInput();
+  const makeScenario = (
+    id: string,
+    label: string,
+    createdAt: string,
+    caseReference?: string
+  ): SavedScenario => ({
+    id,
+    label,
+    createdAt,
+    ...(caseReference ? { caseReference } : {}),
+    input: baseInput,
+    summary: {
+      caseTitle: 'Pełne 12 miesięcy',
+      phase1MonthlyNet30: 3382.6,
+      phase2MonthlyNet30: 3382.6,
+      totalPrimaryNet: 41038.68,
+      totalPrimaryWeeks: 52,
+      returnToWorkDate: '2027-10-14',
+    },
+  });
+
+  const existingA = makeScenario('sc-1', 'Anna Kowalska — 0510', '2026-04-01T10:00:00.000Z', 'AK-01');
+  const existingB = makeScenario('sc-2', 'Maria Nowak — 0570', '2026-04-02T10:00:00.000Z');
+
+  // Kopia zapasowa zawiera: dokładny duplikat existingA, kolizję id 'sc-2' dla INNEJ sprawy oraz nową sprawę 'sc-3'
+  const backupItems = [
+    makeScenario('sc-1', 'Anna Kowalska — 0510', '2026-04-01T10:00:00.000Z', 'AK-01'),
+    makeScenario('sc-2', 'Zofia Wiśniewska — inne dane', '2026-04-05T12:00:00.000Z', 'ZW-09'),
+    makeScenario('sc-3', 'Katarzyna Zielińska', '2026-04-06T09:00:00.000Z'),
+  ];
+
+  const json = buildSavedScenariosBackupJson(backupItems, '2026-04-10T08:00:00.000Z');
+  const parsedRaw = JSON.parse(json) as Record<string, unknown>;
+  assert.equal(parsedRaw.format, 'jednazmam-scenarios-backup');
+  assert.equal(parsedRaw.version, 1);
+  assert.equal(parsedRaw.exportedAt, '2026-04-10T08:00:00.000Z');
+
+  const merged = parseAndMergeSavedScenariosBackup(json, [existingA, existingB]);
+  assert.equal(merged.ok, true);
+  if (merged.ok) {
+    assert.equal(merged.importedCount, 2);
+    assert.equal(merged.skippedDuplicatesCount, 1);
+    assert.equal(merged.scenarios.length, 4);
+
+    // Istniejące sprawy muszą pozostać nietknięte
+    assert.ok(merged.scenarios.some((s) => s.id === 'sc-1' && s.label === 'Anna Kowalska — 0510'));
+    assert.ok(merged.scenarios.some((s) => s.id === 'sc-2' && s.label === 'Maria Nowak — 0570'));
+
+    // Kolizja id dla Zofii musi dostać nowe unikalne id
+    const zofia = merged.scenarios.find((s) => s.label === 'Zofia Wiśniewska — inne dane');
+    assert.ok(zofia);
+    assert.notEqual(zofia.id, 'sc-2');
+    assert.equal(zofia.caseReference, 'ZW-09');
+
+    // Wszystkie id muszą być unikalne
+    const uniqueIds = new Set(merged.scenarios.map((s) => s.id));
+    assert.equal(uniqueIds.size, merged.scenarios.length);
+  }
+
+  // Akceptuje także czystą tablicę SavedScenario[]
+  const plainArrayResult = parseAndMergeSavedScenariosBackup(
+    JSON.stringify([makeScenario('sc-plain', 'Import z tablicy', '2026-04-07T08:00:00.000Z')]),
+    [existingA]
+  );
+  assert.equal(plainArrayResult.ok, true);
+  if (plainArrayResult.ok) {
+    assert.equal(plainArrayResult.importedCount, 1);
+    assert.equal(plainArrayResult.scenarios.length, 2);
+  }
+});
+
+test('parseAndMergeSavedScenariosBackup odrzuca uszkodzony JSON i respektuje limit 50 spraw bez usuwania obecnych', () => {
+  const baseInput = createDefaultSurveyInput();
+
+  const badSyntax = parseAndMergeSavedScenariosBackup('{niepoprawny json', []);
+  assert.equal(badSyntax.ok, false);
+
+  const wrongFormat = parseAndMergeSavedScenariosBackup(
+    JSON.stringify({ format: 'inny-program', scenarios: [] }),
+    []
+  );
+  assert.equal(wrongFormat.ok, false);
+
+  const emptyBackup = parseAndMergeSavedScenariosBackup(
+    buildSavedScenariosBackupJson([]),
+    []
+  );
+  assert.equal(emptyBackup.ok, false);
+
+  // Limit 50 spraw: mając 48 obecnych i importując 5 nowych, przyjmujemy tylko 2 (zero usuniętych obecnych)
+  const existing48: SavedScenario[] = Array.from({ length: 48 }, (_, idx) => ({
+    id: `old-${idx}`,
+    label: `Obecna sprawa ${idx}`,
+    createdAt: '2026-03-01T10:00:00.000Z',
+    input: baseInput,
+    summary: {
+      caseTitle: 'Wariant',
+      phase1MonthlyNet30: 3000,
+      phase2MonthlyNet30: 3000,
+      totalPrimaryNet: 36000,
+      totalPrimaryWeeks: 52,
+      returnToWorkDate: '2027-08-01',
+    },
+  }));
+
+  const incoming5: SavedScenario[] = Array.from({ length: 5 }, (_, idx) => ({
+    id: `new-${idx}`,
+    label: `Nowa sprawa ${idx}`,
+    createdAt: '2026-04-01T10:00:00.000Z',
+    input: baseInput,
+    summary: {
+      caseTitle: 'Wariant',
+      phase1MonthlyNet30: 3500,
+      phase2MonthlyNet30: 3500,
+      totalPrimaryNet: 42000,
+      totalPrimaryWeeks: 52,
+      returnToWorkDate: '2027-09-01',
+    },
+  }));
+
+  const capped = parseAndMergeSavedScenariosBackup(
+    buildSavedScenariosBackupJson(incoming5),
+    existing48
+  );
+  assert.equal(capped.ok, true);
+  if (capped.ok) {
+    assert.equal(capped.scenarios.length, MAX_SAVED_SCENARIOS);
+    assert.equal(capped.importedCount, 2);
+    // Wszystkie 48 dotychczasowych spraw zachowane
+    for (const oldItem of existing48) {
+      assert.ok(capped.scenarios.some((item) => item.id === oldItem.id));
+    }
+  }
 });
 
 

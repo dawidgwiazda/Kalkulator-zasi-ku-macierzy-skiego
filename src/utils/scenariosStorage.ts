@@ -415,6 +415,145 @@ export function persistPdfPreparerName(
   }
 }
 
+export interface SavedScenariosBackupFile {
+  format: 'jednazmam-scenarios-backup';
+  version: 1;
+  exportedAt: string;
+  scenarios: SavedScenario[];
+}
+
+export type ParseAndMergeBackupResult =
+  | {
+      ok: true;
+      scenarios: SavedScenario[];
+      importedCount: number;
+      skippedDuplicatesCount: number;
+    }
+  | {
+      ok: false;
+      error: string;
+    };
+
+export function buildSavedScenariosBackupJson(
+  scenarios: SavedScenario[],
+  exportedAt = new Date().toISOString()
+): string {
+  const payload: SavedScenariosBackupFile = {
+    format: 'jednazmam-scenarios-backup',
+    version: 1,
+    exportedAt,
+    scenarios: scenarios.slice(0, MAX_SAVED_SCENARIOS),
+  };
+  return JSON.stringify(payload, null, 2);
+}
+
+function makeExactScenarioSignature(item: SavedScenario): string {
+  return `${item.id}\u0000${item.label}\u0000${item.createdAt}`;
+}
+
+export function parseAndMergeSavedScenariosBackup(
+  rawJson: string,
+  existingScenarios: SavedScenario[]
+): ParseAndMergeBackupResult {
+  if (typeof rawJson !== 'string' || !rawJson.trim()) {
+    return { ok: false, error: 'Plik kopii zapasowej jest pusty.' };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    return { ok: false, error: 'Wybrany plik nie jest poprawnym dokumentem JSON.' };
+  }
+
+  let rawList: unknown;
+  if (Array.isArray(parsed)) {
+    rawList = parsed;
+  } else if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+    const record = parsed as Record<string, unknown>;
+    if (
+      record.format !== undefined &&
+      record.format !== 'jednazmam-scenarios-backup'
+    ) {
+      return {
+        ok: false,
+        error: 'Nieobsługiwany format pliku kopii zapasowej kalkulatora.',
+      };
+    }
+    if (!Array.isArray(record.scenarios)) {
+      return {
+        ok: false,
+        error: 'Plik JSON nie zawiera listy zapisanych spraw (brak tablicy scenarios).',
+      };
+    }
+    rawList = record.scenarios;
+  } else {
+    return {
+      ok: false,
+      error: 'Nieprawidłowa struktura pliku kopii zapasowej.',
+    };
+  }
+
+  if ((rawList as unknown[]).length === 0) {
+    return {
+      ok: false,
+      error: 'Plik kopii zapasowej nie zawiera żadnych zapisanych spraw.',
+    };
+  }
+
+  const sanitizedIncoming = sanitizeSavedScenarios(rawList);
+  if (sanitizedIncoming.length === 0) {
+    return {
+      ok: false,
+      error: 'Nie udało się odczytać żadnej poprawnej sprawy z tego pliku.',
+    };
+  }
+
+  const existingCapped = existingScenarios.slice(0, MAX_SAVED_SCENARIOS);
+  const existingSignatures = new Set(existingCapped.map(makeExactScenarioSignature));
+  const usedIds = new Set(existingCapped.map((item) => item.id));
+
+  let skippedDuplicatesCount = 0;
+  const toImport: SavedScenario[] = [];
+
+  for (const incoming of sanitizedIncoming) {
+    const signature = makeExactScenarioSignature(incoming);
+    if (existingSignatures.has(signature)) {
+      skippedDuplicatesCount += 1;
+      continue;
+    }
+
+    let resolvedId = incoming.id;
+    if (usedIds.has(resolvedId)) {
+      let suffix = 1;
+      let candidate = `${incoming.id}-imp-${suffix}`;
+      while (usedIds.has(candidate)) {
+        suffix += 1;
+        candidate = `${incoming.id}-imp-${suffix}`;
+      }
+      resolvedId = candidate;
+    }
+
+    usedIds.add(resolvedId);
+    existingSignatures.add(signature);
+    toImport.push({
+      ...incoming,
+      id: resolvedId,
+    });
+  }
+
+  const availableSlots = Math.max(0, MAX_SAVED_SCENARIOS - existingCapped.length);
+  const accepted = toImport.slice(0, availableSlots);
+  const merged = [...accepted, ...existingCapped].slice(0, MAX_SAVED_SCENARIOS);
+
+  return {
+    ok: true,
+    scenarios: merged,
+    importedCount: accepted.length,
+    skippedDuplicatesCount,
+  };
+}
+
 export function loadSavedScenarios(): SavedScenario[] {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);

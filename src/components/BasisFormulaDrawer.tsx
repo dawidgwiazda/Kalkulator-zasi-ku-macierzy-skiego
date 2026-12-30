@@ -3,10 +3,9 @@ import { AlertTriangle, BookOpen, Calculator, Scale } from 'lucide-react';
 import {
   CalculationResult,
   INSURANCE_CODE_META,
-  MIN_PARENTAL_BENEFIT_NET,
   SurveyCalculatorInput,
-  ZUS_SOCIAL_DEDUCTION_RATE,
   formatPLN,
+  getEffectiveStatutoryParams,
 } from '../utils/maternityCalculator';
 
 interface BasisFormulaDrawerProps {
@@ -19,6 +18,7 @@ export const BasisFormulaDrawer: React.FC<BasisFormulaDrawerProps> = ({
   result,
 }) => {
   const { basis, selected } = result;
+  const { socialDeductionRate, minParentalBenefitNet } = getEffectiveStatutoryParams();
   const codeInfo = INSURANCE_CODE_META[input.insuranceCode];
   const isExcessFormula =
     basis.caseType === 'short_period_pkt352' ||
@@ -44,9 +44,13 @@ export const BasisFormulaDrawer: React.FC<BasisFormulaDrawerProps> = ({
         <p className="mt-2 text-sm leading-relaxed text-[#1F242E]">
           {basis.caseExplanation}
         </p>
-        <p className="mt-2 text-xs text-[#69727D]">
+        <p className="mt-2 text-xs text-[#525B66]">
           Aktualny kod tytułu ubezpieczenia: <strong className="text-[#1C244B]">{codeInfo.name}</strong>
-          {' · '}Potrącenie ustawowe: <strong className="font-mono text-[#1C244B]">{(ZUS_SOCIAL_DEDUCTION_RATE * 100).toFixed(2)}%</strong> (pkt 340)
+          {' · '}Potrącenie ustawowe:{' '}
+          <strong className="font-mono text-[#1C244B]">
+            {(socialDeductionRate * 100).toFixed(2).replace('.', ',')}%
+          </strong>{' '}
+          (pkt 340)
         </p>
       </section>
 
@@ -62,7 +66,7 @@ export const BasisFormulaDrawer: React.FC<BasisFormulaDrawerProps> = ({
           <div className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
             <div>
               <p className="font-medium text-[#1C244B]">Pełne miesiące z okresu 12 mies.</p>
-              <p className="text-xs text-[#69727D]">
+              <p className="text-xs text-[#525B66]">
                 Pełnym miesiącem dla JDG jest tylko miesiąc rozpoczęty 1. dnia (pkt 353)
                 {basis.excludedHalfMonthsCount > 0
                   ? ` · wyłączono ${basis.excludedHalfMonthsCount} mies. (<1/2 mies., pkt 343)`
@@ -81,7 +85,7 @@ export const BasisFormulaDrawer: React.FC<BasisFormulaDrawerProps> = ({
                   <p className="font-medium text-[#1C244B]">
                     1. Przeciętna najniższa podstawa po -13,71%
                   </p>
-                  <p className="text-xs text-[#69727D]">
+                  <p className="text-xs text-[#525B66]">
                     Podstawa ustawowa dla kodu z danego miesiąca (pkt 354–355)
                   </p>
                 </div>
@@ -95,7 +99,7 @@ export const BasisFormulaDrawer: React.FC<BasisFormulaDrawerProps> = ({
                   <p className="font-medium text-[#1C244B]">
                     2. Przeciętna nadwyżka ponad minimum po -13,71%
                   </p>
-                  <p className="text-xs text-[#69727D]">
+                  <p className="text-xs text-[#525B66]">
                     1/12 nadwyżki = <span className="font-mono tabular-nums">{formatPLN(basis.oneTwelfthExcess)}</span> ×{' '}
                     <span className="font-mono tabular-nums">{basis.effectiveMonthsForExcess}</span> mies. (pkt 352, 356, 361)
                   </p>
@@ -112,7 +116,7 @@ export const BasisFormulaDrawer: React.FC<BasisFormulaDrawerProps> = ({
               <p className="font-display font-semibold text-[#1C244B]">
                 Podstawa wymiaru zasiłku (100%)
               </p>
-              <p className="text-xs text-[#69727D]">
+              <p className="text-xs text-[#525B66]">
                 Po odliczeniu 13,71% i ewentualnym limicie 250% (pkt 340, 346)
               </p>
             </div>
@@ -124,7 +128,7 @@ export const BasisFormulaDrawer: React.FC<BasisFormulaDrawerProps> = ({
           <div className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
             <div>
               <p className="font-medium text-[#1C244B]">Stawka dzienna brutto (100%)</p>
-              <p className="text-xs text-[#69727D]">
+              <p className="text-xs text-[#525B66]">
                 Podstawa wymiaru ÷ 30 dni kalendarzowych (zaokrąglenie do 1 gr)
               </p>
             </div>
@@ -149,7 +153,7 @@ export const BasisFormulaDrawer: React.FC<BasisFormulaDrawerProps> = ({
               <p className="font-medium text-[#1C244B]">
                 I faza ({Math.round(selected.phase1Rate * 1000) / 10}%) — brutto za 30 dni
               </p>
-              <p className="text-xs text-[#69727D]">
+              <p className="text-xs text-[#525B66]">
                 Stawka dzienna: <span className="font-mono tabular-nums">{formatPLN(selected.phase1DailyGross)}</span> × 30 dni
               </p>
             </div>
@@ -161,7 +165,7 @@ export const BasisFormulaDrawer: React.FC<BasisFormulaDrawerProps> = ({
           <div className="flex items-center justify-between gap-4 px-4 py-3">
             <div>
               <p className="font-medium text-[#1C244B]">Zaliczka na podatek PIT (pkt 194)</p>
-              <p className="text-xs text-[#69727D]">{pitDescription}</p>
+              <p className="text-xs text-[#525B66]">{pitDescription}</p>
             </div>
             <span className="font-mono font-medium text-[#1C244B] tabular-nums">
               -{formatPLN(selected.phase1MonthlyPit30, 0)}
@@ -172,9 +176,9 @@ export const BasisFormulaDrawer: React.FC<BasisFormulaDrawerProps> = ({
             <div className="flex items-center justify-between gap-4 bg-[#F3E8ED]/55 px-4 py-3">
               <div>
                 <p className="font-medium text-[#1C244B]">
-                  Podwyższenie do {formatPLN(MIN_PARENTAL_BENEFIT_NET, 0)} netto (pkt 184–194, 208)
+                  Podwyższenie do {formatPLN(minParentalBenefitNet, 0)} netto (pkt 184–194, 208)
                 </p>
-                <p className="text-xs text-[#69727D]">
+                <p className="text-xs text-[#525B66]">
                   Od kwoty podwyższenia nie nalicza się zaliczki PIT (pkt 208).
                 </p>
               </div>
@@ -195,7 +199,7 @@ export const BasisFormulaDrawer: React.FC<BasisFormulaDrawerProps> = ({
             <div className="flex items-center justify-between gap-4 bg-[#F3F5F8] px-4 py-3">
               <div>
                 <p className="font-medium text-[#1C244B]">II faza (70%, rodzicielski) netto za 30 dni</p>
-                <p className="text-xs text-[#69727D]">
+                <p className="text-xs text-[#525B66]">
                   Brutto: <span className="font-mono tabular-nums">{formatPLN(selected.phase2MonthlyGross30)}</span> · PIT: <span className="font-mono tabular-nums">-{formatPLN(selected.phase2MonthlyPit30, 0)}</span>
                   {selected.phase2MonthlyTopUp30 > 0
                     ? ` · dopłata +${formatPLN(selected.phase2MonthlyTopUp30)}`

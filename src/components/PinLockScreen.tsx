@@ -151,7 +151,7 @@ export function PinLockScreen({ onUnlock }: PinLockScreenProps) {
               <p className="font-display text-sm font-semibold text-[#1C244B]">
                 Wprowadź 4-cyfrowy kod PIN
               </p>
-              <p className="text-xs text-[#69727D]">
+              <p className="text-xs text-[#525B66]">
                 Aplikacja otworzy się automatycznie po wpisaniu poprawnego kodu.
               </p>
             </div>
@@ -250,7 +250,7 @@ export function PinLockScreen({ onUnlock }: PinLockScreenProps) {
                 type="button"
                 disabled={isCoolingDown || pin.length === 0}
                 onClick={handleClear}
-                className="min-h-[52px] border border-[#E1E6EF] bg-white text-xs font-medium text-[#69727D] transition-colors hover:border-[#1C244B] hover:text-[#1C244B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0141E4] disabled:opacity-45"
+                className="min-h-[52px] border border-[#E1E6EF] bg-white text-xs font-medium text-[#525B66] transition-colors hover:border-[#1C244B] hover:text-[#1C244B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0141E4] disabled:opacity-45"
               >
                 Wyczyść
               </button>
@@ -284,9 +284,13 @@ export function PinLockScreen({ onUnlock }: PinLockScreenProps) {
           </form>
         </section>
 
-        <p className="mt-4 text-center text-[11px] leading-relaxed text-[#69727D]">
-          Kalkulator działa lokalnie i offline. Po ponownym otwarciu aplikacji wymagane jest wpisanie
-          kodu PIN.
+        <p
+          data-testid="pin-screen-footer-note"
+          className="mt-4 text-center text-[11px] leading-relaxed text-[#525B66]"
+        >
+          Narzędzie dla biur rachunkowych i księgowych — PIN zabezpiecza dostęp do kalkulatora oraz
+          zapisanych spraw na tym urządzeniu. W razie problemu z dostępem skontaktuj się przez{' '}
+          <span className="font-medium text-[#1C244B]">jednazmam.pl</span>.
         </p>
       </div>
 

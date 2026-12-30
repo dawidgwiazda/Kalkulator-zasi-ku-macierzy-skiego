@@ -521,25 +521,25 @@ export const ReportSimulationsSection: React.FC<ReportSimulationsSectionProps> =
             </div>
             <div className="grid grid-cols-4 gap-2 px-3 py-2 text-[10px]">
               <div>
-                <p className="text-[#69727D]">Dni do urlopu</p>
+                <p className="text-[#525B66]">Dni do urlopu</p>
                 <p className="mt-0.5 font-mono text-[11px] font-bold tabular-nums text-[#1C244B]">
                   {l4.planned ? `${l4.daysUntilBirth} dni` : '—'}
                 </p>
               </div>
               <div>
-                <p className="text-[#69727D]">Stawka 30 dni brutto</p>
+                <p className="text-[#525B66]">Stawka 30 dni brutto</p>
                 <p className="mt-0.5 font-mono text-[11px] font-bold tabular-nums text-[#1C244B]">
                   {l4.eligible ? formatPLN(l4.monthlyGross30) : '0,00\u00A0zł'}
                 </p>
               </div>
               <div>
-                <p className="text-[#69727D]">Stawka 30 dni netto</p>
+                <p className="text-[#525B66]">Stawka 30 dni netto</p>
                 <p className="mt-0.5 font-mono text-[11px] font-bold tabular-nums text-[#0141E4]">
                   {l4.eligible ? formatPLN(l4.monthlyNet30) : '0,00\u00A0zł'}
                 </p>
               </div>
               <div>
-                <p className="text-[#69727D]">Szacowana suma netto</p>
+                <p className="text-[#525B66]">Szacowana suma netto</p>
                 <p className="mt-0.5 font-mono text-[11px] font-bold tabular-nums text-[#1C244B]">
                   {l4.eligible ? formatPLN(l4.estimatedTotalNet) : '0,00\u00A0zł'}
                 </p>
@@ -550,7 +550,9 @@ export const ReportSimulationsSection: React.FC<ReportSimulationsSectionProps> =
               {l4.l4EligibleDate && (
                 <>
                   {' '}
-                  Najwcześniejsza data nabycia prawa po 90 dniach wyczekiwania:{' '}
+                  {input.isRecentGraduate || input.isWorkCommuteAccident
+                    ? 'Najwcześniejsza data nabycia prawa do płatnego L4 (bez wyczekiwania):'
+                    : 'Najwcześniejsza data nabycia prawa po okresie wyczekiwania:'}{' '}
                   <strong className="font-mono text-[#1C244B]">
                     {formatShortPolishDate(l4.l4EligibleDate)}
                   </strong>

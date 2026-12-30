@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/utils/maternityCalculator.test.ts src/utils/maternityCalculator.golden.test.ts src/utils/pinAuth.test.ts src/utils/scenariosStorage.test.ts src/utils/surveyValidation.test.ts src/components/ui/datePickerUtils.test.ts src/utils/zusAnnualRates.test.ts"
+    "test": "tsx --test src/utils/maternityCalculator.test.ts src/utils/maternityCalculator.golden.test.ts src/utils/pinAuth.test.ts src/utils/scenariosStorage.test.ts src/utils/surveyValidation.test.ts src/components/ui/datePickerUtils.test.ts src/utils/zusAnnualRates.test.ts src/utils/b2bExports.test.ts"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",

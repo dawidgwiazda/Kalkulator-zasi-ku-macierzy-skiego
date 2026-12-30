@@ -213,6 +213,16 @@ test('pruneRedundantOverrides automatycznie usuwa nadpisania identyczne z wbudow
 
 test('getZusRatesChangesSummary oraz getZusRatesSanityWarnings wykrywają różnice i potencjalne literówki', () => {
   const futureYear = ZUS_LATEST_CONFIGURED_YEAR + 1;
+  const futureQuarter = `${futureYear}-Q4`;
+  const prevBases = ZUS_ANNUAL_REFERENCE_BASES[ZUS_LATEST_CONFIGURED_YEAR];
+  assert.ok(prevBases);
+  const droppedPref30 = Math.max(100, Math.round((prevBases.preferential30 - 50) * 100) / 100);
+  const droppedFull60 = Math.max(
+    droppedPref30 + 100,
+    Math.round((prevBases.full60 - 100) * 100) / 100
+  );
+  const droppedMax250 = Math.round(((droppedFull60 / 0.6) * 2.5 + Number.EPSILON) * 100) / 100;
+
   saveCustomZusRatesOverrides({
     annualBases: {
       '2026': {
@@ -221,15 +231,15 @@ test('getZusRatesChangesSummary oraz getZusRatesSanityWarnings wykrywają różn
         max250: 23550, // niespójne z 5700 / 0.6 * 2.5 = 23750!
       },
       [String(futureYear)]: {
-        preferential30: 1400, // niższe niż w roku poprzednim (1485)
-        full60: 5900, // niższe niż w roku poprzednim (6019.8)
-        max250: 24583.33,
+        preferential30: droppedPref30, // niższe niż w roku poprzednim
+        full60: droppedFull60, // niższe niż w roku poprzednim
+        max250: droppedMax250,
       },
     },
     postTitleL4Caps100: {
-      '2026-Q4': {
+      [futureQuarter]: {
         amount: 9500.25,
-        periodLabel: formatQuarterPeriodLabel('2026-Q4'),
+        periodLabel: formatQuarterPeriodLabel(futureQuarter),
       },
     },
     statutoryParams: {
@@ -249,7 +259,7 @@ test('getZusRatesChangesSummary oraz getZusRatesSanityWarnings wykrywają różn
   assert.equal(addedYear.changeType, 'added');
   assert.equal(addedYear.before, null);
 
-  const addedQuarter = diffs.find((d) => d.id === 'quarter-2026-Q4-added');
+  const addedQuarter = diffs.find((d) => d.id === `quarter-${futureQuarter}-added`);
   assert.ok(addedQuarter);
   assert.equal(addedQuarter.changeType, 'added');
 
@@ -267,14 +277,19 @@ test('getZusRatesChangesSummary oraz getZusRatesSanityWarnings wykrywają różn
 });
 
 test('buildPublishableZusRatesJson generuje poprawny JSON z 3 sekcjami i posortowanymi rosnąco kluczami', () => {
+  const y1 = ZUS_LATEST_CONFIGURED_YEAR + 1;
+  const y2 = ZUS_LATEST_CONFIGURED_YEAR + 2;
+  const q1 = `${y1}-Q4`;
+  const q2 = `${y2}-Q1`;
+
   saveCustomZusRatesOverrides({
     annualBases: {
-      '2029': { preferential30: 1600, full60: 6600, max250: 27500 },
-      '2028': { preferential30: 1550, full60: 6300, max250: 26250 },
+      [String(y2)]: { preferential30: 1600, full60: 6600, max250: 27500 },
+      [String(y1)]: { preferential30: 1550, full60: 6300, max250: 26250 },
     },
     postTitleL4Caps100: {
-      '2027-Q1': { amount: 9800, periodLabel: formatQuarterPeriodLabel('2027-Q1') },
-      '2026-Q4': { amount: 9600, periodLabel: formatQuarterPeriodLabel('2026-Q4') },
+      [q2]: { amount: 9800, periodLabel: formatQuarterPeriodLabel(q2) },
+      [q1]: { amount: 9600, periodLabel: formatQuarterPeriodLabel(q1) },
     },
     statutoryParams: {
       paternityDays: 21,
@@ -290,13 +305,13 @@ test('buildPublishableZusRatesJson generuje poprawny JSON z 3 sekcjami i posorto
     annualKeys,
     [...annualKeys].sort((a, b) => Number(a) - Number(b))
   );
-  assert.equal(annualKeys[annualKeys.length - 2], '2028');
-  assert.equal(annualKeys[annualKeys.length - 1], '2029');
+  assert.equal(annualKeys[annualKeys.length - 2], String(y1));
+  assert.equal(annualKeys[annualKeys.length - 1], String(y2));
 
   const quarterKeys = Object.keys(parsed.postTitleL4Caps100);
   assert.deepEqual(quarterKeys, [...quarterKeys].sort());
-  assert.equal(quarterKeys[quarterKeys.length - 2], '2026-Q4');
-  assert.equal(quarterKeys[quarterKeys.length - 1], '2027-Q1');
+  assert.equal(quarterKeys[quarterKeys.length - 2], q1);
+  assert.equal(quarterKeys[quarterKeys.length - 1], q2);
 
   assert.equal(parsed.statutoryParams.paternityDays, 21);
   assert.equal(parsed.statutoryParams.socialDeductionRate, 0.1371);

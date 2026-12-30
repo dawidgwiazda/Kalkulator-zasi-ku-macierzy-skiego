@@ -55,6 +55,16 @@ export const SurveyStep2CodeAndBases: React.FC<SurveyStep2CodeAndBasesProps> = (
   const yearRef = getReferenceBasesForYear(birthYear);
 
   const coveredMonths = input.monthlyBases.filter((m) => m.hasSickness);
+  const coveredYears = Array.from(
+    new Set(coveredMonths.map((m) => m.monthKey.slice(0, 4)).filter(Boolean))
+  ).sort();
+  const hasMixedYears = coveredYears.length > 1;
+  const hasVaryingBases = new Set(coveredMonths.map((m) => m.baseAmount)).size > 1;
+  const showMixedBaseExplanation =
+    input.hasVoluntarySickness &&
+    input.insuranceCode !== '0540' &&
+    coveredMonths.length > 1 &&
+    (hasMixedYears || hasVaryingBases);
   const averageDeclared =
     coveredMonths.length > 0
       ? Math.round(
@@ -93,7 +103,7 @@ export const SurveyStep2CodeAndBases: React.FC<SurveyStep2CodeAndBasesProps> = (
         <h2 className="mt-1 font-display text-xl font-semibold text-[#1C244B] sm:text-2xl">
           Kod tytułu ubezpieczenia i podstawa składek
         </h2>
-        <p className="mt-1.5 text-sm leading-relaxed text-[#69727D]">
+        <p className="mt-1.5 text-sm leading-relaxed text-[#525B66]">
           Wybierz aktualny kod ZUS i wpisz zadeklarowaną miesięczną podstawę. Jeśli podstawa
           zmieniała się w ciągu 12 miesięcy lub były przerwy, otwórz okno boczne poniżej.
         </p>
@@ -138,7 +148,7 @@ export const SurveyStep2CodeAndBases: React.FC<SurveyStep2CodeAndBasesProps> = (
                   <span className="block font-mono text-sm font-semibold">{meta.codeLabel}</span>
                   <span
                     className={`mt-0.5 block text-xs ${
-                      active ? 'text-white/90' : 'text-[#69727D]'
+                      active ? 'text-white/90' : 'text-[#525B66]'
                     }`}
                   >
                     {meta.shortName}
@@ -147,7 +157,7 @@ export const SurveyStep2CodeAndBases: React.FC<SurveyStep2CodeAndBasesProps> = (
               );
             })}
           </div>
-          <p className="mt-2 text-xs leading-relaxed text-[#69727D]">
+          <p className="mt-2 text-xs leading-relaxed text-[#525B66]">
             {INSURANCE_CODE_META[input.insuranceCode].description}
           </p>
 
@@ -192,13 +202,13 @@ export const SurveyStep2CodeAndBases: React.FC<SurveyStep2CodeAndBasesProps> = (
               }
               onWheel={(e) => e.currentTarget.blur()}
               onChange={(e) => onQuickBaseChange(sanitizeMoneyInput(e.target.value))}
-              className={`mt-1.5 min-h-[44px] w-full border bg-white px-3.5 text-right font-mono text-base tabular-nums text-[#1F242E] focus:border-[#0141E4] focus:outline-none disabled:bg-[#F3F5F8] disabled:text-[#69727D] sm:text-sm ${
+              className={`mt-1.5 min-h-[44px] w-full border bg-white px-3.5 text-right font-mono text-base tabular-nums text-[#1F242E] focus:border-[#0141E4] focus:outline-none disabled:bg-[#F3F5F8] disabled:text-[#525B66] sm:text-sm ${
                 issues.some((i) => i.fieldId === 'quick-monthly-base')
                   ? 'border-red-500'
                   : 'border-[#E1E6EF]'
               }`}
             />
-            <p className="mt-1.5 text-xs text-[#69727D]">
+            <p className="mt-1.5 text-xs text-[#525B66]">
               {input.insuranceCode === '0540' ? (
                 <>
                   Kod 05 40 (Ulga na start) wyklucza dobrowolne ubezpieczenie chorobowe (brak prawa
@@ -247,6 +257,16 @@ export const SurveyStep2CodeAndBases: React.FC<SurveyStep2CodeAndBasesProps> = (
                 </>
               )}
             </p>
+            {showMixedBaseExplanation && (
+              <p
+                data-testid="mixed-year-base-note"
+                className="mt-1.5 border border-[#E1E6EF] bg-[#F3F5F8] px-2.5 py-1.5 text-[11px] leading-snug text-[#1C244B]"
+              >
+                {hasMixedYears
+                  ? `Pole pokazuje średnią z ${coveredMonths.length} mies. z różnych lat (${coveredYears[0]}–${coveredYears[coveredYears.length - 1]}) — wpisanie nowej kwoty nadpisze wszystkie miesiące.`
+                  : `Pole pokazuje średnią z ${coveredMonths.length} mies. o zróżnicowanych podstawach — wpisanie nowej kwoty nadpisze wszystkie miesiące.`}
+              </p>
+            )}
           </div>
 
           <div>
@@ -272,7 +292,7 @@ export const SurveyStep2CodeAndBases: React.FC<SurveyStep2CodeAndBasesProps> = (
               }
               className="mt-1.5 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3.5 text-right font-mono text-base tabular-nums text-[#1F242E] focus:border-[#0141E4] focus:outline-none sm:text-sm"
             />
-            <p className="mt-1.5 text-xs text-[#69727D]">
+            <p className="mt-1.5 text-xs text-[#525B66]">
               Przychód minus koszty — służy do pokazania, jaką część dochodu zastąpi zasiłek.
             </p>
           </div>
@@ -307,20 +327,24 @@ export const SurveyStep2CodeAndBases: React.FC<SurveyStep2CodeAndBasesProps> = (
                   : 'border-[#E1E6EF]'
               }`}
             />
-            <p className="mt-1.5 text-xs text-[#69727D]">
+            <p className="mt-1.5 text-xs text-[#525B66]">
               Wyliczona z dochodu za poprzedni rok (pomiędzy 30% min. wynagrodzenia a 60%
               prognozowanego wynagrodzenia — pkt 354 przykład 2).
             </p>
           </div>
         )}
 
-        {stepIssues[0] && (
+        {stepIssues.length > 0 && (
           <div
             role="alert"
-            className="flex items-start gap-2.5 border border-red-300 bg-red-50 p-3.5 text-xs text-red-900"
+            className="space-y-2 border border-red-300 bg-red-50 p-3.5 text-xs text-red-900"
           >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" aria-hidden="true" />
-            <span>{stepIssues[0].message}</span>
+            {stepIssues.map((issue) => (
+              <div key={issue.id} className="flex items-start gap-2">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" aria-hidden="true" />
+                <span>{issue.message}</span>
+              </div>
+            ))}
           </div>
         )}
 
@@ -343,7 +367,7 @@ export const SurveyStep2CodeAndBases: React.FC<SurveyStep2CodeAndBasesProps> = (
 
         {/* Odnośniki do okien bocznych */}
         <div className="space-y-3 border-t border-[#E1E6EF] pt-5">
-          <p className="text-xs font-medium text-[#69727D]">
+          <p className="text-xs font-medium text-[#525B66]">
             Szczegółowe dane w oknach bocznych (bez rozbudowywania formularza):
           </p>
 
@@ -358,7 +382,7 @@ export const SurveyStep2CodeAndBases: React.FC<SurveyStep2CodeAndBasesProps> = (
                 <span className="block font-display text-sm font-semibold text-[#1C244B]">
                   Edytuj 12 miesięcy i okresy składek
                 </span>
-                <span className="mt-0.5 block text-xs text-[#69727D]">
+                <span className="mt-0.5 block text-xs text-[#525B66]">
                   Aktywne miesiące: {coveredMonths.length}/12 · śr. podstawa{' '}
                   <span className="font-mono tabular-nums">{formatPLN(averageDeclared)}</span> ·
                   statusy pkt 343 i pkt 353
@@ -382,7 +406,7 @@ export const SurveyStep2CodeAndBases: React.FC<SurveyStep2CodeAndBasesProps> = (
                 <span className="block font-display text-sm font-semibold text-[#1C244B]">
                   Przerwy, ciągłość, zadłużenie ZUS i przypadki szczególne
                 </span>
-                <span className="mt-0.5 block text-xs text-[#69727D]">{specialCasesSummary}</span>
+                <span className="mt-0.5 block text-xs text-[#525B66]">{specialCasesSummary}</span>
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-2.5">
@@ -391,7 +415,7 @@ export const SurveyStep2CodeAndBases: React.FC<SurveyStep2CodeAndBasesProps> = (
                 className={`border px-2 py-0.5 font-mono text-[11px] font-semibold whitespace-nowrap ${
                   specialCasesCount > 0
                     ? 'border-[#0141E4]/35 bg-[#EEF3FF] text-[#0141E4]'
-                    : 'border-[#E1E6EF] bg-white text-[#69727D]'
+                    : 'border-[#E1E6EF] bg-white text-[#525B66]'
                 }`}
               >
                 {formatDrawerExceptionLabel(specialCasesCount)}

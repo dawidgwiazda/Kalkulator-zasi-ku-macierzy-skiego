@@ -38,7 +38,11 @@ import {
   syncContributionPeriods,
   validateSurveyInputDetailed,
 } from './utils/maternityCalculator';
-import { hasCustomZusRatesOverrides } from './utils/zusAnnualRates';
+import {
+  getEffectiveAnnualBases,
+  getEffectivePostTitleCaps,
+  hasCustomZusRatesOverrides,
+} from './utils/zusAnnualRates';
 import {
   MAX_PERSONALIZATION_LENGTH,
   MAX_SAVED_SCENARIOS,
@@ -46,6 +50,7 @@ import {
   duplicateSavedScenario,
   loadPdfPreparerName,
   loadSavedScenarios,
+  parseAndMergeSavedScenariosBackup,
   persistPdfPreparerName,
   persistSavedScenarios,
   sanitizePersonalizationText,
@@ -89,6 +94,7 @@ function App() {
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [ratesVersion, setRatesVersion] = useState(0);
   const [ratesAdminUnlocked, setRatesAdminUnlocked] = useState(false);
+  const [checkedDocumentIds, setCheckedDocumentIds] = useState<string[]>([]);
   const toastTimerRef = useRef<number | null>(null);
   const baselineInputJsonRef = useRef<string>(JSON.stringify(input));
 
@@ -114,7 +120,26 @@ function App() {
     [caseReference, preparerName]
   );
 
-  const referenceDateISO = useMemo(() => getEffectiveReferenceDate(input), [input]);
+  const ratesFreshnessLabel = useMemo(() => {
+    void ratesVersion;
+    const years = Object.keys(getEffectiveAnnualBases())
+      .map(Number)
+      .filter((y) => Number.isFinite(y))
+      .sort((a, b) => a - b);
+    const minYr = years[0] ?? 2023;
+    const maxYr = years[years.length - 1] ?? getLatestConfiguredYear();
+    const caps = getEffectivePostTitleCaps();
+    const latestCapKey = Object.keys(caps).sort().at(-1);
+    const latestQuarterShort = latestCapKey
+      ? (caps[latestCapKey]?.periodLabel.split(' (')[0] ?? latestCapKey)
+      : '—';
+    return `Stawki ZUS ${minYr}–${maxYr} · GUS do ${latestQuarterShort}`;
+  }, [ratesVersion]);
+
+  const referenceDateISO = useMemo(() => {
+    void ratesVersion;
+    return getEffectiveReferenceDate(input);
+  }, [input, ratesVersion]);
 
   const showToast = (message: string) => {
     setToastMessage(message);
@@ -408,6 +433,7 @@ function App() {
     setActiveDrawer(null);
     setInput(fresh);
     setCaseReference('');
+    setCheckedDocumentIds([]);
     setValidationModalIssues([]);
     setStep(1);
     showToast('Wykonano storno kalkulacji — wyzerowano dane i przywrócono arkusz bazowy.');
@@ -418,6 +444,7 @@ function App() {
     baselineInputJsonRef.current = JSON.stringify(presetInput);
     setInput(presetInput);
     setCaseReference('');
+    setCheckedDocumentIds([]);
     setValidationModalIssues([]);
     showToast(`Wczytano przykład: ${preset.title}`);
   };
@@ -457,6 +484,7 @@ function App() {
     baselineInputJsonRef.current = JSON.stringify(scenario.input);
     setInput(scenario.input);
     setCaseReference(scenario.caseReference ?? '');
+    setCheckedDocumentIds([]);
     setActiveDrawer(null);
     setStep(4);
     showToast(`Wczytano wariant: ${scenario.label}`);
@@ -474,6 +502,36 @@ function App() {
     const updated = savedScenarios.filter((item) => item.id !== id);
     setSavedScenarios(updated);
     persistSavedScenarios(updated);
+  };
+
+  const handleImportScenarios = (rawJson: string): { ok: boolean; message: string } => {
+    const outcome = parseAndMergeSavedScenariosBackup(rawJson, savedScenarios);
+    if (!outcome.ok) {
+      return { ok: false, message: outcome.error };
+    }
+
+    setSavedScenarios(outcome.scenarios);
+    persistSavedScenarios(outcome.scenarios);
+
+    let message: string;
+    if (outcome.importedCount === 0 && outcome.skippedDuplicatesCount > 0) {
+      message = `Wszystkie sprawy z pliku już istnieją na liście (pominięto duplikaty: ${outcome.skippedDuplicatesCount}).`;
+    } else if (outcome.importedCount === 0) {
+      message = `Osiągnięto limit ${MAX_SAVED_SCENARIOS} zapisanych spraw — nie dodano nowych wpisów.`;
+    } else if (outcome.skippedDuplicatesCount > 0) {
+      message = `Zaimportowano sprawy: ${outcome.importedCount} (pominięto duplikaty: ${outcome.skippedDuplicatesCount}).`;
+    } else {
+      message = `Zaimportowano sprawy: ${outcome.importedCount}.`;
+    }
+
+    showToast(message);
+    return { ok: true, message };
+  };
+
+  const handleToggleDocumentChecked = (id: string) => {
+    setCheckedDocumentIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
   };
 
   const goToStep = (nextStep: WizardStep, options?: { validateCurrentStep?: boolean }) => {
@@ -584,6 +642,7 @@ function App() {
               insuranceCode={input.insuranceCode}
               result={result}
               activeVariantLabel={activeVariantLabel}
+              issues={validation.issues}
               onGoToResults={() => goToStep(4)}
               onOpenDrawer={(drawer) => setActiveDrawer(drawer)}
             />
@@ -606,13 +665,30 @@ function App() {
       {/* Stopka z instalacją PWA i źródłem prawnym */}
       <footer className="no-print mt-auto border-t border-[#E1E6EF] bg-white">
         <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-6 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <p className="font-display text-sm font-semibold text-[#1C244B]">
               Kalkulator Macierzyński · Jedna z Mam (jednazmam.pl)
             </p>
-            <p className="text-xs leading-relaxed text-[#69727D]">
+            <p className="text-xs leading-relaxed text-[#525B66]">
               Wyliczenia oparte wyłącznie na oficjalnym Komentarzu ZUS do ustawy zasiłkowej
               (sierpień 2023 r., Załącznik Nr 994800/0200/16/2023).
+            </p>
+            <p
+              data-testid="footer-trust-bar"
+              className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#525B66]"
+            >
+              <span className="font-mono font-semibold text-[#1C244B]">v1.0</span>
+              <span aria-hidden="true">·</span>
+              <span>{ratesFreshnessLabel}</span>
+              <span aria-hidden="true">·</span>
+              <span>Dane zapisywane wyłącznie lokalnie w tej przeglądarce</span>
+              <span aria-hidden="true">·</span>
+              <a
+                href="mailto:kontakt@jednazmam.pl"
+                className="font-medium text-[#0141E4] underline-offset-2 hover:underline"
+              >
+                kontakt@jednazmam.pl
+              </a>
             </p>
           </div>
 
@@ -620,17 +696,17 @@ function App() {
             <button
               type="button"
               onClick={() => setActiveDrawer('ratesAdmin')}
-              className="no-print inline-flex min-h-[44px] items-center px-2 py-2 text-xs text-[#69727D] transition-colors hover:text-[#1C244B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0141E4]"
+              className="no-print inline-flex min-h-[44px] items-center px-2 py-2 text-xs text-[#525B66] transition-colors hover:text-[#1C244B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0141E4]"
             >
               Stawki ZUS / GUS{hasLocalRates ? ' (lokalne)' : ''}
             </button>
             <button
               type="button"
               onClick={() => setResetConfirmOpen(true)}
-              className="inline-flex min-h-[44px] items-center gap-1.5 border border-[#E1E6EF] bg-white px-3.5 py-2 text-xs font-medium text-[#69727D] transition-colors hover:border-red-700 hover:text-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0141E4]"
+              className="inline-flex min-h-[44px] items-center gap-1.5 border border-[#E1E6EF] bg-white px-3.5 py-2 text-xs font-medium text-[#525B66] transition-colors hover:border-red-700 hover:text-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0141E4]"
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              Storno i zerowanie ankiety
+              Wyczyść ankietę (storno)
             </button>
             <PWAInstallButton />
           </div>
@@ -692,7 +768,7 @@ function App() {
         onClose={() => setActiveDrawer(null)}
         width="lg"
         title="Wzór i szczegółowe wyliczenie podstawy ZUS"
-        subtitle="Krok po kroku: odliczenie 13,71%, 1/12 nadwyżek, stawka dzienna, PIT i dopłata do 1.000 zł."
+        subtitle="Krok po kroku: odliczenie 13,71%, 1/12 nadwyżek, stawka dzienna, PIT i dopłata do 1 000 zł."
       >
         {activeDrawer === 'formula' && <BasisFormulaDrawer input={input} result={result} />}
       </SideDrawer>
@@ -709,6 +785,7 @@ function App() {
             rows={result.selected.schedule}
             variantLabel={activeVariantLabel}
             appliedMinimumTopUp={result.selected.appliedMinimumTopUp}
+            caseReference={caseReference}
           />
         )}
       </SideDrawer>
@@ -719,7 +796,16 @@ function App() {
         title="Dokumenty i terminy ZUS dla Twojej sytuacji"
         subtitle="Lista druków i terminów wynikająca wprost z Komentarza ZUS (sierpień 2023 r.)."
       >
-        {activeDrawer === 'documents' && <ZusDocumentsDrawer input={input} result={result} />}
+        {activeDrawer === 'documents' && (
+          <ZusDocumentsDrawer
+            input={input}
+            result={result}
+            caseReference={caseReference}
+            checkedIds={checkedDocumentIds}
+            onToggleChecked={handleToggleDocumentChecked}
+            onClearChecked={() => setCheckedDocumentIds([])}
+          />
+        )}
       </SideDrawer>
 
       <SideDrawer
@@ -739,6 +825,7 @@ function App() {
             onLoadScenario={handleLoadScenario}
             onDuplicateScenario={handleDuplicateScenario}
             onDeleteScenario={handleDeleteScenario}
+            onImportScenarios={handleImportScenarios}
           />
         )}
       </SideDrawer>
@@ -749,7 +836,11 @@ function App() {
         width="lg"
         title="Stawki ZUS, limity GUS i parametry"
         subtitle="Podgląd obowiązujących wskaźników ZUS/GUS oraz panel aktualizacji dla administratora."
-        footerNote="Lokalne nadpisania zapisują się w przeglądarce; publikacja dla wszystkich odbywa się przez plik src/data/zusRatesData.json."
+        footerNote={
+          ratesAdminUnlocked
+            ? 'Lokalne nadpisania zapisują się w przeglądarce; publikacja dla wszystkich odbywa się przez plik src/data/zusRatesData.json.'
+            : 'Wartości zgodne z oficjalnymi komunikatami ZUS i GUS.'
+        }
       >
         {activeDrawer === 'ratesAdmin' && (
           <ZusRatesAdminDrawerContent

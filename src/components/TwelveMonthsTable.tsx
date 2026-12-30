@@ -470,13 +470,14 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
                       }
                       className="h-4 w-4 accent-[#0141E4]"
                     />
-                    Chorob.
+                    Chorobowe
                   </label>
                   <button
                     type="button"
                     onClick={() => handleRemovePeriod(period.id)}
+                    title="Usuń okres składek"
                     aria-label="Usuń okres składek"
-                    className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center border border-[#E1E6EF] text-[#69727D] hover:border-red-600 hover:text-red-600"
+                    className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center border border-[#E1E6EF] text-[#525B66] hover:border-red-600 hover:text-red-600"
                   >
                     <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </button>
