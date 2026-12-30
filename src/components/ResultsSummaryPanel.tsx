@@ -408,7 +408,7 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
                 Harmonogram miesiąc po miesiącu
               </span>
               <span className="mt-0.5 block text-xs text-[#525B66]">
-                {selected.schedule.length} wypłat · brutto, PIT, dopłata 1 000 zł i netto
+                {selected.schedule.length} wypłat · brutto, PIT, dopłata 1&nbsp;000&nbsp;zł i netto
               </span>
             </div>
           </div>
@@ -955,7 +955,7 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
                   <p className="mt-1 font-mono text-[11px] tabular-nums text-[#1C244B]">
                     Dopłata przed weryfikacją:{' '}
                     {formatPLN(result.resignationEqualization.netDifferenceBeforeTopUpCheck)} ·
-                    potrącenie nadpłaty podwyższenia 1 000 zł: −
+                    potrącenie nadpłaty podwyższenia 1&nbsp;000&nbsp;zł: −
                     {formatPLN(result.resignationEqualization.topUpReconciliationDeduction)}
                   </p>
                 )}
@@ -975,7 +975,7 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
                 </p>
                 <p className="mt-1 text-xs leading-relaxed text-[#525B66]">
                   Brutto {formatPLN(result.paternity2Weeks.gross14Days)} · PIT −
-                  {formatPLN(result.paternity2Weeks.pit14Days)} · bez dopłaty 1 000 zł (pkt 186).
+                  {formatPLN(result.paternity2Weeks.pit14Days)} · bez dopłaty 1&nbsp;000&nbsp;zł (pkt 186).
                 </p>
               </div>
             )}

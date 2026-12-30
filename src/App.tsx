@@ -664,7 +664,7 @@ function App() {
 
       {/* Stopka z instalacją PWA i źródłem prawnym */}
       <footer className="no-print mt-auto border-t border-[#E1E6EF] bg-white">
-        <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-6 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+        <div className="mx-auto flex max-w-6xl flex-col gap-5 px-4 py-6 sm:flex-row sm:items-center sm:justify-between sm:gap-8 sm:px-6">
           <div className="space-y-1.5">
             <p className="font-display text-sm font-semibold text-[#1C244B]">
               Kalkulator Macierzyński · Jedna z Mam (jednazmam.pl)
@@ -692,7 +692,7 @@ function App() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex shrink-0 flex-wrap items-center gap-2.5 border-t border-[#E1E6EF] pt-4 sm:border-t-0 sm:border-l sm:pl-6 sm:pt-0">
             <button
               type="button"
               onClick={() => setActiveDrawer('ratesAdmin')}

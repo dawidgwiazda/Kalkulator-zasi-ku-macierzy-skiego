@@ -122,7 +122,7 @@ export const SurveyStep1Dates: React.FC<SurveyStep1DatesProps> = ({
                 <div
                   role="menu"
                   data-testid="load-example-menu"
-                  className="absolute right-0 z-30 mt-1.5 w-[min(90vw,340px)] border border-[#1C244B] bg-white shadow-lg"
+                  className="absolute left-0 z-30 mt-1.5 w-[min(calc(100vw-2rem),340px)] max-w-[calc(100vw-4.75rem)] border border-[#1C244B] bg-white shadow-lg sm:left-auto sm:right-0 sm:max-w-none"
                 >
                   <div className="border-b border-[#E1E6EF] bg-[#F3F5F8] px-3.5 py-2">
                     <p className="font-display text-xs font-semibold text-[#1C244B]">

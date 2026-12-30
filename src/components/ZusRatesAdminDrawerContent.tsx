@@ -55,6 +55,8 @@ const GITHUB_REPO_SLUG = 'dawidgwiazda/kalkulator-zasi-ku-macierzy-skiego';
 const GITHUB_TARGET_PATH = 'src/data/zusRatesData.json';
 const GITHUB_FOLDER_URL =
   'https://github.com/dawidgwiazda/kalkulator-zasi-ku-macierzy-skiego/tree/main/src/data';
+const MAX_RATE_AMOUNT = 1_000_000;
+const MAX_RATE_AMOUNT_ERROR = 'Maksymalna dopuszczalna kwota to 1 000 000 zł.';
 
 function parseDecimalInput(raw: string): number {
   const normalized = raw.trim().replace(/\s+/g, '').replace(',', '.');
@@ -318,6 +320,22 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
     setAnnualMax250(formatNumberForInput(computed250, 2));
   };
 
+  const annualPref30ExceedsLimit = (() => {
+    const n = parseDecimalInput(annualPref30);
+    return Number.isFinite(n) && n > MAX_RATE_AMOUNT;
+  })();
+  const annualFull60ExceedsLimit = (() => {
+    const n = parseDecimalInput(annualFull60);
+    return Number.isFinite(n) && n > MAX_RATE_AMOUNT;
+  })();
+  const annualMax250ExceedsLimit = (() => {
+    const n = parseDecimalInput(annualMax250);
+    return Number.isFinite(n) && n > MAX_RATE_AMOUNT;
+  })();
+  const annualExceedsLimit =
+    annualPref30ExceedsLimit || annualFull60ExceedsLimit || annualMax250ExceedsLimit;
+  const effectiveAnnualError = annualExceedsLimit ? MAX_RATE_AMOUNT_ERROR : annualError;
+
   const handleSaveAnnual = (e: React.FormEvent) => {
     e.preventDefault();
     setAnnualError(null);
@@ -332,6 +350,14 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
     const f60 = parseDecimalInput(annualFull60);
     const m250 = parseDecimalInput(annualMax250);
     if (
+      (Number.isFinite(p30) && p30 > MAX_RATE_AMOUNT) ||
+      (Number.isFinite(f60) && f60 > MAX_RATE_AMOUNT) ||
+      (Number.isFinite(m250) && m250 > MAX_RATE_AMOUNT)
+    ) {
+      setAnnualError(MAX_RATE_AMOUNT_ERROR);
+      return;
+    }
+    if (
       !Number.isFinite(p30) ||
       p30 <= 0 ||
       !Number.isFinite(f60) ||
@@ -340,10 +366,6 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
       m250 <= 0
     ) {
       setAnnualError('Wszystkie trzy podstawy (30%, 60%, 250%) muszą być dodatnimi kwotami w zł.');
-      return;
-    }
-    if (p30 > 1_000_000 || f60 > 1_000_000 || m250 > 1_000_000) {
-      setAnnualError('Kwoty podstaw nie mogą przekraczać 1 000 000 zł.');
       return;
     }
     if (!(p30 < f60 && f60 < m250)) {
@@ -398,6 +420,12 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
     : '';
   const liveQuarterLabel = liveQuarterKey ? formatQuarterPeriodLabel(liveQuarterKey) : '—';
 
+  const quarterExceedsLimit = (() => {
+    const n = parseDecimalInput(quarterAmount);
+    return Number.isFinite(n) && n > MAX_RATE_AMOUNT;
+  })();
+  const effectiveQuarterError = quarterExceedsLimit ? MAX_RATE_AMOUNT_ERROR : quarterError;
+
   const handleSaveQuarter = (e: React.FormEvent) => {
     e.preventDefault();
     setQuarterError(null);
@@ -409,12 +437,12 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
       return;
     }
     const amt = parseDecimalInput(quarterAmount);
-    if (!Number.isFinite(amt) || amt <= 0) {
-      setQuarterError('Wpisz dodatnią kwotę 100% przeciętnego wynagrodzenia GUS w zł.');
+    if (Number.isFinite(amt) && amt > MAX_RATE_AMOUNT) {
+      setQuarterError(MAX_RATE_AMOUNT_ERROR);
       return;
     }
-    if (amt > 1_000_000) {
-      setQuarterError('Kwota przeciętnego wynagrodzenia GUS nie może przekraczać 1 000 000 zł.');
+    if (!Number.isFinite(amt) || amt <= 0) {
+      setQuarterError('Wpisz dodatnią kwotę 100% przeciętnego wynagrodzenia GUS w zł.');
       return;
     }
     const qKey = `${yr}-Q${quarterNum}`;
@@ -477,7 +505,11 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
         }
         parsed[meta.key] = rate;
       } else if (meta.unit === 'zł') {
-        if (rawVal < 0 || rawVal > 1_000_000) {
+        if (rawVal > MAX_RATE_AMOUNT) {
+          setStatutoryError(MAX_RATE_AMOUNT_ERROR);
+          return;
+        }
+        if (rawVal < 0) {
           setStatutoryError(`Pole „${meta.label}” musi być kwotą nieujemną.`);
           return;
         }
@@ -796,8 +828,13 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
                   inputMode="decimal"
                   placeholder="np. 1550,00"
                   value={annualPref30}
+                  aria-invalid={annualPref30ExceedsLimit}
                   onChange={(e) => setAnnualPref30(e.target.value)}
-                  className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3 text-right font-mono text-sm tabular-nums focus:border-[#0141E4] focus:outline-none"
+                  className={`mt-1 min-h-[44px] w-full border bg-white px-3 text-right font-mono text-sm tabular-nums focus:outline-none ${
+                    annualPref30ExceedsLimit
+                      ? 'border-red-600 focus:border-red-700'
+                      : 'border-[#E1E6EF] focus:border-[#0141E4]'
+                  }`}
                 />
               </div>
               <div>
@@ -810,8 +847,13 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
                   inputMode="decimal"
                   placeholder="np. 6300,00"
                   value={annualFull60}
+                  aria-invalid={annualFull60ExceedsLimit}
                   onChange={(e) => setAnnualFull60(e.target.value)}
-                  className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3 text-right font-mono text-sm tabular-nums focus:border-[#0141E4] focus:outline-none"
+                  className={`mt-1 min-h-[44px] w-full border bg-white px-3 text-right font-mono text-sm tabular-nums focus:outline-none ${
+                    annualFull60ExceedsLimit
+                      ? 'border-red-600 focus:border-red-700'
+                      : 'border-[#E1E6EF] focus:border-[#0141E4]'
+                  }`}
                 />
               </div>
               <div>
@@ -824,16 +866,21 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
                   inputMode="decimal"
                   placeholder="np. 26250,00"
                   value={annualMax250}
+                  aria-invalid={annualMax250ExceedsLimit}
                   onChange={(e) => setAnnualMax250(e.target.value)}
-                  className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3 text-right font-mono text-sm tabular-nums focus:border-[#0141E4] focus:outline-none"
+                  className={`mt-1 min-h-[44px] w-full border bg-white px-3 text-right font-mono text-sm tabular-nums focus:outline-none ${
+                    annualMax250ExceedsLimit
+                      ? 'border-red-600 focus:border-red-700'
+                      : 'border-[#E1E6EF] focus:border-[#0141E4]'
+                  }`}
                 />
               </div>
             </div>
 
-            {annualError && (
+            {effectiveAnnualError && (
               <p role="alert" className="flex items-start gap-1.5 text-xs text-red-700">
                 <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>{annualError}</span>
+                <span>{effectiveAnnualError}</span>
               </p>
             )}
             {annualSuccess && (
@@ -854,7 +901,8 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
               </button>
               <button
                 type="submit"
-                className="inline-flex min-h-[44px] items-center gap-1.5 bg-[#0141E4] px-4 py-2 text-xs font-medium text-white hover:bg-[#1C244B]"
+                disabled={annualExceedsLimit}
+                className="inline-flex min-h-[44px] items-center gap-1.5 bg-[#0141E4] px-4 py-2 text-xs font-medium text-white hover:bg-[#1C244B] disabled:cursor-not-allowed disabled:opacity-45"
               >
                 Zapisz rok
               </button>
@@ -1021,8 +1069,13 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
                   inputMode="decimal"
                   placeholder="np. 9500,00"
                   value={quarterAmount}
+                  aria-invalid={quarterExceedsLimit}
                   onChange={(e) => setQuarterAmount(e.target.value)}
-                  className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3 text-right font-mono text-sm tabular-nums focus:border-[#0141E4] focus:outline-none"
+                  className={`mt-1 min-h-[44px] w-full border bg-white px-3 text-right font-mono text-sm tabular-nums focus:outline-none ${
+                    quarterExceedsLimit
+                      ? 'border-red-600 focus:border-red-700'
+                      : 'border-[#E1E6EF] focus:border-[#0141E4]'
+                  }`}
                 />
               </div>
             </div>
@@ -1032,10 +1085,10 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
               <strong className="font-medium text-[#1C244B]">{liveQuarterLabel}</strong>
             </p>
 
-            {quarterError && (
+            {effectiveQuarterError && (
               <p role="alert" className="flex items-start gap-1.5 text-xs text-red-700">
                 <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>{quarterError}</span>
+                <span>{effectiveQuarterError}</span>
               </p>
             )}
             {quarterSuccess && (
@@ -1047,7 +1100,8 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
 
             <button
               type="submit"
-              className="inline-flex min-h-[44px] items-center gap-1.5 bg-[#0141E4] px-4 py-2 text-xs font-medium text-white hover:bg-[#1C244B]"
+              disabled={quarterExceedsLimit}
+              className="inline-flex min-h-[44px] items-center gap-1.5 bg-[#0141E4] px-4 py-2 text-xs font-medium text-white hover:bg-[#1C244B] disabled:cursor-not-allowed disabled:opacity-45"
             >
               Zapisz kwartał
             </button>
@@ -1091,7 +1145,7 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
                         {meta.commentaryRef}
                       </span>
                     </td>
-                    <td className="px-2.5 py-2 text-right font-mono font-semibold tabular-nums text-[#1C244B]">
+                    <td className="px-2.5 py-2 text-right font-mono font-semibold whitespace-nowrap tabular-nums text-[#1C244B]">
                       {formatStatutoryDisplayValue(meta, effectiveStatutory[meta.key])}
                     </td>
                     {showSourceColumn && <td className="px-2.5 py-2">{sourceBadge(isLocal)}</td>}

@@ -18,6 +18,7 @@ import {
   getReferenceBasesForYear,
   getWindowMonthBounds,
   isMonthKeyInAllowedRange,
+  round2,
   sanitizeMoneyInput,
 } from '../utils/maternityCalculator';
 import { FieldInfoButton } from './FieldInfoButton';
@@ -449,7 +450,7 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
                     inputMode="decimal"
                     min={0}
                     step="0.01"
-                    value={period.baseAmount}
+                    value={round2(period.baseAmount)}
                     onWheel={(e) => e.currentTarget.blur()}
                     onChange={(e) =>
                       handleUpdatePeriod(period.id, {
@@ -772,7 +773,7 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
                       inputMode="decimal"
                       min={0}
                       step="0.01"
-                      value={entry.baseAmount}
+                      value={round2(entry.baseAmount)}
                       onWheel={(e) => e.currentTarget.blur()}
                       onChange={(e) =>
                         handleEntryUpdate(idx, {
@@ -799,7 +800,7 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
                       inputMode="decimal"
                       min={0}
                       step="0.01"
-                      value={entry.minStatutoryBase}
+                      value={round2(entry.minStatutoryBase)}
                       onWheel={(e) => e.currentTarget.blur()}
                       onChange={(e) =>
                         handleEntryUpdate(idx, {
