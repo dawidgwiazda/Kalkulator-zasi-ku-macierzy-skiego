@@ -1,7 +1,7 @@
 import {
   INSURANCE_CODE_META,
-  VOLUNTARY_WAITING_PERIOD_DAYS,
   getDefaultMinBaseForCode,
+  getEffectiveStatutoryParams,
   round2,
   type ContributionPeriod,
   type InsuranceCode,
@@ -166,7 +166,8 @@ export function getEffectiveReferenceDate(input: SurveyCalculatorInput): string 
         input.hasPriorTitleContinuity && input.gapType !== 'over_30_or_title_ended'
           ? Math.max(0, Math.floor(input.priorTitleFullMonths)) * 30
           : 0;
-      const remainingWaiting = Math.max(0, VOLUNTARY_WAITING_PERIOD_DAYS - priorDays);
+      const waitingPeriodDays = getEffectiveStatutoryParams().voluntaryWaitingPeriodDays;
+      const remainingWaiting = Math.max(0, waitingPeriodDays - priorDays);
       const l4EligibleDate =
         remainingWaiting === 0 ? effectiveStart : addDaysISO(effectiveStart, remainingWaiting);
       if (l4EligibleDate >= maternityStart) {

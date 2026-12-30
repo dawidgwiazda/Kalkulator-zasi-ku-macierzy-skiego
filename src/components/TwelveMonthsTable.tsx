@@ -8,13 +8,13 @@ import {
   MIN_ALLOWED_YEAR,
   MonthlyBaseEntry,
   MonthStatus,
-  ZUS_LATEST_CONFIGURED_YEAR,
   analyzeContributionPeriods,
   deduct1371,
   formatPLN,
   generateLast12Months,
   getDefaultMinBaseForCode,
   getEarliestPeriodMonth,
+  getLatestConfiguredYear,
   getReferenceBasesForYear,
   getWindowMonthBounds,
   isMonthKeyInAllowedRange,
@@ -56,7 +56,7 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
     const parsedYear = Number(referenceDateISO.slice(0, 4));
     return Number.isFinite(parsedYear) && parsedYear >= MIN_ALLOWED_YEAR && parsedYear <= MAX_ALLOWED_YEAR
       ? parsedYear
-      : ZUS_LATEST_CONFIGURED_YEAR;
+      : getLatestConfiguredYear();
   }, [referenceDateISO]);
 
   const [bulkAmount, setBulkAmount] = useState<string>(() => {

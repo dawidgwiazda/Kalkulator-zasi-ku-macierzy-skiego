@@ -13,8 +13,8 @@ import {
   INSURANCE_CODE_META,
   SurveyCalculatorInput,
   ValidationIssue,
-  ZUS_LATEST_CONFIGURED_YEAR,
   formatPLN,
+  getLatestConfiguredYear,
   getReferenceBasesForYear,
   sanitizeMoneyInput,
 } from '../../utils/maternityCalculator';
@@ -51,7 +51,7 @@ export const SurveyStep2CodeAndBases: React.FC<SurveyStep2CodeAndBasesProps> = (
   onNextStep,
   onOpenDrawer,
 }) => {
-  const birthYear = Number(input.expectedBirthDate.slice(0, 4)) || ZUS_LATEST_CONFIGURED_YEAR;
+  const birthYear = Number(input.expectedBirthDate.slice(0, 4)) || getLatestConfiguredYear();
   const yearRef = getReferenceBasesForYear(birthYear);
 
   const coveredMonths = input.monthlyBases.filter((m) => m.hasSickness);

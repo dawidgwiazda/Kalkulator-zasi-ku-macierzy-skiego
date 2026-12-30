@@ -18,13 +18,13 @@ import { SideDrawer } from './components/SideDrawer';
 import { TwelveMonthsTable } from './components/TwelveMonthsTable';
 import { ValidationModal } from './components/ValidationModal';
 import { ZusDocumentsDrawer } from './components/ZusDocumentsDrawer';
+import { ZusRatesAdminDrawerContent } from './components/ZusRatesAdminDrawerContent';
 import { PrintableReport } from './components/report/PrintableReport';
 import {
   InsuranceCode,
   INSURANCE_CODE_META,
   SurveyCalculatorInput,
   ValidationIssue,
-  ZUS_LATEST_CONFIGURED_YEAR,
   calculateMaternityBenefit,
   createDefaultSurveyInput,
   formatPLN,
@@ -32,11 +32,13 @@ import {
   generateLast12Months,
   getDefaultMinBaseForCode,
   getEffectiveReferenceDate,
+  getLatestConfiguredYear,
   isRealisticISODate,
   sanitizeMoneyInput,
   syncContributionPeriods,
   validateSurveyInputDetailed,
 } from './utils/maternityCalculator';
+import { hasCustomZusRatesOverrides } from './utils/zusAnnualRates';
 import {
   MAX_PERSONALIZATION_LENGTH,
   MAX_SAVED_SCENARIOS,
@@ -59,7 +61,8 @@ type DrawerKind =
   | 'formula'
   | 'schedule'
   | 'documents'
-  | 'saved';
+  | 'saved'
+  | 'ratesAdmin';
 
 function getInitialStepFromURL(): WizardStep {
   if (typeof window === 'undefined') return 1;
@@ -84,11 +87,23 @@ function App() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [validationModalIssues, setValidationModalIssues] = useState<ValidationIssue[]>([]);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const [ratesVersion, setRatesVersion] = useState(0);
+  const [ratesAdminUnlocked, setRatesAdminUnlocked] = useState(false);
   const toastTimerRef = useRef<number | null>(null);
   const baselineInputJsonRef = useRef<string>(JSON.stringify(input));
 
-  const validation = useMemo(() => validateSurveyInputDetailed(input), [input]);
-  const result = useMemo(() => calculateMaternityBenefit(input), [input]);
+  const validation = useMemo(() => {
+    void ratesVersion;
+    return validateSurveyInputDetailed(input);
+  }, [input, ratesVersion]);
+  const result = useMemo(() => {
+    void ratesVersion;
+    return calculateMaternityBenefit(input);
+  }, [input, ratesVersion]);
+  const hasLocalRates = useMemo(() => {
+    void ratesVersion;
+    return hasCustomZusRatesOverrides();
+  }, [ratesVersion]);
   const hasUnsavedChanges = useMemo(
     () =>
       JSON.stringify(input) !== baselineInputJsonRef.current || caseReference.trim().length > 0,
@@ -231,7 +246,7 @@ function App() {
       const nextRefDate = getEffectiveReferenceDate(next);
 
       if (switchedFrom0540) {
-        const refYear = Number(nextRefDate.slice(0, 4)) || ZUS_LATEST_CONFIGURED_YEAR;
+        const refYear = Number(nextRefDate.slice(0, 4)) || getLatestConfiguredYear();
         const minBase = getDefaultMinBaseForCode('0570', refYear, {
           declaredAtLeast60Always: next.declaredAtLeast60Always,
           individualMinBase0590: next.individualMinBase0590,
@@ -312,7 +327,7 @@ function App() {
           : prev.hasVoluntarySickness
         : false;
       const refDate = getEffectiveReferenceDate(prev);
-      const year = Number(refDate.slice(0, 4)) || ZUS_LATEST_CONFIGURED_YEAR;
+      const year = Number(refDate.slice(0, 4)) || getLatestConfiguredYear();
       const minBase = getDefaultMinBaseForCode(code, year, {
         declaredAtLeast60Always: prev.declaredAtLeast60Always,
         individualMinBase0590: prev.individualMinBase0590,
@@ -503,6 +518,7 @@ function App() {
   const handleLockApp = () => {
     setActiveDrawer(null);
     setResetConfirmOpen(false);
+    setRatesAdminUnlocked(false);
     setIsUnlocked(false);
   };
 
@@ -601,6 +617,13 @@ function App() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setActiveDrawer('ratesAdmin')}
+              className="no-print inline-flex min-h-[44px] items-center px-2 py-2 text-xs text-[#69727D] transition-colors hover:text-[#1C244B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0141E4]"
+            >
+              Stawki ZUS / GUS{hasLocalRates ? ' (lokalne)' : ''}
+            </button>
             <button
               type="button"
               onClick={() => setResetConfirmOpen(true)}
@@ -716,6 +739,24 @@ function App() {
             onLoadScenario={handleLoadScenario}
             onDuplicateScenario={handleDuplicateScenario}
             onDeleteScenario={handleDeleteScenario}
+          />
+        )}
+      </SideDrawer>
+
+      <SideDrawer
+        open={activeDrawer === 'ratesAdmin'}
+        onClose={() => setActiveDrawer(null)}
+        width="lg"
+        title="Stawki ZUS, limity GUS i parametry"
+        subtitle="Podgląd obowiązujących wskaźników ZUS/GUS oraz panel aktualizacji dla administratora."
+        footerNote="Lokalne nadpisania zapisują się w przeglądarce; publikacja dla wszystkich odbywa się przez plik src/data/zusRatesData.json."
+      >
+        {activeDrawer === 'ratesAdmin' && (
+          <ZusRatesAdminDrawerContent
+            isUnlocked={ratesAdminUnlocked}
+            onUnlock={() => setRatesAdminUnlocked(true)}
+            onLock={() => setRatesAdminUnlocked(false)}
+            onRatesChanged={() => setRatesVersion((v) => v + 1)}
           />
         )}
       </SideDrawer>

@@ -656,7 +656,7 @@ test('Audyt pkt 348 vs pkt 366: po ustaniu tytułu L4 jest ograniczone do 100% p
   input.plannedL4Date = '2026-08-01';
   input.selectedVariants.l4Pregnancy = true;
   input.l4TitleEndedBeforeEvent = true;
-  // Bardzo wysoka podstawa: 20 000 zł -> po -13,71% = 17 258,00 zł (> 100% przeciętnego w 2026 = 9 420 zł)
+  // Bardzo wysoka podstawa: 20 000 zł -> po -13,71% = 17 258,00 zł (> 100% przeciętnego I kw. 2026 = 9 562,88 zł)
   input.monthlyBases = input.monthlyBases.map((m) => ({
     ...m,
     hasSickness: true,
@@ -669,11 +669,11 @@ test('Audyt pkt 348 vs pkt 366: po ustaniu tytułu L4 jest ograniczone do 100% p
   // Macierzyński bez limitu 100% (pkt 366): 20000 - round2(20000*0.1371 = 2742) = 17258
   assert.equal(res.basis.allowanceBasis, 17258);
   assert.equal(res.basis.dailyGross100, 575.27);
-  // L4 po ustaniu tytułu (pkt 348) ograniczone do 9420 zł -> dzienna 9420 / 30 = 314.00 zł
+  // L4 po ustaniu tytułu (pkt 348) ograniczone do 9 562,88 zł (I kw. 2026) -> dzienna 9562.88 / 30 = 318.76 zł
   assert.equal(res.l4.eligible, true);
-  assert.equal(res.l4.dailyGross100, 314);
-  assert.equal(res.l4.monthlyGross30, 9420);
-  assert.ok(res.l4.note.includes('9\u00A0420,00\u00A0zł'));
+  assert.equal(res.l4.dailyGross100, 318.76);
+  assert.equal(res.l4.monthlyGross30, 9562.8);
+  assert.ok(res.l4.note.includes('9\u00A0562,88\u00A0zł'));
 });
 
 test('Audyt chronologii: L4 po dacie rozpoczęcia urlopu macierzyńskiego przed porodem wywołuje błąd walidacji i bezpieczną datę odniesienia', () => {
@@ -723,25 +723,32 @@ test('Audyt synchronizacji 12 miesięcy: zmiana sicknessStartDate / pkt 355 zach
   assert.equal(mar?.minStatutoryBase, 5652); // zaktualizowana podstawa 60% z pkt 355!
 });
 
-test('Audyt założeń: rok > 2027 dodaje przejrzyste ostrzeżenie o progach orientacyjnych z 2027 r., a rok 2027 nie', () => {
-  const input2028 = createDefaultSurveyInput();
-  input2028.expectedBirthDate = '2028-06-15';
-  input2028.plannedL4Date = '';
-  const res2028 = calculateMaternityBenefit(input2028);
-  assert.ok(res2028.basis.warnings.some((w) => w.includes('2028') && w.includes('2027')));
+test('Audyt założeń: rok > ZUS_LATEST_CONFIGURED_YEAR dodaje przejrzyste ostrzeżenie o progach orientacyjnych, a sam ZUS_LATEST_CONFIGURED_YEAR nie', () => {
+  const futureYear = ZUS_LATEST_CONFIGURED_YEAR + 1;
+  const inputFuture = createDefaultSurveyInput();
+  inputFuture.expectedBirthDate = `${futureYear}-06-15`;
+  inputFuture.plannedL4Date = '';
+  const resFuture = calculateMaternityBenefit(inputFuture);
+  assert.ok(
+    resFuture.basis.warnings.some(
+      (w) => w.includes(String(futureYear)) && w.includes(String(ZUS_LATEST_CONFIGURED_YEAR))
+    )
+  );
 
-  const input2027 = createDefaultSurveyInput();
-  input2027.expectedBirthDate = '2027-06-15';
-  input2027.plannedL4Date = '';
-  const res2027 = calculateMaternityBenefit(input2027);
+  const inputLatest = createDefaultSurveyInput();
+  inputLatest.expectedBirthDate = `${ZUS_LATEST_CONFIGURED_YEAR}-06-15`;
+  inputLatest.plannedL4Date = '';
+  const resLatest = calculateMaternityBenefit(inputLatest);
   assert.equal(
-    res2027.basis.warnings.some((w) => w.includes('Wskaźniki na rok 2027')),
+    resLatest.basis.warnings.some((w) =>
+      w.includes(`Wskaźniki na rok ${ZUS_LATEST_CONFIGURED_YEAR}`)
+    ),
     false
   );
 });
 
-test('Roczne stawki ZUS: poprawny wpis 2027, nienaruszony 2026 oraz spójny fallback dla 2028+', () => {
-  assert.equal(ZUS_LATEST_CONFIGURED_YEAR, 2027);
+test('Roczne stawki ZUS: poprawny wpis 2027, nienaruszony 2026 oraz spójny fallback dla roku > ZUS_LATEST_CONFIGURED_YEAR', () => {
+  assert.ok(ZUS_LATEST_CONFIGURED_YEAR >= 2027);
   assert.deepEqual(getReferenceBasesForYear(2026), {
     preferential30: 1441.8,
     full60: 5652.0,
@@ -752,11 +759,10 @@ test('Roczne stawki ZUS: poprawny wpis 2027, nienaruszony 2026 oraz spójny fall
     full60: 6019.8,
     max250: 25082.5,
   });
-  assert.deepEqual(getReferenceBasesForYear(2028), {
-    preferential30: 1485.0,
-    full60: 6019.8,
-    max250: 25082.5,
-  });
+  assert.deepEqual(
+    getReferenceBasesForYear(ZUS_LATEST_CONFIGURED_YEAR + 1),
+    getReferenceBasesForYear(ZUS_LATEST_CONFIGURED_YEAR)
+  );
 });
 
 test('Audyt sanitizeMoneyInput: normalizuje przecinki, ujemne, NaN i ekstremalne kwoty', () => {

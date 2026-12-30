@@ -6,12 +6,12 @@ import {
   MIN_ALLOWED_YEAR,
   SurveyCalculatorInput,
   ValidationIssue,
-  ZUS_LATEST_CONFIGURED_YEAR,
   addDaysISO,
   formatPLN,
   formatShortPolishDate,
   getEarliestPeriodMonth,
   getEffectiveReferenceDate,
+  getLatestConfiguredYear,
   getReferenceBasesForYear,
   isDateInAllowedRange,
   isMonthKeyInAllowedRange,
@@ -334,8 +334,9 @@ export function validateSurveyInputDetailed(
     });
   }
 
+  const latestYear = getLatestConfiguredYear();
   const refDateISO = getEffectiveReferenceDate(input);
-  const refYear = Number(refDateISO.slice(0, 4)) || ZUS_LATEST_CONFIGURED_YEAR;
+  const refYear = Number(refDateISO.slice(0, 4)) || latestYear;
 
   if (input.insuranceCode === '0590') {
     if (!Number.isFinite(input.individualMinBase0590) || input.individualMinBase0590 <= 0) {
@@ -682,11 +683,11 @@ export function validateSurveyInputDetailed(
 
     const aboveMax250Row = input.monthlyBases.find((m) => {
       if (!m.hasSickness || !Number.isFinite(m.baseAmount)) return false;
-      const yr = Number(m.monthKey.slice(0, 4)) || ZUS_LATEST_CONFIGURED_YEAR;
+      const yr = Number(m.monthKey.slice(0, 4)) || latestYear;
       return m.baseAmount > getReferenceBasesForYear(yr).max250 + 0.01;
     });
     if (aboveMax250Row) {
-      const yr = Number(aboveMax250Row.monthKey.slice(0, 4)) || ZUS_LATEST_CONFIGURED_YEAR;
+      const yr = Number(aboveMax250Row.monthKey.slice(0, 4)) || latestYear;
       const cap = getReferenceBasesForYear(yr).max250;
       warnings.push({
         id: 'monthly-base-above-max250',
@@ -707,7 +708,7 @@ export function validateSurveyInputDetailed(
       const highBaseShortTenureRow = input.monthlyBases.find((m) => {
         if (!m.hasSickness || m.monthStatus !== 'full') return false;
         if (!Number.isFinite(m.baseAmount) || m.baseAmount <= 0) return false;
-        const yr = Number(m.monthKey.slice(0, 4)) || ZUS_LATEST_CONFIGURED_YEAR;
+        const yr = Number(m.monthKey.slice(0, 4)) || latestYear;
         let matchedPeriodCode = m.insuranceCode;
         if (!matchedPeriodCode) {
           for (const p of input.contributionPeriods) {
@@ -752,7 +753,7 @@ export function validateSurveyInputDetailed(
         }
         const code = m.insuranceCode ?? matchedPeriod?.code ?? input.insuranceCode;
         if (code !== '0570' && code !== '0590') continue;
-        const yr = Number(m.monthKey.slice(0, 4)) || ZUS_LATEST_CONFIGURED_YEAR;
+        const yr = Number(m.monthKey.slice(0, 4)) || latestYear;
         const full60 = getReferenceBasesForYear(yr).full60;
         if (m.baseAmount > 0 && m.baseAmount < full60 - 0.01) {
           hasBelow60InPrefOrMalyZus = true;
@@ -767,7 +768,7 @@ export function validateSurveyInputDetailed(
         for (const p of input.contributionPeriods) {
           if (p.code !== '0570' && p.code !== '0590') continue;
           if (!p.baseAmount || p.baseAmount <= 0) continue;
-          const fromYr = Number(p.fromMonth.slice(0, 4)) || ZUS_LATEST_CONFIGURED_YEAR;
+          const fromYr = Number(p.fromMonth.slice(0, 4)) || latestYear;
           const toYr = Number(p.toMonth.slice(0, 4)) || fromYr;
           if (fromYr === toYr) {
             const hasAnyUncheckedMonth =
@@ -800,7 +801,7 @@ export function validateSurveyInputDetailed(
         (input.insuranceCode === '0570' || input.insuranceCode === '0590') &&
         input.currentMonthDeclaredBase > 0
       ) {
-        const yr = Number(refDateISO.slice(0, 4)) || ZUS_LATEST_CONFIGURED_YEAR;
+        const yr = Number(refDateISO.slice(0, 4)) || latestYear;
         const full60 = getReferenceBasesForYear(yr).full60;
         if (input.currentMonthDeclaredBase < full60 - 0.01) {
           hasBelow60InPrefOrMalyZus = true;

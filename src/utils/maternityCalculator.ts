@@ -10,10 +10,18 @@ import {
   ZUS_LATEST_CONFIGURED_YEAR,
   ZUS_MIN_CONFIGURED_YEAR,
   ZUS_POST_TITLE_L4_CAPS_100,
+  getBuiltInStatutoryParams,
+  getEffectiveStatutoryParams,
+  getLatestConfiguredYear,
   getPostTitleL4Cap100ForDate,
   getReferenceBasesForYear,
+  type CustomZusRatesOverrides,
   type ZusAnnualReferenceBases,
   type ZusPostTitleCapInfo,
+  type ZusRatesDataFile,
+  type ZusRatesDiffItem,
+  type ZusRatesSanityWarning,
+  type ZusStatutoryParams,
 } from './zusAnnualRates';
 
 export {
@@ -21,10 +29,18 @@ export {
   ZUS_LATEST_CONFIGURED_YEAR,
   ZUS_MIN_CONFIGURED_YEAR,
   ZUS_POST_TITLE_L4_CAPS_100,
+  getBuiltInStatutoryParams,
+  getEffectiveStatutoryParams,
+  getLatestConfiguredYear,
   getPostTitleL4Cap100ForDate,
   getReferenceBasesForYear,
+  type CustomZusRatesOverrides,
   type ZusAnnualReferenceBases,
   type ZusPostTitleCapInfo,
+  type ZusRatesDataFile,
+  type ZusRatesDiffItem,
+  type ZusRatesSanityWarning,
+  type ZusStatutoryParams,
 };
 export {
   MAX_ALLOWED_YEAR,
@@ -395,12 +411,13 @@ export interface CalculationResult {
   paternity2Weeks: PaternitySummary;
 }
 
-// Stałe wynikające wprost z Komentarza ZUS (sierpień 2023 r.)
-export const ZUS_SOCIAL_DEDUCTION_RATE = 0.1371; // pkt 340, 352, 365
-export const MIN_PARENTAL_BENEFIT_NET = 1000; // pkt 184, 191 (1.000 zł)
-export const LONG_APPLICATION_DEADLINE_DAYS = 21; // pkt 171, 181
-export const VOLUNTARY_WAITING_PERIOD_DAYS = 90; // pkt 13, 26
-export const PREGNANCY_MAX_L4_DAYS = 270; // pkt 43
+// Stałe wynikające wprost z Komentarza ZUS (sierpień 2023 r.) — źródło: src/data/zusRatesData.json
+const BUILT_IN_STATUTORY = getBuiltInStatutoryParams();
+export const ZUS_SOCIAL_DEDUCTION_RATE = BUILT_IN_STATUTORY.socialDeductionRate; // pkt 340, 352, 365
+export const MIN_PARENTAL_BENEFIT_NET = BUILT_IN_STATUTORY.minParentalBenefitNet; // pkt 184, 191 (1.000 zł)
+export const LONG_APPLICATION_DEADLINE_DAYS = BUILT_IN_STATUTORY.longApplicationDeadlineDays; // pkt 171, 181
+export const VOLUNTARY_WAITING_PERIOD_DAYS = BUILT_IN_STATUTORY.voluntaryWaitingPeriodDays; // pkt 13, 26
+export const PREGNANCY_MAX_L4_DAYS = BUILT_IN_STATUTORY.pregnancyMaxL4Days; // pkt 43
 
 export const INSURANCE_CODE_META: Record<
   InsuranceCode,
@@ -475,7 +492,8 @@ export function sanitizeMoneyInput(raw: string | number, max = MAX_MONTHLY_MONEY
  * najpierw zaokrąglamy kwotę 13,71% do 1 gr, następnie odejmujemy od podstawy.
  */
 export function deduct1371(amount: number): number {
-  const deduction = round2(amount * ZUS_SOCIAL_DEDUCTION_RATE);
+  const deductionRate = getEffectiveStatutoryParams().socialDeductionRate;
+  const deduction = round2(amount * deductionRate);
   return round2(Math.max(0, amount - deduction));
 }
 

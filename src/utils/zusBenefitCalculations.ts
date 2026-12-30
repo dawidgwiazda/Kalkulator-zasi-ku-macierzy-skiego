@@ -1,9 +1,5 @@
 import {
   INSURANCE_CODE_META,
-  LONG_APPLICATION_DEADLINE_DAYS,
-  MIN_PARENTAL_BENEFIT_NET,
-  PREGNANCY_MAX_L4_DAYS,
-  VOLUNTARY_WAITING_PERIOD_DAYS,
   deduct1371,
   formatPLN,
   getDefaultMinBaseForCode,
@@ -30,7 +26,8 @@ import {
   type VariantSummary,
 } from './maternityCalculator';
 import {
-  ZUS_LATEST_CONFIGURED_YEAR,
+  getEffectiveStatutoryParams,
+  getLatestConfiguredYear,
   getPostTitleL4Cap100ForDate,
   getReferenceBasesForYear,
 } from './zusAnnualRates';
@@ -87,8 +84,8 @@ export function getLeaveDurations(
     parentalTotalWeeks = childrenCount === 1 ? 41 : 43; // pkt 129, 131
   }
 
-  const secondParentWeeks = 9; // pkt 170
-  const primaryParentalWeeks = parentalTotalWeeks - secondParentWeeks;
+  const secondParentWeeks = getEffectiveStatutoryParams().secondParentWeeks; // pkt 170
+  const primaryParentalWeeks = Math.max(0, parentalTotalWeeks - secondParentWeeks);
 
   const totalPrimaryWeeks = maternityWeeks + primaryParentalWeeks;
   const totalFamilyWeeks = totalPrimaryWeeks + secondParentWeeks;
@@ -120,10 +117,11 @@ export function calculateProRatedParentalFloorPkt192(
   daysCovered: number,
   daysInMonth: number
 ): number {
+  const minParentalBenefitNet = getEffectiveStatutoryParams().minParentalBenefitNet;
   if (daysCovered >= daysInMonth) {
-    return MIN_PARENTAL_BENEFIT_NET;
+    return minParentalBenefitNet;
   }
-  const perDay = round2(MIN_PARENTAL_BENEFIT_NET / daysInMonth);
+  const perDay = round2(minParentalBenefitNet / daysInMonth);
   const exact = round2(perDay * daysCovered);
   // Zaokrąglenie do 10 gr w górę (pkt 192: np. 903,28 -> 903,30 zł)
   return Math.ceil((exact - 1e-9) * 10) / 10;
@@ -197,9 +195,10 @@ export function evaluateAllowanceBasis(
   const rightAcquiredYear = parseISODateUTC(rightAcquiredDate).getUTCFullYear();
   const safeBirthDate = safeISODate(input.expectedBirthDate, FALLBACK_ISO_DATE);
 
-  if (refYear > ZUS_LATEST_CONFIGURED_YEAR) {
+  const latestConfiguredYear = getLatestConfiguredYear();
+  if (refYear > latestConfiguredYear) {
     warnings.push(
-      `Wskaźniki na rok ${refYear}: jako domyślne progi (30%, 60% i limit 250%) przyjęto orientacyjnie stawki z ${ZUS_LATEST_CONFIGURED_YEAR} r. Po ogłoszeniu nowych wskaźników możesz wpisać je ręcznie w tabeli 12 miesięcy.`
+      `Wskaźniki na rok ${refYear}: jako domyślne progi (30%, 60% i limit 250%) przyjęto orientacyjnie stawki z ${latestConfiguredYear} r. Po ogłoszeniu nowych wskaźników możesz wpisać je ręcznie w tabeli 12 miesięcy.`
     );
   } else if (refYear < 2023) {
     warnings.push(
@@ -739,6 +738,7 @@ export function evaluateL4Eligibility(
   basis: BasisBreakdown,
   maternityStartISO?: string
 ): L4Summary {
+  const { voluntaryWaitingPeriodDays, pregnancyMaxL4Days } = getEffectiveStatutoryParams();
   const hasValidL4Date = isValidISODate(input.plannedL4Date);
   const planned = hasValidL4Date && input.selectedVariants.l4Pregnancy;
   if (!planned) {
@@ -750,7 +750,7 @@ export function evaluateL4Eligibility(
       waitingPeriodDaysLeft: 0,
       l4EligibleDate: null,
       daysUntilBirth: 0,
-      maxAllowancePeriodDays: PREGNANCY_MAX_L4_DAYS,
+      maxAllowancePeriodDays: pregnancyMaxL4Days,
       dailyGross100: basis.dailyGross100,
       monthlyGross30: 0,
       monthlyPit30: 0,
@@ -772,10 +772,10 @@ export function evaluateL4Eligibility(
       eligible: false,
       blockedByDebt: input.hasZusDebtOver1Percent,
       daysOfSicknessBeforeL4: 0,
-      waitingPeriodDaysLeft: VOLUNTARY_WAITING_PERIOD_DAYS,
+      waitingPeriodDaysLeft: voluntaryWaitingPeriodDays,
       l4EligibleDate: null,
       daysUntilBirth,
-      maxAllowancePeriodDays: PREGNANCY_MAX_L4_DAYS,
+      maxAllowancePeriodDays: pregnancyMaxL4Days,
       dailyGross100: 0,
       monthlyGross30: 0,
       monthlyPit30: 0,
@@ -826,7 +826,7 @@ export function evaluateL4Eligibility(
   if (l4BeforeSicknessStart) {
     const waitingFromStart = noWaitingPeriod
       ? 0
-      : Math.max(0, VOLUNTARY_WAITING_PERIOD_DAYS - priorDays);
+      : Math.max(0, voluntaryWaitingPeriodDays - priorDays);
     const eligibleFromDate =
       waitingFromStart === 0 ? effectiveStart : addDaysISO(effectiveStart, waitingFromStart);
     return {
@@ -837,7 +837,7 @@ export function evaluateL4Eligibility(
       waitingPeriodDaysLeft: waitingFromStart,
       l4EligibleDate: eligibleFromDate,
       daysUntilBirth,
-      maxAllowancePeriodDays: PREGNANCY_MAX_L4_DAYS,
+      maxAllowancePeriodDays: pregnancyMaxL4Days,
       dailyGross100: basis.dailyGross100,
       monthlyGross30: 0,
       monthlyPit30: 0,
@@ -852,13 +852,13 @@ export function evaluateL4Eligibility(
 
   const waitingLeft = noWaitingPeriod
     ? 0
-    : Math.max(0, VOLUNTARY_WAITING_PERIOD_DAYS - totalCountedDays);
+    : Math.max(0, voluntaryWaitingPeriodDays - totalCountedDays);
 
   const l4EligibleDate =
-    noWaitingPeriod || priorDays >= VOLUNTARY_WAITING_PERIOD_DAYS
+    noWaitingPeriod || priorDays >= voluntaryWaitingPeriodDays
       ? effectiveStart
       : waitingLeft === 0
-        ? addDaysISO(effectiveStart, VOLUNTARY_WAITING_PERIOD_DAYS - priorDays)
+        ? addDaysISO(effectiveStart, voluntaryWaitingPeriodDays - priorDays)
         : addDaysISO(safeL4Date, waitingLeft);
 
   const eligible = waitingLeft === 0 && !input.hasZusDebtOver1Percent;
@@ -880,7 +880,7 @@ export function evaluateL4Eligibility(
     applyMinimumFloor: false, // Pkt 184–186: podwyższenie do 1.000 zł dotyczy WYŁĄCZNIE zasiłku macierzyńskiego!
   });
 
-  const billableL4Days = Math.min(daysUntilBirth, PREGNANCY_MAX_L4_DAYS);
+  const billableL4Days = Math.min(daysUntilBirth, pregnancyMaxL4Days);
   const estimatedTotalNet = eligible ? round2((net30.net / 30) * billableL4Days) : 0;
 
   let note: string;
@@ -923,7 +923,7 @@ export function evaluateL4Eligibility(
     waitingPeriodDaysLeft: waitingLeft,
     l4EligibleDate,
     daysUntilBirth,
-    maxAllowancePeriodDays: PREGNANCY_MAX_L4_DAYS,
+    maxAllowancePeriodDays: pregnancyMaxL4Days,
     dailyGross100: effectiveL4DailyGross100,
     monthlyGross30: eligible ? monthlyGross30 : 0,
     monthlyPit30: eligible ? net30.pit : 0,
@@ -1196,7 +1196,10 @@ function buildMonthlySchedule(
 
     const rateLabel = eligibleZus
       ? Array.from(bucket.rates)
-          .map((r) => `${(r * 100).toFixed(r === 0.815 ? 1 : 0).replace('.', ',')}%`)
+          .map((r) => {
+            const pct = round2(r * 100);
+            return `${Number.isInteger(pct) ? pct.toFixed(0) : pct.toFixed(1).replace('.', ',')}%`;
+          })
           .join(' / ')
       : 'Brak prawa';
 
@@ -1237,9 +1240,11 @@ function buildVariantSummary(
   milestones: DateMilestones,
   input: SurveyCalculatorInput
 ): VariantSummary {
-  const phase1Rate = variant === 'flat815' ? 0.815 : 1.0; // pkt 168–169, 171
-  const phase2Rate = variant === 'flat815' ? 0.815 : 0.7; // pkt 168–169, 171
-  const secondParentRate = 0.7; // pkt 170
+  const { flat815Rate, splitParentalRate, secondParentRate: configuredSecondParentRate } =
+    getEffectiveStatutoryParams();
+  const phase1Rate = variant === 'flat815' ? flat815Rate : 1.0; // pkt 168–169, 171
+  const phase2Rate = variant === 'flat815' ? flat815Rate : splitParentalRate; // pkt 168–169, 171
+  const secondParentRate = configuredSecondParentRate; // pkt 170
 
   const eligibleZus = basis.eligibleForMaternityZus && !basis.blockedByDebt;
   const dailyGross100 = eligibleZus ? basis.dailyGross100 : 0;
@@ -1456,9 +1461,10 @@ export function calculateMaternityBenefit(input: SurveyCalculatorInput): Calcula
     l4 = evaluateL4Eligibility(input, l4Basis, maternityStart);
   }
 
+  const { longApplicationDeadlineDays, flat815Rate, paternityDays } = getEffectiveStatutoryParams();
   const maternityEnd = addDaysISO(maternityStart, durations.maternityDays - 1);
   // Pkt 171, 172, 181: termin 21 dni liczy się po porodzie / przyjęciu dziecka na wychowanie!
-  const longApplicationDeadline = addDaysISO(safeBirthDate, LONG_APPLICATION_DEADLINE_DAYS);
+  const longApplicationDeadline = addDaysISO(safeBirthDate, longApplicationDeadlineDays);
 
   const parentalStart = addDaysISO(maternityEnd, 1);
   const parentalEnd = addDaysISO(parentalStart, durations.primaryParentalDays - 1);
@@ -1505,7 +1511,7 @@ export function calculateMaternityBenefit(input: SurveyCalculatorInput): Calcula
 
   // Pkt 174–178, 200–203: jednorazowe wyrównanie z 81,5% do 100% za urlop macierzyński przy rezygnacji z pełnego rodzicielskiego
   const daily100 = eligibleZus ? basis.dailyGross100 : 0;
-  const daily815 = eligibleZus ? round2(daily100 * 0.815) : 0;
+  const daily815 = eligibleZus ? round2(daily100 * flat815Rate) : 0;
   const maternityGross815 = round2(daily815 * durations.maternityDays);
   const maternityGross100 = round2(daily100 * durations.maternityDays);
   const grossDifference = Math.max(0, round2(maternityGross100 - maternityGross815));
@@ -1547,7 +1553,6 @@ export function calculateMaternityBenefit(input: SurveyCalculatorInput): Calcula
   };
 
   // Pkt 161–164, 167–168, 186: urlop ojcowski — 2 tygodnie (14 dni), 100%, BEZ podwyższenia do 1.000 zł
-  const paternityDays = 14;
   const paternityGross = eligibleZus ? round2(daily100 * paternityDays) : 0;
   const paternityNetCalc = eligibleZus
     ? calculateMonthlyNetFromGross(paternityGross, {

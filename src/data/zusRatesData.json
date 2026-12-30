@@ -1,0 +1,107 @@
+{
+  "annualBases": {
+    "2023": {
+      "preferential30": 1080,
+      "full60": 4161,
+      "max250": 17337.5
+    },
+    "2024": {
+      "preferential30": 1290,
+      "full60": 4694.4,
+      "max250": 19560
+    },
+    "2025": {
+      "preferential30": 1399.8,
+      "full60": 5203.8,
+      "max250": 21682.5
+    },
+    "2026": {
+      "preferential30": 1441.8,
+      "full60": 5652,
+      "max250": 23550
+    },
+    "2027": {
+      "preferential30": 1485,
+      "full60": 6019.8,
+      "max250": 25082.5
+    }
+  },
+  "postTitleL4Caps100": {
+    "2022-Q4": {
+      "amount": 6733.49,
+      "periodLabel": "IV kw. 2022 (III–V 2023)"
+    },
+    "2023-Q1": {
+      "amount": 7124.26,
+      "periodLabel": "I kw. 2023 (VI–VIII 2023)"
+    },
+    "2023-Q2": {
+      "amount": 7005.76,
+      "periodLabel": "II kw. 2023 (IX–XI 2023)"
+    },
+    "2023-Q3": {
+      "amount": 7194.95,
+      "periodLabel": "III kw. 2023 (XII 2023–II 2024)"
+    },
+    "2023-Q4": {
+      "amount": 7540.36,
+      "periodLabel": "IV kw. 2023 (III–V 2024)"
+    },
+    "2024-Q1": {
+      "amount": 8147.38,
+      "periodLabel": "I kw. 2024 (VI–VIII 2024)"
+    },
+    "2024-Q2": {
+      "amount": 8038.41,
+      "periodLabel": "II kw. 2024 (IX–XI 2024)"
+    },
+    "2024-Q3": {
+      "amount": 8161.62,
+      "periodLabel": "III kw. 2024 (XII 2024–II 2025)"
+    },
+    "2024-Q4": {
+      "amount": 8477.21,
+      "periodLabel": "IV kw. 2024 (III–V 2025)"
+    },
+    "2025-Q1": {
+      "amount": 8962.28,
+      "periodLabel": "I kw. 2025 (VI–VIII 2025)"
+    },
+    "2025-Q2": {
+      "amount": 8748.63,
+      "periodLabel": "II kw. 2025 (IX–XI 2025)"
+    },
+    "2025-Q3": {
+      "amount": 8771.7,
+      "periodLabel": "III kw. 2025 (XII 2025–II 2026)"
+    },
+    "2025-Q4": {
+      "amount": 9197.79,
+      "periodLabel": "IV kw. 2025 (III–V 2026)"
+    },
+    "2026-Q1": {
+      "amount": 9562.88,
+      "periodLabel": "I kw. 2026 (VI–VIII 2026)"
+    },
+    "2026-Q2": {
+      "amount": 9233.13,
+      "periodLabel": "II kw. 2026 (IX–XI 2026)"
+    },
+    "2026-Q3": {
+      "amount": 9317.01,
+      "periodLabel": "III kw. 2026 (XII 2026–II 2027)"
+    }
+  },
+  "statutoryParams": {
+    "socialDeductionRate": 0.1371,
+    "minParentalBenefitNet": 1000,
+    "voluntaryWaitingPeriodDays": 90,
+    "longApplicationDeadlineDays": 21,
+    "pregnancyMaxL4Days": 270,
+    "flat815Rate": 0.815,
+    "splitParentalRate": 0.7,
+    "secondParentRate": 0.7,
+    "paternityDays": 14,
+    "secondParentWeeks": 9
+  }
+}
