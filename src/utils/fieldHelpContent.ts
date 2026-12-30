@@ -45,7 +45,7 @@ export const FIELD_HELP_CONTENT: Record<FieldHelpKey, FieldHelpEntry> = {
       'Wyznacza minimalną datę dla dobrowolnego chorobowego oraz zakres miesięcy w tabeli 12 miesięcy. Pozwala też sprawdzić chronologię okresów składek.',
     zusRule:
       'Data rozpoczęcia JDG jest potrzebna m.in. do weryfikacji zasady pkt 355 (czy przez cały okres prowadzenia działalności — nawet przed przystąpieniem do chorobowego — deklarowano podstawę co najmniej 60% prognozowanego wynagrodzenia).',
-    pdfRef: 'Komentarz ZUS: pkt 3, pkt 355',
+    pdfRef: 'Komentarz ZUS: str. 3 (wstęp), pkt 355',
   },
   voluntarySickness: {
     title: 'Dobrowolna składka na ubezpieczenie chorobowe',
@@ -55,7 +55,7 @@ export const FIELD_HELP_CONTENT: Record<FieldHelpKey, FieldHelpEntry> = {
       'Bez zaznaczenia „Tak” kalkulator wyliczy zasiłek w kwocie 0,00 zł i zablokuje pole podstawy chorobowego, ponieważ ZUS nie przyzna żadnego zasiłku z tytułu JDG.',
     zusRule:
       'Dla przedsiębiorcy (JDG) ubezpieczenie chorobowe jest wyłącznie dobrowolne. Warunkiem prawa do zasiłku chorobowego oraz zasiłku macierzyńskiego jest podleganie temu ubezpieczeniu w dniu powstania niezdolności do pracy lub porodu.',
-    pdfRef: 'Komentarz ZUS: pkt 3, pkt 10, pkt 104',
+    pdfRef: 'Komentarz ZUS: str. 3 (wstęp), pkt 10, pkt 104',
   },
   sicknessStartDate: {
     title: 'Data przystąpienia do dobrowolnego chorobowego',
@@ -95,7 +95,7 @@ export const FIELD_HELP_CONTENT: Record<FieldHelpKey, FieldHelpEntry> = {
       'Automatycznie dobiera ustawową najniższą podstawę wymiaru dla każdego roku w tabeli 12 miesięcy i weryfikuje, czy kod daje prawo do dobrowolnego chorobowego (kod 05 40 wyklucza zasiłki).',
     zusRule:
       'Kod ZUS decyduje o wysokości najniższej podstawy wymiaru (30% płacy minimalnej dla 05 70, indywidualna dla 05 90 albo 60% prognozowanego przeciętnego wynagrodzenia dla 05 10, 05 11 i 05 43). Osoba współpracująca (05 11) oraz wspólnik jednoosobowej sp. z o.o. (05 43) nie mają prawa do ulg 05 40, 05 70 ani 05 90 (zawsze obowiązuje min. 60%). Przejście między prowadzeniem JDG a statusem osoby współpracującej (05 11) to zmiana tytułu ubezpieczenia — przy przerwie ≤ 30 dni dolicza się pełne miesiące (ciągłość), ale nie przenosi się średniego przychodu z poprzedniego tytułu.',
-    pdfRef: 'Komentarz ZUS: pkt 3, pkt 346, pkt 352–356, pkt 365',
+    pdfRef: 'Komentarz ZUS: str. 3 (wstęp), pkt 346, pkt 352–356, pkt 365',
   },
   quickMonthlyBase: {
     title: 'Zadeklarowana miesięczna podstawa chorobowego (zł)',
@@ -194,8 +194,8 @@ export const FIELD_HELP_CONTENT: Record<FieldHelpKey, FieldHelpEntry> = {
     howItAffects:
       'Przychód sprzed zamknięcia lub zawieszenia JDG nie wchodzi do średniej podstawy (tabela 12 mies. obejmuje tylko okres po wznowieniu / otwarciu nowej JDG), ale pełne miesiące sprzed przerwy skracają 90-dniowy okres wyczekiwania na L4 oraz podnoszą mnożnik 1/12 nadwyżek (np. 3 pełne mies. nowej JDG + 9 pełnych mies. poprzedniego okresu = 12/12 nadwyżki).',
     zusRule:
-      'Poprzedni okres chorobowego z przerwą ≤ 30 dni (także po zamknięciu lub zawieszeniu JDG na maks. 30 dni) dolicza się do 90 dni wyczekiwania na L4 (pkt 16) i do liczby pełnych miesięcy we wzorze z nadwyżkami — łącznie maks. 12 (pkt 356, 361). W JDG nie działa pracownicze zwolnienie z wyczekiwania po 10 latach stażu (pkt 18), natomiast do 90 dni dolicza się poprzedni KRUS (pkt 17) oraz okresy po przerwie wynikającej z urlopu wychowawczego/bezpłatnego, z wyłączeniem zasiłków pobieranych po ustaniu tytułu (pkt 16, 21). Przy zdarzeniu w 1. niepełnym miesiącu to JEDYNY przypadek uzupełnienia podstawy w JDG (do pełnego miesiąca, maks. 250% po −13,71%, pkt 358, 361).',
-    pdfRef: 'Komentarz ZUS: pkt 16–18, pkt 21, pkt 356, pkt 358, pkt 360–362',
+      'Poprzedni okres chorobowego z przerwą ≤ 30 dni dolicza się do 90 dni wyczekiwania na L4 (pkt 16) i do liczby pełnych miesięcy we wzorze z nadwyżkami — łącznie maks. 12 (pkt 356, 361). Uwaga ostrożnościowa przy zawieszeniu tej samej JDG (≤ 30 dni): doliczenie do 90 dni wyczekiwania jest bezsporne (pkt 16), natomiast zaliczenie miesięcy sprzed zawieszenia do mnożnika 1/12 nadwyżek (pkt 356) warto potwierdzić w oddziale ZUS, ponieważ pkt 356 literalnie dotyczy innego tytułu, a pkt 357 wyłącza okres zawieszenia. W JDG nie działa pracownicze zwolnienie z wyczekiwania po 10 latach stażu (pkt 18), natomiast do 90 dni dolicza się poprzedni KRUS (pkt 17) oraz okresy po przerwie wynikającej z urlopu wychowawczego/bezpłatnego, z wyłączeniem zasiłków pobieranych po ustaniu tytułu (pkt 16, 21). Przy zdarzeniu w 1. niepełnym miesiącu to JEDYNY przypadek uzupełnienia podstawy w JDG (do pełnego miesiąca, maks. 250% po −13,71%, pkt 358, 361).',
+    pdfRef: 'Komentarz ZUS: pkt 16–18, pkt 21, pkt 356–358, pkt 360–362',
   },
   gapType: {
     title: 'Przerwa w dobrowolnym ubezpieczeniu chorobowym',
@@ -264,8 +264,8 @@ export const FIELD_HELP_CONTENT: Record<FieldHelpKey, FieldHelpEntry> = {
     howItAffects:
       'Wydłuża urlop rodzicielski o 24 tygodnie („Za życiem”), przelicza jednorazowe wyrównanie ze stawki 81,5% do 100% (przy rezygnacji) albo dopisuje osobne 14 dni wypłaty w 100% dla urlopu ojcowskiego.',
     zusRule:
-      '„Za życiem” podnosi wymiar rodzicielskiego o 24 tyg. (do 65 / 67 lub 62 tyg., pkt 130, 133). Rezygnacja z całego rodzicielskiego na 81,5% (0 dni wykorzystanych w 1. roku) daje wyrównanie macierzyńskiego do 100% z weryfikacją podwyższenia do 1 000 zł (pkt 174–178, 200–203). Ojcowski to 14 dni w 100% bez podwyższenia do 1 000 zł — wniosek najpóźniej przed dniem rozpoczęcia (pkt 161–164, 186). Urodzenie kolejnego dziecka w trakcie urlopu rodzicielskiego uruchamia nowy zasiłek macierzyński od dnia porodu (pkt 154–156).',
-    pdfRef: 'Komentarz ZUS: pkt 130, 133, 154–156, 161–164, 167–168, 174–178, 186, 200–203',
+      '„Za życiem” podnosi wymiar rodzicielskiego o 24 tyg. (do 65 / 67 tyg. lub 62 tyg. — pkt 130, 133, art. 183 § 4³ KP). Rezygnacja z całego rodzicielskiego na 81,5% (0 dni wykorzystanych w 1. roku) daje wyrównanie macierzyńskiego do 100% z weryfikacją podwyższenia do 1 000 zł (pkt 174–178, 200–203). Ojcowski to 14 dni w 100% bez podwyższenia do 1 000 zł — wniosek najpóźniej przed dniem rozpoczęcia (pkt 161–164, 186). Urodzenie kolejnego dziecka w trakcie urlopu rodzicielskiego uruchamia nowy zasiłek macierzyński od dnia porodu (pkt 154–156).',
+    pdfRef: 'Komentarz ZUS: pkt 130, 133 (art. 183 § 4³ KP), 154–156, 161–164, 167–168, 174–178, 186, 200–203',
   },
   pitAndTopUp: {
     title: 'Zaliczka PIT (JDG) i podwyższenie do 1 000 zł',

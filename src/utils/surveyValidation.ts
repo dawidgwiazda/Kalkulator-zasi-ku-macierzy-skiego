@@ -239,6 +239,37 @@ export function validateSurveyInputDetailed(
     }
   }
 
+  if (sicknessActive && sicknessValid && birthValid) {
+    if (sicknessISO > birthISO) {
+      warnings.push({
+        id: 'sickness-after-birth',
+        step: 1,
+        fieldId: 'sickness-start-date',
+        fieldLabel: 'Dobrowolne chorobowe dopiero po terminie porodu',
+        message: `Data przystąpienia do dobrowolnego chorobowego (${formatShortPolishDate(sicknessISO)}) przypada po przewidywanym terminie porodu (${formatShortPolishDate(birthISO)}) — zasiłek macierzyński z JDG wyniesie 0,00 zł (pkt 104).`,
+        hint: 'Aby uzyskać prawo do zasiłku macierzyńskiego z JDG, dobrowolne ubezpieczenie chorobowe musi być aktywne najpóźniej w dniu porodu (pkt 104).',
+      });
+    } else if (input.leaveBasisType === 'birth') {
+      const preBirthWeeks = Math.max(
+        0,
+        Math.min(6, Math.floor(Number(input.maternityWeeksBeforeBirth) || 0))
+      );
+      if (preBirthWeeks > 0) {
+        const maternityStartISO = addDaysISO(birthISO, -preBirthWeeks * 7);
+        if (sicknessISO > maternityStartISO && sicknessISO <= birthISO) {
+          warnings.push({
+            id: 'sickness-after-prebirth-start',
+            step: 1,
+            fieldId: 'sickness-start-date',
+            fieldLabel: 'Dobrowolne chorobowe po starcie urlopu przed porodem',
+            message: `Urlop macierzyński przed porodem rozpoczyna się ${formatShortPolishDate(maternityStartISO)}, a dobrowolne chorobowe dopiero ${formatShortPolishDate(sicknessISO)} — zasiłek za urlop przed porodem przysługuje dopiero od dnia objęcia chorobowym (pkt 104, 108).`,
+            hint: 'Sprawdź datę objęcia chorobowym w ZUS ZUA albo dostosuj liczbę tygodni urlopu przed porodem w oknie „Urlopy i PIT” (pkt 104, 108).',
+          });
+        }
+      }
+    }
+  }
+
   if (l4Provided) {
     if (!l4FormatValid) {
       issues.push({
@@ -329,7 +360,7 @@ export function validateSurveyInputDetailed(
       fieldId: 'insurance-code-group',
       fieldLabel: 'Sprzeczność: kod 05 40 (Ulga na start) i dobrowolne chorobowe',
       message:
-        'Kod 05 40 (Ulga na start) wyklucza podleganie ubezpieczeniom społecznym oraz dobrowolnemu ubezpieczeniu chorobowemu (pkt 3).',
+        'Kod 05 40 (Ulga na start) wyklucza podleganie ubezpieczeniom społecznym oraz dobrowolnemu ubezpieczeniu chorobowemu (str. 3 (wstęp)).',
       hint: 'Zmień kod tytułu ubezpieczenia na 05 70 / 05 90 / 05 10 w Kroku 2 albo wyłącz dobrowolne chorobowe w Kroku 1.',
     });
   }
@@ -405,7 +436,7 @@ export function validateSurveyInputDetailed(
       drawer: 'months',
       fieldId: `status-${invalidMonthlyCode0540.monthKey}`,
       fieldLabel: `Miesiąc ${invalidMonthlyCode0540.fullLabel}: kod 05 40 z chorobowym`,
-      message: `W miesiącu ${invalidMonthlyCode0540.fullLabel} zaznaczono dobrowolne chorobowe przy kodzie 05 40 (Ulga na start), co jest wykluczone (pkt 3).`,
+      message: `W miesiącu ${invalidMonthlyCode0540.fullLabel} zaznaczono dobrowolne chorobowe przy kodzie 05 40 (Ulga na start), co jest wykluczone (str. 3 (wstęp)).`,
       hint: 'Otwórz tabelę 12 miesięcy i odznacz chorobowe w tym miesiącu albo zmień kod w okresach składek.',
     });
   }
@@ -899,7 +930,7 @@ export function validateSurveyInputDetailed(
       fieldId: 'contribution-periods-section',
       fieldLabel: 'Okres z kodem 05 40 i aktywnym chorobowym',
       message:
-        'W jednym z okresów składek wybrano kod 05 40 (Ulga na start) razem z aktywnym dobrowolnym chorobowym — w uldze na start chorobowe nie przysługuje (pkt 3).',
+        'W jednym z okresów składek wybrano kod 05 40 (Ulga na start) razem z aktywnym dobrowolnym chorobowym — w uldze na start chorobowe nie przysługuje (str. 3 (wstęp)).',
       hint: 'Otwórz tabelę 12 miesięcy i odznacz chorobowe dla okresu 05 40 albo zmień kod ZUS.',
     });
   }

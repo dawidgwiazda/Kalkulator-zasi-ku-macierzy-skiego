@@ -828,3 +828,59 @@ test('buildTextReport dołącza metadane personalizacji wyłącznie gdy są niep
   assert.doesNotMatch(withoutMeta, /Sporządził\(a\):/);
 });
 
+test('ostrzeżenia miękkie Kroku 1 dla daty chorobowego: po terminie porodu (pkt 104) oraz po starcie urlopu przed porodem (pkt 104, 108)', () => {
+  const base = createDefaultSurveyInput();
+
+  // 1) Chorobowe dopiero po dacie porodu -> ostrzeżenie miękkie sickness-after-birth (step 1, fieldId sickness-start-date)
+  const afterBirth = validateSurveyInputDetailed({
+    ...base,
+    jdgStartDate: '2025-01-01',
+    sicknessStartDate: '2026-11-01',
+    expectedBirthDate: '2026-10-15',
+    plannedL4Date: '',
+    contributionPeriods: [],
+    monthlyBases: generateLast12Months('2026-10-15', {
+      hasVoluntarySickness: true,
+      sicknessStartDate: '2026-11-01',
+      insuranceCode: '0510',
+    }),
+  });
+  const afterBirthWarn = afterBirth.warnings.find((w) => w.id === 'sickness-after-birth');
+  assert.ok(afterBirthWarn, 'Oczekiwano ostrzeżenia sickness-after-birth');
+  assert.equal(afterBirthWarn?.step, 1);
+  assert.equal(afterBirthWarn?.fieldId, 'sickness-start-date');
+  assert.match(afterBirthWarn?.message ?? '', /0,00 zł/);
+  assert.match(afterBirthWarn?.message ?? '', /pkt 104/);
+  assert.equal(
+    afterBirth.warnings.some((w) => w.id === 'sickness-after-prebirth-start'),
+    false
+  );
+
+  // 2) Urlop 4 tyg. przed porodem (start 2026-09-17), chorobowe od 2026-10-01 (między startem urlopu a porodem 2026-10-15)
+  const afterPreBirthStart = validateSurveyInputDetailed({
+    ...base,
+    leaveBasisType: 'birth',
+    maternityWeeksBeforeBirth: 4,
+    jdgStartDate: '2025-01-01',
+    sicknessStartDate: '2026-10-01',
+    expectedBirthDate: '2026-10-15',
+    plannedL4Date: '',
+    contributionPeriods: [],
+    monthlyBases: generateLast12Months('2026-10-15', {
+      hasVoluntarySickness: true,
+      sicknessStartDate: '2026-10-01',
+      insuranceCode: '0510',
+    }),
+  });
+  const preBirthWarn = afterPreBirthStart.warnings.find(
+    (w) => w.id === 'sickness-after-prebirth-start'
+  );
+  assert.ok(preBirthWarn, 'Oczekiwano ostrzeżenia sickness-after-prebirth-start');
+  assert.equal(preBirthWarn?.step, 1);
+  assert.equal(preBirthWarn?.fieldId, 'sickness-start-date');
+  assert.match(preBirthWarn?.message ?? '', /pkt 104, 108/);
+  assert.equal(
+    afterPreBirthStart.warnings.some((w) => w.id === 'sickness-after-birth'),
+    false
+  );
+});

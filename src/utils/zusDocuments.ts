@@ -110,16 +110,16 @@ export function buildZusDocumentsChecklist(
       deadline: `Najpóźniej przed ${formatShortPolishDate(result.milestones.parentalStart)} (przed rozpoczęciem korzystania)`,
       description:
         'Przedsiębiorca (JDG) składa wniosek do ZUS przed rozpoczęciem korzystania z zasiłku za okres urlopu rodzicielskiego. Dołącza się oświadczenie o braku zamiaru albo okresie korzystania z rodzicielskiego przez drugiego rodzica. Gdy ostatni dzień terminu przypada na sobotę lub dzień ustawowo wolny od pracy, wniosek złożony następnego dnia niebędącego dniem wolnym uznaje się za złożony w terminie.',
-      appliesNow: true,
+      appliesNow: !(input.resignFullParental && input.activeVariant === 'flat815'),
       owner: 'wspolne',
     },
     {
       id: 'za-zyciem',
       title: 'Oświadczenie o posiadaniu zaświadczenia „Za życiem”',
-      reference: 'pkt 130, 133, 226',
+      reference: 'pkt 130, 133, 226 · art. 183 § 4³ KP',
       deadline: 'Dołączyć do wniosku o zasiłek macierzyński / rodzicielski',
       description:
-        'Oświadczenie ubezpieczonego o posiadaniu przez dziecko zaświadczenia z art. 4 ust. 3 ustawy „Za życiem” uprawnia do wyższego wymiaru urlopu rodzicielskiego (65 tyg. na 1 dziecko, 67 tyg. przy porodzie mnogim lub 62 tyg. przy przyjęciu przed granicą wieku).',
+        'Oświadczenie ubezpieczonego o posiadaniu przez dziecko zaświadczenia z art. 4 ust. 3 ustawy „Za życiem” uprawnia do wyższego wymiaru urlopu rodzicielskiego (65 tyg. na 1 dziecko, 67 tyg. przy porodzie mnogim lub 62 tyg. przy przyjęciu przed granicą wieku — pkt 130, 133, art. 183 § 4³ KP).',
       appliesNow: input.zaZyciem,
       owner: 'klientka',
     },

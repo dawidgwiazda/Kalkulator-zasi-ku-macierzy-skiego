@@ -435,7 +435,7 @@ export const INSURANCE_CODE_META: Record<
     shortName: 'Ulga na start',
     allowsSickness: false,
     description:
-      'Przedsiębiorca korzystający z ulgi na start nie podlega ubezpieczeniom społecznym ani dobrowolnemu ubezpieczeniu chorobowemu (pkt 3).',
+      'Przedsiębiorca korzystający z ulgi na start nie podlega ubezpieczeniom społecznym ani dobrowolnemu ubezpieczeniu chorobowemu (str. 3 (wstęp)).',
   },
   '0570': {
     codeLabel: '05 70',
@@ -467,7 +467,7 @@ export const INSURANCE_CODE_META: Record<
     shortName: 'Osoba współpracująca',
     allowsSickness: true,
     description:
-      'Osoba współpracująca przy działalności gospodarczej (kod 05 11) — identyczne zasady jak JDG: druk Z-3b, najniższa podstawa 60% prognozowanego wynagrodzenia, wypłata przez ZUS (pkt 3, pkt 365).',
+      'Osoba współpracująca przy działalności gospodarczej (kod 05 11) — identyczne zasady jak JDG: druk Z-3b, najniższa podstawa 60% prognozowanego wynagrodzenia, wypłata przez ZUS (str. 3 (wstęp), pkt 365).',
   },
 };
 

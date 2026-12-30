@@ -106,7 +106,7 @@ export function getLeaveDurations(
 }
 
 /**
- * Podwyższenie zasiłku macierzyńskiego do kwoty świadczenia rodzicielskiego (1.000 zł netto)
+ * Podwyższenie zasiłku macierzyńskiego do kwoty świadczenia rodzicielskiego (1 000 zł netto)
  * zgodnie z pkt 184–188, 190–194 i 208 Komentarza ZUS:
  * - Pkt 192 (część miesiąca): 1000 / liczba_dni_kalendarzowych -> zaokrąglenie do 1 gr,
  *   pomnożenie przez dni zasiłku -> zaokrąglenie do 10 gr w górę!
@@ -244,7 +244,7 @@ export function evaluateAllowanceBasis(
 
   if (input.otherTitleMonthlyMaternityNet > 0) {
     warnings.push(
-      `Pkt 193 i 236: Przy zbiegu tytułów (dodatkowy zasiłek macierzyński ${formatPLN(input.otherTitleMonthlyMaternityNet)} netto/mies.) podwyższenie do 1.000 zł netto liczy się od łącznej kwoty zasiłków ze wszystkich tytułów. Wymagane są oświadczenie i zaświadczenie drugiego płatnika.`
+      `Pkt 193 i 236: Przy zbiegu tytułów (dodatkowy zasiłek macierzyński ${formatPLN(input.otherTitleMonthlyMaternityNet)} netto/mies.) podwyższenie do 1 000 zł netto liczy się od łącznej kwoty zasiłków ze wszystkich tytułów. Wymagane są oświadczenie i zaświadczenie drugiego płatnika.`
     );
   }
 
@@ -279,7 +279,7 @@ export function evaluateAllowanceBasis(
 
   if (!sicknessActiveAtBirth) {
     const reason = !codeMeta.allowsSickness
-      ? 'Przedsiębiorca na uldze na start (kod 05 40) nie podlega ubezpieczeniom społecznym ani dobrowolnemu ubezpieczeniu chorobowemu (pkt 3).'
+      ? 'Przedsiębiorca na uldze na start (kod 05 40) nie podlega ubezpieczeniom społecznym ani dobrowolnemu ubezpieczeniu chorobowemu (str. 3 (wstęp)).'
       : !input.hasVoluntarySickness
       ? 'W ankiecie zaznaczono brak opłacania dobrowolnej składki na ubezpieczenie chorobowe.'
       : 'Data objęcia dobrowolnym ubezpieczeniem chorobowym przypada po przewidywanym terminie porodu.';
@@ -292,7 +292,7 @@ export function evaluateAllowanceBasis(
       caseType: 'no_sickness',
       caseTitle: 'Brak dobrowolnego ubezpieczenia chorobowego',
       caseExplanation: reason,
-      commentaryPoints: 'pkt 3, pkt 10, pkt 104 Komentarza ZUS',
+      commentaryPoints: 'str. 3 (wstęp), pkt 10, pkt 104 Komentarza ZUS',
       eligibleForMaternityZus: false,
       blockedByDebt: input.hasZusDebtOver1Percent,
       countedFullMonths: 0,
@@ -877,7 +877,7 @@ export function evaluateL4Eligibility(
     pitRate: input.pitRate,
     applyTaxReduction: false,
     taxReductionAmount: 0,
-    applyMinimumFloor: false, // Pkt 184–186: podwyższenie do 1.000 zł dotyczy WYŁĄCZNIE zasiłku macierzyńskiego!
+    applyMinimumFloor: false, // Pkt 184–186: podwyższenie do 1 000 zł dotyczy WYŁĄCZNIE zasiłku macierzyńskiego!
   });
 
   const billableL4Days = Math.min(daysUntilBirth, pregnancyMaxL4Days);
@@ -1455,7 +1455,7 @@ export function calculateMaternityBenefit(input: SurveyCalculatorInput): Calcula
       referenceDateOverride: l4RefDate,
       rightAcquiredDateOverride: l4.l4EligibleDate,
     });
-    if (!useSeparateL4Basis) {
+    if (!useSeparateL4Basis && l4.l4EligibleDate < maternityStart) {
       basis = l4Basis;
     }
     l4 = evaluateL4Eligibility(input, l4Basis, maternityStart);
@@ -1552,14 +1552,14 @@ export function calculateMaternityBenefit(input: SurveyCalculatorInput): Calcula
       : 'Pkt 174–176: Przy rezygnacji z pełnego urlopu rodzicielskiego (0 dni wykorzystanych w 1. roku i brak pobrania przez ojca na 81,5%) przysługuje jednorazowe wyrównanie za urlop macierzyński z 81,5% do 100% podstawy na pisemny wniosek z oświadczeniem.',
   };
 
-  // Pkt 161–164, 167–168, 186: urlop ojcowski — 2 tygodnie (14 dni), 100%, BEZ podwyższenia do 1.000 zł
+  // Pkt 161–164, 167–168, 186: urlop ojcowski — 2 tygodnie (14 dni), 100%, BEZ podwyższenia do 1 000 zł
   const paternityGross = eligibleZus ? round2(daily100 * paternityDays) : 0;
   const paternityNetCalc = eligibleZus
     ? calculateMonthlyNetFromGross(paternityGross, {
         pitRate: input.pitRate,
         applyTaxReduction: false,
         taxReductionAmount: 0,
-        applyMinimumFloor: false, // Pkt 186: podwyższenie do 1.000 zł NIE przysługuje za urlop ojcowski!
+        applyMinimumFloor: false, // Pkt 186: podwyższenie do 1 000 zł NIE przysługuje za urlop ojcowski!
         daysCovered: paternityDays,
         daysInMonth: 30,
       })
@@ -1572,7 +1572,7 @@ export function calculateMaternityBenefit(input: SurveyCalculatorInput): Calcula
     gross14Days: paternityGross,
     pit14Days: paternityNetCalc.pit,
     net14Days: paternityNetCalc.net,
-    note: 'Pkt 161–164, 167–168, 186 i 239: Urlop ojcowski wynosi 2 tygodnie (14 dni) niezależnie od liczby dzieci, w wysokości 100% podstawy wymiaru, BEZ podwyższenia do 1.000 zł (pkt 186). Wniosek dla JDG należy złożyć przed rozpoczęciem korzystania z zasiłku (pkt 167, 239).',
+    note: 'Pkt 161–164, 167–168, 186 i 239: Urlop ojcowski wynosi 2 tygodnie (14 dni) niezależnie od liczby dzieci, w wysokości 100% podstawy wymiaru, BEZ podwyższenia do 1 000 zł (pkt 186). Wniosek dla JDG należy złożyć przed rozpoczęciem korzystania z zasiłku (pkt 167, 239).',
   };
 
   return {

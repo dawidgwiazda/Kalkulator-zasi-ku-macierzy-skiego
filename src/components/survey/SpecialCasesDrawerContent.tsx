@@ -43,7 +43,13 @@ export const SpecialCasesDrawerContent: React.FC<SpecialCasesDrawerContentProps>
             chorobowego — dotyczy innego wcześniejszego tytułu oraz <strong>poprzedniej JDG po jej
             zamknięciu lub zawieszeniu na maks. 30 dni</strong> (w tym pełny luty 28/29 dni).
             Przychód sprzed przerwy nie wchodzi do średniej, ale pełne miesiące doliczają się do 90
-            dni wyczekiwania i mnożnika 1/12 nadwyżek (pkt 16, 356, 361).
+            dni wyczekiwania i mnożnika 1/12 nadwyżek (pkt 16, 356, 361).{' '}
+            <span className="text-[#525B66]">
+              Uwaga przy zawieszeniu tej samej JDG (≤ 30 dni): doliczenie do 90 dni wyczekiwania
+              jest bezsporne (pkt 16), natomiast zaliczenie miesięcy sprzed zawieszenia do mnożnika
+              1/12 nadwyżek (pkt 356) warto potwierdzić w oddziale ZUS, ponieważ pkt 356 literalnie
+              dotyczy innego tytułu, a pkt 357 wyłącza zawieszenie.
+            </span>
           </span>
         </label>
 

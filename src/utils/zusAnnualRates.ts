@@ -41,7 +41,7 @@ export interface ZusStatutoryParams {
   pregnancyMaxL4Days: number;
   /** Stawka zasiłku przy długim wniosku do 21 dni (domyślnie 0.815 = 81,5%, pkt 171) */
   flat815Rate: number;
-  /** Stawka zasiłku za urlop rodzicielski w wariancie 100%+70% (domyślnie 0.7 = 70%, pkt 169) */
+  /** Stawka zasiłku za urlop rodzicielski w wariancie 100%+70% (domyślnie 0.7 = 70%, pkt 168) */
   splitParentalRate: number;
   /** Stawka zasiłku za nieprzenoszalną część 9 tyg. drugiego rodzica (domyślnie 0.7 = 70%, pkt 170) */
   secondParentRate: number;
@@ -242,7 +242,7 @@ export const STATUTORY_PARAM_META: readonly StatutoryParamMeta[] = [
     key: 'splitParentalRate',
     label: 'Stawka za urlop rodzicielski (wariant 100% + 70%)',
     unit: '%',
-    commentaryRef: 'pkt 169',
+    commentaryRef: 'pkt 168',
   },
   {
     key: 'secondParentRate',

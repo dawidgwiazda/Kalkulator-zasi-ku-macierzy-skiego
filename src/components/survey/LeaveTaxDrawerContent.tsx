@@ -99,7 +99,7 @@ export const LeaveTaxDrawerContent: React.FC<LeaveTaxDrawerContentProps> = ({
           <span className="text-xs leading-relaxed text-[#1F242E]">
             <strong>Ustawa „Za życiem”</strong> (zaświadczenie z art. 4 ust. 3) — wyższy wymiar urlopu
             rodzicielskiego: 65 tygodni (1 dziecko), 67 tygodni (poród mnogi) lub 62 tygodni (przyjęcie
-            przed limitem wieku) (pkt 130, 133).
+            przed limitem wieku) (pkt 130, 133, art. 183 § 4³ KP).
           </span>
         </label>
 

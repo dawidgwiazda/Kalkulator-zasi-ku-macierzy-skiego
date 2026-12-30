@@ -103,7 +103,7 @@ export function buildTextReport(
   }
   if (result.paternity2Weeks.enabled) {
     lines.push(
-      `- Urlop ojcowski 2 tygodnie (14 dni, 100%, bez dopłaty 1.000 zł – pkt 161, 186): ${formatPLN(result.paternity2Weeks.net14Days)} netto (brutto ${formatPLN(result.paternity2Weeks.gross14Days)})`
+      `- Urlop ojcowski 2 tygodnie (14 dni, 100%, bez dopłaty 1 000 zł – pkt 161, 186): ${formatPLN(result.paternity2Weeks.net14Days)} netto (brutto ${formatPLN(result.paternity2Weeks.gross14Days)})`
     );
   }
 

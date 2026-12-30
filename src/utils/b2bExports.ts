@@ -160,15 +160,20 @@ export function buildZusDeadlinesIcs(
     (input.activeVariant === 'flat815' || input.selectedVariants.flat815) &&
     isValidISODate(result.milestones.longApplicationDeadline)
   ) {
+    const deadlineBasisLabel =
+      input.leaveBasisType === 'birth' ? '21 dni po porodzie' : '21 dni po przyjęciu dziecka';
     events.push({
       uidKey: 'deadline-815',
       dateISO: result.milestones.longApplicationDeadline,
-      summary: `Termin złożenia wniosku o 81,5% (21 dni po porodzie)${caseSuffix}`,
+      summary: `Termin złożenia wniosku o 81,5% (${deadlineBasisLabel})${caseSuffix}`,
       description: `${caseDescPrefix}Ostateczny termin złożenia wniosku o pełny zasiłek macierzyński i rodzicielski ze stawką 81,5% (21 dni po porodzie/przyjęciu dziecka, pkt 171 Komentarza ZUS). Po tym terminie ZUS stosuje wariant 100% + 70%.`,
     });
   }
 
-  if (isValidISODate(result.milestones.parentalStart)) {
+  if (
+    isValidISODate(result.milestones.parentalStart) &&
+    !(input.resignFullParental && input.activeVariant === 'flat815')
+  ) {
     const parentalDeadline = addDaysISO(result.milestones.parentalStart, -1);
     events.push({
       uidKey: 'parental-application',

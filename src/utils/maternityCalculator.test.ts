@@ -1811,6 +1811,32 @@ test('JDG przełom roku pkt 26 + 365 + 368: L4 przed 1. pełnym miesiącem z 91.
   assert.equal(res.basis.dailyGross100, 41.47);
 });
 
+test('JDG przełom roku pkt 26 + 365: poród w 2025 r. przed upływem 90 dni wyczekiwania na L4 (91. dzień w 2026 r.) zachowuje stawkę macierzyńskiego z 2025 r. (1 207,89 zł)', () => {
+  const input = createDefaultSurveyInput();
+  input.insuranceCode = '0570';
+  input.hasVoluntarySickness = true;
+  input.jdgStartDate = '2025-11-10';
+  input.sicknessStartDate = '2025-11-10';
+  input.plannedL4Date = '2025-11-20';
+  input.expectedBirthDate = '2025-12-20';
+  input.selectedVariants.l4Pregnancy = true;
+  input.gapBetweenL4AndBirth = 'none_or_under_month';
+  input.hasPriorTitleContinuity = false;
+  input.priorTitleFullMonths = 0;
+  input.contributionPeriods = [];
+  input.monthlyBases = generateLast12Months('2025-12-20', {
+    hasVoluntarySickness: true,
+    sicknessStartDate: '2025-11-10',
+    insuranceCode: '0570',
+  });
+
+  const res = calculateMaternityBenefit(input);
+  assert.equal(res.basis.caseType, 'under_1_month_no_prior_pkt365');
+  assert.equal(res.l4.l4EligibleDate?.slice(0, 4), '2026');
+  assert.equal(res.basis.allowanceBasis, 1207.89);
+  assert.equal(res.basis.dailyGross100, 40.26);
+});
+
 
 
 
