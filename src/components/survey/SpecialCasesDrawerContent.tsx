@@ -162,6 +162,13 @@ export const SpecialCasesDrawerContent: React.FC<SpecialCasesDrawerContentProps>
             Przerwa równa co najmniej pełnemu miesiącowi kalendarzowemu (nowa podstawa — pkt 368)
           </option>
         </select>
+        <p className="text-xs leading-relaxed text-[#69727D]">
+          <strong>Pełny miesiąc kalendarzowy ≠ 30 dni:</strong> np. koniec L4 15 marca i poród 20
+          kwietnia to 35 dni przerwy, ale bez pełnego miesiąca kalendarzowego pomiędzy nimi —
+          podstawa <strong>nie jest przeliczana na nowo</strong> (o ile nie było przerwy w
+          chorobowym). Przeliczenie następuje dopiero przy przerwie obejmującej cały miesiąc
+          kalendarzowy (np. cały kwiecień) albo przy przerwie w dobrowolnym chorobowym (pkt 373).
+        </p>
       </section>
 
       {/* Zadłużenie, pkt 355, wyjątki wyczekiwania i ustanie tytułu */}
@@ -183,7 +190,9 @@ export const SpecialCasesDrawerContent: React.FC<SpecialCasesDrawerContentProps>
           <span className="text-xs leading-relaxed text-[#1F242E]">
             <strong>Zadłużenie składek ZUS &gt; 1% minimalnego wynagrodzenia</strong> w dniu
             powstania prawa (bez układu ratalnego / odroczenia) — brak prawa do zasiłku do czasu
-            spłaty; przedawnienie po 6 mies. (pkt 25–30).
+            spłaty; przedawnienie po 6 mies. (pkt 25–30). Od 2022 r. samo spóźnienie w opłaceniu
+            składki nie wyłącza już automatycznie z dobrowolnego chorobowego — decyduje wyłącznie
+            saldo zadłużenia &gt; 1%.
           </span>
         </label>
 

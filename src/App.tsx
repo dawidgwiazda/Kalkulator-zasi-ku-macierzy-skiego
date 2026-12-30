@@ -38,10 +38,17 @@ import {
   validateSurveyInputDetailed,
 } from './utils/maternityCalculator';
 import {
+  MAX_PERSONALIZATION_LENGTH,
+  MAX_SAVED_SCENARIOS,
   SavedScenario,
+  duplicateSavedScenario,
+  loadPdfPreparerName,
   loadSavedScenarios,
+  persistPdfPreparerName,
   persistSavedScenarios,
+  sanitizePersonalizationText,
 } from './utils/scenariosStorage';
+import type { ExampleScenarioPreset } from './utils/exampleScenarios';
 
 type WizardStep = 1 | 2 | 3 | 4;
 type DrawerKind =
@@ -72,13 +79,25 @@ function App() {
   const [activeDrawer, setActiveDrawer] = useState<DrawerKind>(null);
   const [savedScenarios, setSavedScenarios] = useState<SavedScenario[]>(() => loadSavedScenarios());
   const [saveName, setSaveName] = useState('');
+  const [caseReference, setCaseReference] = useState('');
+  const [preparerName, setPreparerName] = useState<string>(() => loadPdfPreparerName());
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [validationModalIssues, setValidationModalIssues] = useState<ValidationIssue[]>([]);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const toastTimerRef = useRef<number | null>(null);
+  const baselineInputJsonRef = useRef<string>(JSON.stringify(input));
 
   const validation = useMemo(() => validateSurveyInputDetailed(input), [input]);
   const result = useMemo(() => calculateMaternityBenefit(input), [input]);
+  const hasUnsavedChanges = useMemo(
+    () =>
+      JSON.stringify(input) !== baselineInputJsonRef.current || caseReference.trim().length > 0,
+    [input, caseReference]
+  );
+  const personalization = useMemo(
+    () => ({ caseReference, preparerName }),
+    [caseReference, preparerName]
+  );
 
   const referenceDateISO = useMemo(() => getEffectiveReferenceDate(input), [input]);
 
@@ -357,13 +376,35 @@ function App() {
     });
   };
 
+  const handleChangeCaseReference = (value: string) => {
+    setCaseReference(sanitizePersonalizationText(value, MAX_PERSONALIZATION_LENGTH));
+  };
+
+  const handleChangePreparerName = (value: string) => {
+    const cleaned = sanitizePersonalizationText(value, MAX_PERSONALIZATION_LENGTH);
+    setPreparerName(cleaned);
+    persistPdfPreparerName(cleaned);
+  };
+
   const handleConfirmResetAll = () => {
+    const fresh = createDefaultSurveyInput();
+    baselineInputJsonRef.current = JSON.stringify(fresh);
     setResetConfirmOpen(false);
     setActiveDrawer(null);
-    setInput(createDefaultSurveyInput());
+    setInput(fresh);
+    setCaseReference('');
     setValidationModalIssues([]);
     setStep(1);
     showToast('Wykonano storno kalkulacji — wyzerowano dane i przywrócono arkusz bazowy.');
+  };
+
+  const handleLoadExample = (preset: ExampleScenarioPreset) => {
+    const presetInput = preset.buildInput();
+    baselineInputJsonRef.current = JSON.stringify(presetInput);
+    setInput(presetInput);
+    setCaseReference('');
+    setValidationModalIssues([]);
+    showToast(`Wczytano przykład: ${preset.title}`);
   };
 
   const handleSaveScenario = (e: React.FormEvent) => {
@@ -374,10 +415,12 @@ function App() {
         result.selected.phase1MonthlyNet30,
         0
       )}/mies.`;
+    const trimmedCaseRef = caseReference.trim().slice(0, MAX_PERSONALIZATION_LENGTH);
     const newScenario: SavedScenario = {
       id: `sc-${Date.now()}`,
       label,
       createdAt: new Date().toISOString(),
+      ...(trimmedCaseRef ? { caseReference: trimmedCaseRef } : {}),
       input,
       summary: {
         caseTitle: result.basis.caseTitle,
@@ -388,7 +431,7 @@ function App() {
         returnToWorkDate: result.milestones.returnToWorkDate,
       },
     };
-    const updated = [newScenario, ...savedScenarios].slice(0, 20);
+    const updated = [newScenario, ...savedScenarios].slice(0, MAX_SAVED_SCENARIOS);
     setSavedScenarios(updated);
     persistSavedScenarios(updated);
     setSaveName('');
@@ -396,10 +439,20 @@ function App() {
   };
 
   const handleLoadScenario = (scenario: SavedScenario) => {
+    baselineInputJsonRef.current = JSON.stringify(scenario.input);
     setInput(scenario.input);
+    setCaseReference(scenario.caseReference ?? '');
     setActiveDrawer(null);
     setStep(4);
     showToast(`Wczytano wariant: ${scenario.label}`);
+  };
+
+  const handleDuplicateScenario = (id: string) => {
+    const { scenarios: updated, duplicated } = duplicateSavedScenario(savedScenarios, id);
+    if (!duplicated) return;
+    setSavedScenarios(updated);
+    persistSavedScenarios(updated);
+    showToast(`Zduplikowano wariant: ${duplicated.label}`);
   };
 
   const handleDeleteScenario = (id: string) => {
@@ -499,9 +552,11 @@ function App() {
                 input={input}
                 issues={validation.issues}
                 warnings={validation.warnings}
+                hasUnsavedChanges={hasUnsavedChanges}
                 onUpdate={handleUpdateInput}
                 onQuickBaseChange={handleQuickBaseChange}
                 onCodeChange={handleCodeChange}
+                onLoadExample={handleLoadExample}
                 onPrevStep={() => goToStep((step - 1) as WizardStep)}
                 onNextStep={() => goToStep((step + 1) as WizardStep, { validateCurrentStep: true })}
                 onOpenDrawer={(drawer) => setActiveDrawer(drawer)}
@@ -521,6 +576,9 @@ function App() {
           <ResultsSummaryPanel
             input={input}
             result={result}
+            personalization={personalization}
+            onChangeCaseReference={handleChangeCaseReference}
+            onChangePreparerName={handleChangePreparerName}
             onSelectVariant={(variant) => handleUpdateInput({ activeVariant: variant })}
             onBackToSurvey={(targetStep) => goToStep(targetStep ?? 1)}
             onOpenDrawer={(drawer) => setActiveDrawer(drawer)}
@@ -557,7 +615,7 @@ function App() {
       </footer>
 
       {/* Profesjonalny raport A4 do druku / zapisu jako PDF */}
-      <PrintableReport input={input} result={result} />
+      <PrintableReport input={input} result={result} personalization={personalization} />
 
       {/* OKNA BOCZNE (Slide-Over Drawers — leniwe renderowanie zawartości) */}
       <SideDrawer
@@ -656,6 +714,7 @@ function App() {
             onChangeSaveName={setSaveName}
             onSaveScenario={handleSaveScenario}
             onLoadScenario={handleLoadScenario}
+            onDuplicateScenario={handleDuplicateScenario}
             onDeleteScenario={handleDeleteScenario}
           />
         )}

@@ -21,6 +21,7 @@ import {
   sanitizeMoneyInput,
 } from '../utils/maternityCalculator';
 import { FieldInfoButton } from './FieldInfoButton';
+import { MonthPicker } from './ui/MonthPicker';
 
 interface TwelveMonthsTableProps {
   entries: MonthlyBaseEntry[];
@@ -375,33 +376,49 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
                 }`}
               >
                 <div className="sm:col-span-3">
-                  <label className="block text-xs font-medium text-[#69727D]">Od (RRRR-MM)</label>
-                  <input
-                    type="month"
+                  <label
+                    htmlFor={`period-from-${period.id}`}
+                    className="block text-xs font-medium text-[#69727D]"
+                  >
+                    Od (MM.RRRR)
+                  </label>
+                  <MonthPicker
+                    id={`period-from-${period.id}`}
                     min={periodMinMonth || undefined}
                     value={period.fromMonth}
-                    onChange={(e) => handleUpdatePeriod(period.id, { fromMonth: e.target.value })}
-                    onBlur={(e) => {
-                      if (periodMinMonth && e.target.value && e.target.value < periodMinMonth) {
+                    ariaInvalid={hasRowError && !period.fromMonth}
+                    onChange={(monthKey) => handleUpdatePeriod(period.id, { fromMonth: monthKey })}
+                    onBlur={(monthKey) => {
+                      if (periodMinMonth && monthKey && monthKey < periodMinMonth) {
                         handleUpdatePeriod(period.id, { fromMonth: periodMinMonth });
                       }
                     }}
-                    className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-2.5 text-sm font-mono text-[#1F242E] focus:border-[#0141E4] focus:outline-none"
+                    className="mt-1 w-full"
                   />
                 </div>
                 <div className="sm:col-span-3">
-                  <label className="block text-xs font-medium text-[#69727D]">Do (RRRR-MM)</label>
-                  <input
-                    type="month"
+                  <label
+                    htmlFor={`period-to-${period.id}`}
+                    className="block text-xs font-medium text-[#69727D]"
+                  >
+                    Do (MM.RRRR)
+                  </label>
+                  <MonthPicker
+                    id={`period-to-${period.id}`}
                     min={toMinMonth || undefined}
                     value={period.toMonth}
-                    onChange={(e) => handleUpdatePeriod(period.id, { toMonth: e.target.value })}
-                    onBlur={(e) => {
-                      if (toMinMonth && e.target.value && e.target.value < toMinMonth) {
+                    ariaInvalid={
+                      hasRowError &&
+                      (!period.toMonth ||
+                        (Boolean(period.fromMonth) && period.toMonth < period.fromMonth))
+                    }
+                    onChange={(monthKey) => handleUpdatePeriod(period.id, { toMonth: monthKey })}
+                    onBlur={(monthKey) => {
+                      if (toMinMonth && monthKey && monthKey < toMinMonth) {
                         handleUpdatePeriod(period.id, { toMonth: toMinMonth });
                       }
                     }}
-                    className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-2.5 text-sm font-mono text-[#1F242E] focus:border-[#0141E4] focus:outline-none"
+                    className="mt-1 w-full"
                   />
                 </div>
                 <div className="sm:col-span-2">

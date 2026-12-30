@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {
   SurveyCalculatorInput,
   analyzeContributionPeriods,
+  buildTextReport,
+  calculateMaternityBenefit,
   createDefaultSurveyInput,
   generateLast12Months,
   getWindowMonthBounds,
@@ -11,6 +13,11 @@ import {
   isValidISODate,
   validateSurveyInputDetailed,
 } from './maternityCalculator';
+import {
+  countActiveDrawerExceptions,
+  formatDrawerExceptionLabel,
+} from './drawerExceptionCounts';
+import { EXAMPLE_SCENARIO_PRESETS } from './exampleScenarios';
 
 function withInput(patch: Partial<SurveyCalculatorInput>): SurveyCalculatorInput {
   return {
@@ -470,3 +477,354 @@ test('brak zaznaczonego wariantu symulacji blokuje ze wskazaniem fieldId variant
   assert.ok(issue);
   assert.equal(issue?.fieldId, 'variant-selection-group');
 });
+
+test('ostrzeżenie miękkie 1/12 dla krótkiego stażu (< 12 pełnych mies.) i podwyższonej podstawy (> 1,5× min)', () => {
+  const birthISO = '2026-08-15';
+  const buildShortTenureMonths = (
+    sicknessStartDate: string,
+    code: '0510' | '0570',
+    baseAmount: number
+  ) =>
+    generateLast12Months(birthISO, {
+      hasVoluntarySickness: true,
+      sicknessStartDate,
+      insuranceCode: code,
+    }).map((m) => (m.hasSickness ? { ...m, baseAmount } : m));
+
+  // 1) 3 pełne miesiące (2026-05, 2026-06, 2026-07) na 0510 + podstawa 12 000 zł -> miękkie ostrzeżenie, 0 błędów
+  const shortHigh = validateSurveyInputDetailed(
+    withInput({
+      jdgStartDate: '2026-05-01',
+      sicknessStartDate: '2026-05-01',
+      plannedL4Date: '',
+      expectedBirthDate: birthISO,
+      insuranceCode: '0510',
+      contributionPeriods: [
+        {
+          id: 'p-short',
+          fromMonth: '2026-05',
+          toMonth: '2026-07',
+          code: '0510',
+          hasSickness: true,
+          baseAmount: 12000,
+          minStatutoryBase: 5652,
+        },
+      ],
+      monthlyBases: buildShortTenureMonths('2026-05-01', '0510', 12000),
+    })
+  );
+  assert.equal(shortHigh.isValid, true);
+  assert.equal(shortHigh.issues.length, 0);
+  const w3 = shortHigh.warnings.find((w) => w.id === 'short-tenure-high-base-1-12');
+  assert.ok(w3, 'Oczekiwano ostrzeżenia short-tenure-high-base-1-12');
+  assert.equal(w3?.step, 2);
+  assert.match(w3?.message ?? '', /3 z 12/);
+  assert.match(w3?.message ?? '', /3\/12/);
+
+  // 2) 3 pełne mies. + 9 pełnych mies. z poprzedniego tytułu (= 12) -> brak ostrzeżenia 1/12
+  const withPrior9 = validateSurveyInputDetailed(
+    withInput({
+      jdgStartDate: '2026-05-01',
+      sicknessStartDate: '2026-05-01',
+      plannedL4Date: '',
+      expectedBirthDate: birthISO,
+      insuranceCode: '0510',
+      hasPriorTitleContinuity: true,
+      priorTitleFullMonths: 9,
+      contributionPeriods: [
+        {
+          id: 'p-short',
+          fromMonth: '2026-05',
+          toMonth: '2026-07',
+          code: '0510',
+          hasSickness: true,
+          baseAmount: 12000,
+          minStatutoryBase: 5652,
+        },
+      ],
+      monthlyBases: buildShortTenureMonths('2026-05-01', '0510', 12000),
+    })
+  );
+  assert.equal(withPrior9.isValid, true);
+  assert.equal(
+    withPrior9.warnings.some((w) => w.id === 'short-tenure-high-base-1-12'),
+    false
+  );
+
+  // 3) 3 pełne mies. + 5 pełnych mies. z poprzedniego tytułu (= 8 < 12) -> ostrzeżenie z „8 z 12”
+  const withPrior5 = validateSurveyInputDetailed(
+    withInput({
+      jdgStartDate: '2026-05-01',
+      sicknessStartDate: '2026-05-01',
+      plannedL4Date: '',
+      expectedBirthDate: birthISO,
+      insuranceCode: '0510',
+      hasPriorTitleContinuity: true,
+      priorTitleFullMonths: 5,
+      contributionPeriods: [
+        {
+          id: 'p-short',
+          fromMonth: '2026-05',
+          toMonth: '2026-07',
+          code: '0510',
+          hasSickness: true,
+          baseAmount: 12000,
+          minStatutoryBase: 5652,
+        },
+      ],
+      monthlyBases: buildShortTenureMonths('2026-05-01', '0510', 12000),
+    })
+  );
+  const w8 = withPrior5.warnings.find((w) => w.id === 'short-tenure-high-base-1-12');
+  assert.ok(w8);
+  assert.match(w8?.message ?? '', /8 z 12/);
+
+  // 4) 3 pełne mies. z niską podstawą (6 500 zł <= 1,5 × 5 652 zł) -> brak ostrzeżenia 1/12
+  const shortLowBase = validateSurveyInputDetailed(
+    withInput({
+      jdgStartDate: '2026-05-01',
+      sicknessStartDate: '2026-05-01',
+      plannedL4Date: '',
+      expectedBirthDate: birthISO,
+      insuranceCode: '0510',
+      contributionPeriods: [
+        {
+          id: 'p-short',
+          fromMonth: '2026-05',
+          toMonth: '2026-07',
+          code: '0510',
+          hasSickness: true,
+          baseAmount: 6500,
+          minStatutoryBase: 5652,
+        },
+      ],
+      monthlyBases: buildShortTenureMonths('2026-05-01', '0510', 6500),
+    })
+  );
+  assert.equal(shortLowBase.isValid, true);
+  assert.equal(
+    shortLowBase.warnings.some((w) => w.id === 'short-tenure-high-base-1-12'),
+    false
+  );
+
+  // 5) 12 pełnych miesięcy z wysoką podstawą 15 000 zł -> brak ostrzeżenia 1/12
+  const base12 = createDefaultSurveyInput();
+  const full12High = validateSurveyInputDetailed({
+    ...base12,
+    monthlyBases: base12.monthlyBases.map((m) => ({ ...m, baseAmount: 15000 })),
+  });
+  assert.equal(full12High.isValid, true);
+  assert.equal(
+    full12High.warnings.some((w) => w.id === 'short-tenure-high-base-1-12'),
+    false
+  );
+
+  // 6) Kod 0570 + pkt 355 (declaredAtLeast60Always: true): 6 000 zł nie przekracza 1,5 × 60% (8 478 zł),
+  //    natomiast 10 000 zł przekracza 1,5 × 60% -> ostrzeżenie tylko dla 10 000 zł
+  const prefPkt355BelowThreshold = validateSurveyInputDetailed(
+    withInput({
+      jdgStartDate: '2026-05-01',
+      sicknessStartDate: '2026-05-01',
+      plannedL4Date: '',
+      expectedBirthDate: birthISO,
+      insuranceCode: '0570',
+      declaredAtLeast60Always: true,
+      contributionPeriods: [
+        {
+          id: 'p-pref',
+          fromMonth: '2026-05',
+          toMonth: '2026-07',
+          code: '0570',
+          hasSickness: true,
+          baseAmount: 6000,
+          minStatutoryBase: 1441.8,
+        },
+      ],
+      monthlyBases: buildShortTenureMonths('2026-05-01', '0570', 6000),
+    })
+  );
+  assert.equal(prefPkt355BelowThreshold.isValid, true);
+  assert.equal(
+    prefPkt355BelowThreshold.warnings.some((w) => w.id === 'short-tenure-high-base-1-12'),
+    false
+  );
+
+  const prefPkt355AboveThreshold = validateSurveyInputDetailed(
+    withInput({
+      jdgStartDate: '2026-05-01',
+      sicknessStartDate: '2026-05-01',
+      plannedL4Date: '',
+      expectedBirthDate: birthISO,
+      insuranceCode: '0570',
+      declaredAtLeast60Always: true,
+      contributionPeriods: [
+        {
+          id: 'p-pref',
+          fromMonth: '2026-05',
+          toMonth: '2026-07',
+          code: '0570',
+          hasSickness: true,
+          baseAmount: 10000,
+          minStatutoryBase: 1441.8,
+        },
+      ],
+      monthlyBases: buildShortTenureMonths('2026-05-01', '0570', 10000),
+    })
+  );
+  assert.equal(prefPkt355AboveThreshold.isValid, true);
+  assert.equal(
+    prefPkt355AboveThreshold.warnings.some((w) => w.id === 'short-tenure-high-base-1-12'),
+    true
+  );
+
+  // 7) 0 pełnych miesięcy (zdarzenie przed upływem 1. pełnego miesiąca) -> brak ostrzeżenia 1/12
+  const zeroFullMonths = validateSurveyInputDetailed(
+    withInput({
+      jdgStartDate: '2026-07-10',
+      sicknessStartDate: '2026-07-10',
+      plannedL4Date: '',
+      expectedBirthDate: birthISO,
+      insuranceCode: '0510',
+      contributionPeriods: [
+        {
+          id: 'p-zero',
+          fromMonth: '2026-07',
+          toMonth: '2026-07',
+          code: '0510',
+          hasSickness: true,
+          baseAmount: 15000,
+          minStatutoryBase: 5652,
+        },
+      ],
+      monthlyBases: buildShortTenureMonths('2026-07-10', '0510', 15000),
+    })
+  );
+  assert.equal(
+    zeroFullMonths.warnings.some((w) => w.id === 'short-tenure-high-base-1-12'),
+    false
+  );
+});
+
+test('raport tekstowy zawiera praktyczne zasady JDG (składki społeczne/zdrowotna) i notę o urlopie uzupełniającym', () => {
+  const input = createDefaultSurveyInput();
+  const result = calculateMaternityBenefit(input);
+  const report = buildTextReport(input, result);
+  assert.match(report, /PRAKTYCZNE ZASADY JDG NA ZASIŁKU I NOTY PRAWNE/);
+  assert.match(report, /kwoty świadczenia rodzicielskiego/);
+  assert.match(report, /nie opłaca się składek społecznych/);
+  assert.match(report, /Uzupełniający urlop macierzyński/);
+});
+
+test('countActiveDrawerExceptions i formatDrawerExceptionLabel poprawnie liczą wyjątki i nie liczą maternityWeeksBeforeBirth przy przysposobieniu', () => {
+  const def = createDefaultSurveyInput();
+  assert.deepEqual(countActiveDrawerExceptions(def), { specialCases: 0, leaveTax: 0 });
+  assert.equal(formatDrawerExceptionLabel(0), 'Standard');
+  assert.equal(formatDrawerExceptionLabel(1), '1 aktywny');
+  assert.equal(formatDrawerExceptionLabel(2), '2 aktywne');
+  assert.equal(formatDrawerExceptionLabel(4), '4 aktywne');
+  assert.equal(formatDrawerExceptionLabel(5), '5 aktywnych');
+
+  // Przy leaveBasisType !== 'birth' pole maternityWeeksBeforeBirth > 0 NIE zwiększa licznika
+  const adoptionWithPreBirth = withInput({
+    leaveBasisType: 'adoption_foster',
+    maternityWeeksBeforeBirth: 4,
+  });
+  assert.equal(countActiveDrawerExceptions(adoptionWithPreBirth).leaveTax, 1);
+
+  // Przy leaveBasisType === 'birth' pole maternityWeeksBeforeBirth > 0 ZWIĘKSZA licznik
+  const birthWithPreBirth = withInput({
+    leaveBasisType: 'birth',
+    maternityWeeksBeforeBirth: 3,
+  });
+  assert.equal(countActiveDrawerExceptions(birthWithPreBirth).leaveTax, 1);
+
+  // gapBetweenL4AndBirth liczy się wyłącznie gdy plannedL4Date jest niepuste
+  const gapWithoutL4 = withInput({
+    plannedL4Date: '',
+    gapBetweenL4AndBirth: 'month_or_more',
+  });
+  assert.equal(countActiveDrawerExceptions(gapWithoutL4).specialCases, 0);
+
+  const gapWithL4 = withInput({
+    plannedL4Date: '2026-07-01',
+    gapBetweenL4AndBirth: 'month_or_more',
+  });
+  assert.equal(countActiveDrawerExceptions(gapWithL4).specialCases, 1);
+
+  // Wielokrotne flagi w obu szufladach
+  const multiActive = withInput({
+    plannedL4Date: '2026-07-01',
+    gapBetweenL4AndBirth: 'sickness_gap_pkt373',
+    hasPriorTitleContinuity: true,
+    gapType: 'holiday_or_sunday_only',
+    hasZusDebtOver1Percent: true,
+    declaredAtLeast60Always: true,
+    leaveBasisType: 'birth',
+    maternityWeeksBeforeBirth: 2,
+    zaZyciem: true,
+    includePaternity2Weeks: true,
+    pitRate: 0.32,
+    otherTitleMonthlyMaternityNet: 1500,
+  });
+  assert.deepEqual(countActiveDrawerExceptions(multiActive), {
+    specialCases: 5,
+    leaveTax: 5,
+  });
+});
+
+test('EXAMPLE_SCENARIO_PRESETS zawiera 3 aktualne presety JDG bez błędów krytycznych', () => {
+  assert.equal(EXAMPLE_SCENARIO_PRESETS.length, 3);
+  const ids = new Set(EXAMPLE_SCENARIO_PRESETS.map((p) => p.id));
+  assert.equal(ids.size, 3);
+
+  for (const preset of EXAMPLE_SCENARIO_PRESETS) {
+    const input = preset.buildInput();
+    const validation = validateSurveyInputDetailed(input);
+    assert.equal(
+      validation.isValid,
+      true,
+      `Preset ${preset.id} nie powinien mieć błędów krytycznych: ${validation.issues
+        .map((i) => i.id)
+        .join(', ')}`
+    );
+    assert.equal(validation.issues.length, 0);
+
+    const calc = calculateMaternityBenefit(input);
+    assert.ok(
+      calc.selected.totalPrimaryNet > 0,
+      `Preset ${preset.id} powinien dać dodatni zasiłek`
+    );
+
+    if (preset.id === 'standard_0510') {
+      assert.equal(validation.warnings.length, 0);
+    } else if (preset.id === 'short_tenure_1_12') {
+      assert.ok(
+        validation.warnings.some((w) => w.id === 'short-tenure-high-base-1-12'),
+        'Preset short_tenure_1_12 powinien uruchamiać miękkie ostrzeżenie 1/12'
+      );
+    } else if (preset.id === 'maly_zus_plus_0590_l4') {
+      assert.equal(validation.warnings.length, 0);
+      assert.equal(calc.l4.eligible, true);
+    }
+  }
+});
+
+test('buildTextReport dołącza metadane personalizacji wyłącznie gdy są niepuste', () => {
+  const input = createDefaultSurveyInput();
+  const result = calculateMaternityBenefit(input);
+
+  const withMeta = buildTextReport(input, result, {
+    caseReference: 'Kowalska Anna — sprawa 04/2026',
+    preparerName: 'Biuro Rachunkowe ABC',
+  });
+  assert.match(withMeta, /Symbol \/ sprawa: Kowalska Anna — sprawa 04\/2026/);
+  assert.match(withMeta, /Sporządził\(a\): Biuro Rachunkowe ABC/);
+
+  const withoutMeta = buildTextReport(input, result, {
+    caseReference: '   ',
+    preparerName: '',
+  });
+  assert.doesNotMatch(withoutMeta, /Symbol \/ sprawa:/);
+  assert.doesNotMatch(withoutMeta, /Sporządził\(a\):/);
+});
+

@@ -14,10 +14,16 @@ import {
   type SurveyCalculatorInput,
 } from './maternityCalculator';
 
+export interface ReportPersonalization {
+  caseReference: string;
+  preparerName: string;
+}
+
 export interface SavedScenario {
   id: string;
   label: string;
   createdAt: string;
+  caseReference?: string;
   input: SurveyCalculatorInput;
   summary: {
     caseTitle: string;
@@ -30,7 +36,9 @@ export interface SavedScenario {
 }
 
 const STORAGE_KEY = 'jednazmam_kalkulator_macierzynski_v1';
-const MAX_SAVED_SCENARIOS = 50;
+const PREPARER_STORAGE_KEY = 'jednazmam_pdf_preparer_v1';
+export const MAX_SAVED_SCENARIOS = 50;
+export const MAX_PERSONALIZATION_LENGTH = 120;
 const VALID_MONTH_STATUSES = new Set<MonthStatus>(['full', 'partial', 'excluded_half']);
 const VALID_GAP_TYPES = new Set<GapType>([
   'none',
@@ -301,10 +309,13 @@ export function sanitizeSavedScenarios(rawParsed: unknown): SavedScenario[] {
         ? (rec.summary as Record<string, unknown>)
         : {};
 
+    const rawCaseRef = safeString(rec.caseReference, '', MAX_PERSONALIZATION_LENGTH).trim();
+
     sanitized.push({
       id: safeString(rec.id, `sc-${sanitized.length + 1}`, 80),
       label: safeString(rec.label, 'Zapisany wariant', 120),
       createdAt: safeString(rec.createdAt, new Date().toISOString(), 40),
+      ...(rawCaseRef ? { caseReference: rawCaseRef } : {}),
       input: mergedInput,
       summary: {
         caseTitle: safeString(rawSummary.caseTitle, 'Wariant zapisany', 160),
@@ -318,6 +329,90 @@ export function sanitizeSavedScenarios(rawParsed: unknown): SavedScenario[] {
   }
 
   return sanitized;
+}
+
+function cloneSurveyInput(source: SurveyCalculatorInput): SurveyCalculatorInput {
+  return {
+    ...source,
+    selectedVariants: { ...source.selectedVariants },
+    contributionPeriods: source.contributionPeriods.map((period) => ({ ...period })),
+    monthlyBases: source.monthlyBases.map((entry) => ({ ...entry })),
+  };
+}
+
+export function duplicateSavedScenario(
+  scenarios: SavedScenario[],
+  id: string,
+  options?: { id?: string; createdAt?: string }
+): { scenarios: SavedScenario[]; duplicated: SavedScenario | null } {
+  const source = scenarios.find((item) => item.id === id);
+  if (!source) {
+    return { scenarios, duplicated: null };
+  }
+
+  const suffix = ' (kopia)';
+  const maxBaseLength = 120 - suffix.length;
+  const trimmedBase =
+    source.label.length > maxBaseLength
+      ? source.label.slice(0, maxBaseLength).trimEnd()
+      : source.label;
+  const existingIds = new Set(scenarios.map((item) => item.id));
+  let nextId =
+    options?.id ?? `sc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  let counter = 1;
+  while (existingIds.has(nextId)) {
+    nextId = `${nextId}-${counter}`;
+    counter += 1;
+  }
+
+  const duplicated: SavedScenario = {
+    id: nextId,
+    label: `${trimmedBase}${suffix}`,
+    createdAt: options?.createdAt ?? new Date().toISOString(),
+    ...(source.caseReference ? { caseReference: source.caseReference } : {}),
+    input: cloneSurveyInput(source.input),
+    summary: { ...source.summary },
+  };
+
+  const nextScenarios = [duplicated, ...scenarios].slice(0, MAX_SAVED_SCENARIOS);
+  return { scenarios: nextScenarios, duplicated };
+}
+
+export function sanitizePersonalizationText(
+  value: unknown,
+  maxLength = MAX_PERSONALIZATION_LENGTH
+): string {
+  return typeof value === 'string' ? value.slice(0, maxLength) : '';
+}
+
+export function loadPdfPreparerName(
+  storage?: Pick<Storage, 'getItem'> | null
+): string {
+  try {
+    const target = storage ?? (typeof window !== 'undefined' ? window.localStorage : null);
+    if (!target) return '';
+    return sanitizePersonalizationText(target.getItem(PREPARER_STORAGE_KEY), MAX_PERSONALIZATION_LENGTH);
+  } catch {
+    return '';
+  }
+}
+
+export function persistPdfPreparerName(
+  preparerName: string,
+  storage?: Pick<Storage, 'setItem' | 'removeItem'> | null
+): void {
+  try {
+    const target = storage ?? (typeof window !== 'undefined' ? window.localStorage : null);
+    if (!target) return;
+    const cleaned = sanitizePersonalizationText(preparerName, MAX_PERSONALIZATION_LENGTH);
+    if (!cleaned.trim()) {
+      target.removeItem(PREPARER_STORAGE_KEY);
+    } else {
+      target.setItem(PREPARER_STORAGE_KEY, cleaned);
+    }
+  } catch {
+    // Ignore quota errors gracefully
+  }
 }
 
 export function loadSavedScenarios(): SavedScenario[] {

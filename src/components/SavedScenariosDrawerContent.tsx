@@ -1,5 +1,5 @@
 import React from 'react';
-import { BookmarkPlus, Trash2 } from 'lucide-react';
+import { BookmarkPlus, Copy, Trash2 } from 'lucide-react';
 import { INSURANCE_CODE_META, formatPLN } from '../utils/maternityCalculator';
 import { SavedScenario } from '../utils/scenariosStorage';
 
@@ -10,6 +10,7 @@ export interface SavedScenariosDrawerContentProps {
   onChangeSaveName: (value: string) => void;
   onSaveScenario: (e: React.FormEvent) => void;
   onLoadScenario: (scenario: SavedScenario) => void;
+  onDuplicateScenario: (id: string) => void;
   onDeleteScenario: (id: string) => void;
 }
 
@@ -20,6 +21,7 @@ export const SavedScenariosDrawerContent: React.FC<SavedScenariosDrawerContentPr
   onChangeSaveName,
   onSaveScenario,
   onLoadScenario,
+  onDuplicateScenario,
   onDeleteScenario,
 }) => {
   return (
@@ -69,11 +71,16 @@ export const SavedScenariosDrawerContent: React.FC<SavedScenariosDrawerContentPr
               <button
                 type="button"
                 onClick={() => onLoadScenario(item)}
-                className="min-h-[44px] flex-1 text-left"
+                className="min-h-[44px] min-w-0 flex-1 text-left"
               >
-                <span className="block font-display text-sm font-semibold text-[#1C244B] hover:text-[#0141E4]">
+                <span className="block truncate font-display text-sm font-semibold text-[#1C244B] hover:text-[#0141E4]">
                   {item.label}
                 </span>
+                {item.caseReference && (
+                  <span className="mt-0.5 block truncate text-[11px] text-[#1C244B]">
+                    Sprawa: {item.caseReference}
+                  </span>
+                )}
                 <span className="mt-0.5 block text-xs text-[#69727D]">
                   Kod {INSURANCE_CODE_META[item.input.insuranceCode].codeLabel} ·{' '}
                   <span className="font-mono tabular-nums text-[#0141E4]">
@@ -86,14 +93,26 @@ export const SavedScenariosDrawerContent: React.FC<SavedScenariosDrawerContentPr
                 </span>
               </button>
 
-              <button
-                type="button"
-                onClick={() => onDeleteScenario(item.id)}
-                aria-label={`Usuń wariant ${item.label}`}
-                className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center border border-[#E1E6EF] text-[#69727D] hover:border-red-600 hover:text-red-600"
-              >
-                <Trash2 className="h-4 w-4" aria-hidden="true" />
-              </button>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => onDuplicateScenario(item.id)}
+                  aria-label={`Duplikuj wariant ${item.label}`}
+                  title="Duplikuj wariant"
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center border border-[#E1E6EF] text-[#69727D] transition-colors hover:border-[#0141E4] hover:text-[#0141E4]"
+                >
+                  <Copy className="h-4 w-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onDeleteScenario(item.id)}
+                  aria-label={`Usuń wariant ${item.label}`}
+                  title="Usuń wariant"
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center border border-[#E1E6EF] text-[#69727D] transition-colors hover:border-red-600 hover:text-red-600"
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
             </div>
           ))
         )}

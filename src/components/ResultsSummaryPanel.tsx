@@ -6,9 +6,12 @@ import {
   Calculator,
   CalendarDays,
   Check,
+  ChevronDown,
   Copy,
   FileCheck2,
   FileDown,
+  FilePenLine,
+  Info,
   Printer,
   SlidersHorizontal,
   Table2,
@@ -24,10 +27,21 @@ import {
   formatShortPolishDate,
   round2,
 } from '../utils/maternityCalculator';
+import {
+  countActiveDrawerExceptions,
+  formatDrawerExceptionLabel,
+} from '../utils/drawerExceptionCounts';
+import {
+  MAX_PERSONALIZATION_LENGTH,
+  type ReportPersonalization,
+} from '../utils/scenariosStorage';
 
 interface ResultsSummaryPanelProps {
   input: SurveyCalculatorInput;
   result: CalculationResult;
+  personalization?: ReportPersonalization;
+  onChangeCaseReference?: (value: string) => void;
+  onChangePreparerName?: (value: string) => void;
   onSelectVariant: (variant: BenefitVariant) => void;
   onBackToSurvey: (step?: 1 | 2 | 3) => void;
   onOpenDrawer: (
@@ -39,12 +53,16 @@ interface ResultsSummaryPanelProps {
 export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
   input,
   result,
+  personalization,
+  onChangeCaseReference,
+  onChangePreparerName,
   onSelectVariant,
   onBackToSurvey,
   onOpenDrawer,
   onRequestSave,
 }) => {
   const [copied, setCopied] = useState(false);
+  const [personalizationOpen, setPersonalizationOpen] = useState(false);
   const copiedTimerRef = useRef<number | null>(null);
   const restoreTitleCleanupRef = useRef<(() => void) | null>(null);
 
@@ -61,6 +79,11 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
 
   const { basis, l4, durations, milestones, selected, comparison, incomeComparison } = result;
   const activeShortLabel = selected.variant === 'flat815' ? '81,5%' : '100% + 70%';
+  const drawerCounts = countActiveDrawerExceptions(input);
+  const caseReference = personalization?.caseReference ?? '';
+  const preparerName = personalization?.preparerName ?? '';
+  const hasPersonalization =
+    caseReference.trim().length > 0 || preparerName.trim().length > 0;
 
   const markCopied = () => {
     setCopied(true);
@@ -74,7 +97,7 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
   };
 
   const handleCopyReport = async () => {
-    const report = buildTextReport(input, result);
+    const report = buildTextReport(input, result, personalization);
     try {
       await navigator.clipboard.writeText(report);
       markCopied();
@@ -836,6 +859,123 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
         )}
       </section>
 
+      {/* Praktyczne zasady prowadzenia JDG na zasiłku i nota prawna */}
+      <section
+        data-testid="jdg-practical-notes-section"
+        className="border border-[#E1E6EF] bg-[#F3F5F8] p-4 sm:p-5"
+      >
+        <h2 className="flex items-center gap-2 font-display text-sm font-semibold text-[#1C244B]">
+          <Info className="h-4 w-4 shrink-0 text-[#0141E4]" aria-hidden="true" />
+          Prowadzenie JDG na zasiłku i składki ZUS — ważne zasady praktyczne
+        </h2>
+        <ul className="mt-2.5 space-y-1.5 text-xs leading-relaxed text-[#1F242E]">
+          <li>
+            • <strong>L4 w ciąży (zasiłek chorobowy):</strong> obowiązuje zakaz wykonywania pracy
+            zarobkowej i fakturowania własnej pracy w trakcie zwolnienia lekarskiego (grozi utratą
+            zasiłku za cały okres L4).
+          </li>
+          <li>
+            • <strong>Zasiłek macierzyński i rodzicielski:</strong> można nadal prowadzić JDG i
+            wystawiać faktury bez utraty ani proporcjonalnego zmniejszania zasiłku z ZUS.
+          </li>
+          <li>
+            • <strong>Składki społeczne i zdrowotna na macierzyńskim:</strong> w trakcie pobierania
+            zasiłku macierzyńskiego z JDG nie opłaca się składek na ubezpieczenia społeczne (są
+            finansowane z budżetu państwa) — opłaca się wyłącznie składkę zdrowotną, chyba że
+            przysługuje zwolnienie ze składki zdrowotnej (gdy miesięczny zasiłek macierzyński nie
+            przekracza 1&nbsp;000&nbsp;zł — kwoty świadczenia rodzicielskiego).
+          </li>
+        </ul>
+        <p className="mt-3 border-t border-[#E1E6EF] pt-2.5 text-xs leading-relaxed text-[#69727D]">
+          <strong className="font-semibold text-[#1C244B]">
+            Uzupełniający urlop macierzyński (od 19 marca 2025 r.):
+          </strong>{' '}
+          rodzicom wcześniaków lub dzieci hospitalizowanych po porodzie przysługuje dodatkowo do 8
+          albo 15 tygodni zasiłku w stawce 100% podstawy — kalkulator nie dolicza tego okresu
+          automatycznie.
+        </p>
+      </section>
+
+      {/* Personalizacja nagłówka raportu PDF (zwijana) */}
+      {(onChangeCaseReference || onChangePreparerName) && (
+        <section
+          data-testid="pdf-personalization-section"
+          className="no-print border border-[#E1E6EF] bg-white"
+        >
+          <button
+            type="button"
+            data-testid="pdf-personalization-toggle"
+            aria-expanded={personalizationOpen}
+            onClick={() => setPersonalizationOpen((prev) => !prev)}
+            className="flex min-h-[44px] w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-[#F3F5F8]"
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              <FilePenLine className="h-4 w-4 shrink-0 text-[#0141E4]" aria-hidden="true" />
+              <span className="font-display text-xs font-semibold text-[#1C244B]">
+                Personalizacja nagłówka raportu PDF i tekstu
+              </span>
+              {hasPersonalization && (
+                <span className="border border-[#0141E4]/35 bg-[#EEF3FF] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#0141E4]">
+                  Ustawiono
+                </span>
+              )}
+            </div>
+            <ChevronDown
+              className={`h-4 w-4 shrink-0 text-[#69727D] transition-transform ${
+                personalizationOpen ? 'rotate-180' : ''
+              }`}
+              aria-hidden="true"
+            />
+          </button>
+
+          {personalizationOpen && (
+            <div className="grid grid-cols-1 gap-4 border-t border-[#E1E6EF] bg-[#F3F5F8]/60 p-4 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="pdf-case-reference"
+                  className="block text-xs font-semibold text-[#1C244B]"
+                >
+                  Symbol / sprawa (bieżąca symulacja)
+                </label>
+                <input
+                  id="pdf-case-reference"
+                  type="text"
+                  maxLength={MAX_PERSONALIZATION_LENGTH}
+                  value={caseReference}
+                  onChange={(e) => onChangeCaseReference?.(e.target.value)}
+                  placeholder="np. Anna Kowalska · sprawa 04/2026"
+                  className="mt-1.5 min-h-[40px] w-full border border-[#E1E6EF] bg-white px-3 text-xs text-[#1F242E] focus:border-[#0141E4] focus:outline-none"
+                />
+                <p className="mt-1 text-[11px] text-[#69727D]">
+                  Zapisywane w wariancie; zerowane automatycznie przy resecie lub wczytaniu przykładu.
+                </p>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="pdf-preparer-name"
+                  className="block text-xs font-semibold text-[#1C244B]"
+                >
+                  Sporządził(a) / Biuro (zapamiętywane lokalnie)
+                </label>
+                <input
+                  id="pdf-preparer-name"
+                  type="text"
+                  maxLength={MAX_PERSONALIZATION_LENGTH}
+                  value={preparerName}
+                  onChange={(e) => onChangePreparerName?.(e.target.value)}
+                  placeholder="np. Biuro Rachunkowe ABC"
+                  className="mt-1.5 min-h-[40px] w-full border border-[#E1E6EF] bg-white px-3 text-xs text-[#1F242E] focus:border-[#0141E4] focus:outline-none"
+                />
+                <p className="mt-1 text-[11px] text-[#69727D]">
+                  Zapamiętywane w przeglądarce między sesjami — nie znika przy resecie formularza.
+                </p>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
       {/* Pasek akcji: szybkie poprawki, kopiowanie, druk */}
       <section className="no-print flex flex-wrap items-center justify-between gap-3 border border-[#E1E6EF] bg-[#F3F5F8] p-4">
         <div className="flex flex-wrap items-center gap-2">
@@ -850,17 +990,37 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
           <button
             type="button"
             onClick={() => onOpenDrawer('specialCases')}
-            className="inline-flex min-h-[44px] items-center gap-1.5 border border-[#E1E6EF] bg-white px-3.5 py-2 text-xs font-medium text-[#1C244B] hover:border-[#0141E4] hover:text-[#0141E4]"
+            className="inline-flex min-h-[44px] items-center gap-2 border border-[#E1E6EF] bg-white px-3.5 py-2 text-xs font-medium text-[#1C244B] hover:border-[#0141E4] hover:text-[#0141E4]"
           >
             <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
-            Przypadki szczególne
+            <span>Przypadki szczególne</span>
+            <span
+              data-testid="results-special-cases-count"
+              className={`border px-1.5 py-0.5 font-mono text-[11px] font-semibold ${
+                drawerCounts.specialCases > 0
+                  ? 'border-[#0141E4]/35 bg-[#EEF3FF] text-[#0141E4]'
+                  : 'border-[#E1E6EF] bg-[#F3F5F8] text-[#69727D]'
+              }`}
+            >
+              {formatDrawerExceptionLabel(drawerCounts.specialCases)}
+            </span>
           </button>
           <button
             type="button"
             onClick={() => onOpenDrawer('leaveTax')}
-            className="inline-flex min-h-[44px] items-center gap-1.5 border border-[#E1E6EF] bg-white px-3.5 py-2 text-xs font-medium text-[#1C244B] hover:border-[#0141E4] hover:text-[#0141E4]"
+            className="inline-flex min-h-[44px] items-center gap-2 border border-[#E1E6EF] bg-white px-3.5 py-2 text-xs font-medium text-[#1C244B] hover:border-[#0141E4] hover:text-[#0141E4]"
           >
-            Urlopy i PIT
+            <span>Urlopy i PIT</span>
+            <span
+              data-testid="results-leave-tax-count"
+              className={`border px-1.5 py-0.5 font-mono text-[11px] font-semibold ${
+                drawerCounts.leaveTax > 0
+                  ? 'border-[#0141E4]/35 bg-[#EEF3FF] text-[#0141E4]'
+                  : 'border-[#E1E6EF] bg-[#F3F5F8] text-[#69727D]'
+              }`}
+            >
+              {formatDrawerExceptionLabel(drawerCounts.leaveTax)}
+            </span>
           </button>
         </div>
 

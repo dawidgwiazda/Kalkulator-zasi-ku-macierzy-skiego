@@ -90,12 +90,12 @@ export const FIELD_HELP_CONTENT: Record<FieldHelpKey, FieldHelpEntry> = {
   insuranceCode: {
     title: 'Aktualny kod tytułu ubezpieczenia ZUS',
     whatToEnter:
-      'Sprawdź 4-cyfrowy kod na pierwszej stronie deklaracji ZUS DRA (blok III) lub zgłoszenia ZUS ZUA (blok V): 05 10 (Duży / Pełny ZUS), 05 70 (Preferencyjny ZUS przez 24 mies.), 05 90 (Mały ZUS Plus), 05 40 (Ulga na start — bez chorobowego) albo 05 11 / Inny (osoba współpracująca przy JDG).',
+      'Sprawdź 4-cyfrowy kod na pierwszej stronie deklaracji ZUS DRA (blok III) lub zgłoszenia ZUS ZUA (blok V): 05 10 (Duży / Pełny ZUS), 05 70 (Preferencyjny ZUS przez 24 mies.), 05 90 (Mały ZUS Plus), 05 40 (Ulga na start — bez chorobowego) albo opcję 05 11 / Inny (osoba współpracująca przy JDG — kod 05 11, lub wspólnik jednoosobowej sp. z o.o. — kod 05 43).',
     howItAffects:
       'Automatycznie dobiera ustawową najniższą podstawę wymiaru dla każdego roku w tabeli 12 miesięcy i weryfikuje, czy kod daje prawo do dobrowolnego chorobowego (kod 05 40 wyklucza zasiłki).',
     zusRule:
-      'Kod ZUS decyduje o wysokości najniższej podstawy wymiaru (30% płacy minimalnej dla 05 70, indywidualna dla 05 90 albo 60% prognozowanego przeciętnego wynagrodzenia dla 05 10 i 05 11). Przy stażu < 12 pełnych miesięcy ma to bezpośredni wpływ na podział na część minimalną i 1/12 nadwyżek.',
-    pdfRef: 'Komentarz ZUS: pkt 3, pkt 346, pkt 352–355, pkt 365',
+      'Kod ZUS decyduje o wysokości najniższej podstawy wymiaru (30% płacy minimalnej dla 05 70, indywidualna dla 05 90 albo 60% prognozowanego przeciętnego wynagrodzenia dla 05 10, 05 11 i 05 43). Osoba współpracująca (05 11) oraz wspólnik jednoosobowej sp. z o.o. (05 43) nie mają prawa do ulg 05 40, 05 70 ani 05 90 (zawsze obowiązuje min. 60%). Przejście między prowadzeniem JDG a statusem osoby współpracującej (05 11) to zmiana tytułu ubezpieczenia — przy przerwie ≤ 30 dni dolicza się pełne miesiące (ciągłość), ale nie przenosi się średniego przychodu z poprzedniego tytułu.',
+    pdfRef: 'Komentarz ZUS: pkt 3, pkt 346, pkt 352–356, pkt 365',
   },
   quickMonthlyBase: {
     title: 'Zadeklarowana miesięczna podstawa chorobowego (zł)',
@@ -210,21 +210,21 @@ export const FIELD_HELP_CONTENT: Record<FieldHelpKey, FieldHelpEntry> = {
   gapBetweenL4AndBirth: {
     title: 'Przerwa między L4 w ciąży a dniem porodu',
     whatToEnter:
-      'Wybierz, czy między ostatnim dniem zwolnienia L4 a porodem wystąpi przerwa krótsza niż miesiąc kalendarzowy, co najmniej 1 pełny miesiąc kalendarzowy, czy też przerwa w samym dobrowolnym ubezpieczeniu chorobowym.',
+      'Wybierz, czy między ostatnim dniem zwolnienia L4 a porodem wystąpi przerwa krótsza niż pełny miesiąc kalendarzowy, co najmniej 1 pełny miesiąc kalendarzowy, czy też przerwa w samym dobrowolnym ubezpieczeniu chorobowym. Uwaga: „miesiąc kalendarzowy” to nie „30 dni” — przykład: koniec L4 15 marca i poród 20 kwietnia to 35 dni przerwy, ale bez pełnego miesiąca kalendarzowego pomiędzy nimi, więc ZUS nie przelicza podstawy na nowo (o ile trwało nieprzerwane chorobowe).',
     howItAffects:
       'Decyduje, czy zasiłek macierzyński przejmie dokładnie tę samą podstawę co L4 w ciąży, czy kalkulator przeliczy podstawę macierzyńskiego od nowa z 12 miesięcy przed porodem.',
     zusRule:
-      'Przy przerwie między zasiłkami krótszej niż pełny miesiąc kalendarzowy ZUS nie przelicza podstawy na nowo (pkt 368) — CHYBA ŻE wystąpiła przerwa w dobrowolnym ubezpieczeniu chorobowym inna niż niedziela lub święto (pkt 373); wtedy podstawę ustala się od nowa.',
+      'Przy przerwie między zasiłkami krótszej niż pełny miesiąc kalendarzowy ZUS nie przelicza podstawy na nowo (pkt 368 — dopiero pełny miesiąc kalendarzowy przerwy, np. cały kwiecień od 1. do 30. dnia, wywołuje przeliczenie), CHYBA ŻE wystąpiła przerwa w dobrowolnym ubezpieczeniu chorobowym inna niż niedziela lub święto (pkt 373) — wtedy podstawę ustala się od nowa.',
     pdfRef: 'Komentarz ZUS: pkt 368, pkt 373',
   },
   zusDebt: {
     title: 'Zadłużenie w ZUS powyżej 1% płacy minimalnej',
     whatToEnter:
-      'Sprawdź saldo konta płatnika na PUE ZUS („Rozliczenia z ZUS”). Zaznacz to pole wyłącznie wtedy, gdy na dzień powstania prawa do zasiłku masz zaległość w składkach społecznych wyższą niż 1% minimalnego wynagrodzenia i nie masz układu ratalnego ani odroczenia.',
+      'Sprawdź saldo konta płatnika na PUE ZUS („Rozliczenia z ZUS”). Od 2022 r. samo spóźnienie w opłaceniu składki nie wyłącza już automatycznie z dobrowolnego ubezpieczenia chorobowego — zaznacz to pole wyłącznie wtedy, gdy na dzień powstania prawa do zasiłku masz zaległość w składkach społecznych wyższą niż 1% minimalnego wynagrodzenia i nie masz układu ratalnego ani odroczenia.',
     howItAffects:
       'Dodaje w raporcie ostrzeżenie blokujące wypłatę świadczenia do momentu uregulowania zaległości (pokazuje przy tym wyliczoną kwotę, którą ZUS wypłaci po spłacie w ciągu 6 miesięcy).',
     zusRule:
-      'Zadłużenie w składkach na ubezpieczenia społeczne przekraczające 1% płacy minimalnej pozbawia prawa do zasiłku chorobowego i macierzyńskiego do czasu spłaty całości długu. Spłata w ciągu 6 miesięcy od powstania prawa przywraca wypłatę za cały okres; po 6 miesiącach prawo się przedawnia.',
+      'Od 1 stycznia 2022 r. nieterminowa wpłata składki nie powoduje już automatycznego ustania dobrowolnego chorobowego, lecz zadłużenie w składkach na ubezpieczenia społeczne przekraczające 1% płacy minimalnej w dniu powstania prawa wstrzymuje wypłatę zasiłku do czasu spłaty całości długu. Spłata w ciągu 6 miesięcy od powstania prawa przywraca wypłatę za cały okres; po 6 miesiącach prawo się przedawnia.',
     pdfRef: 'Komentarz ZUS: pkt 25–30',
   },
   rulePkt355: {

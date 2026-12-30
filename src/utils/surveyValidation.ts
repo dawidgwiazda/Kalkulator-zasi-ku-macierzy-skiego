@@ -699,6 +699,46 @@ export function validateSurveyInputDetailed(
       });
     }
 
+    const effectivePriorMonths = effectivePriorContinuity
+      ? Math.min(12, Math.max(0, Math.floor(input.priorTitleFullMonths || 0)))
+      : 0;
+    const totalFullMonthsFor12Rule = activeFullMonthsCount + effectivePriorMonths;
+    if (activeFullMonthsCount >= 1 && totalFullMonthsFor12Rule < 12) {
+      const highBaseShortTenureRow = input.monthlyBases.find((m) => {
+        if (!m.hasSickness || m.monthStatus !== 'full') return false;
+        if (!Number.isFinite(m.baseAmount) || m.baseAmount <= 0) return false;
+        const yr = Number(m.monthKey.slice(0, 4)) || ZUS_LATEST_CONFIGURED_YEAR;
+        let matchedPeriodCode = m.insuranceCode;
+        if (!matchedPeriodCode) {
+          for (const p of input.contributionPeriods) {
+            if (p.fromMonth && p.toMonth && p.fromMonth <= m.monthKey && m.monthKey <= p.toMonth) {
+              matchedPeriodCode = p.code;
+            }
+          }
+        }
+        const effectiveCode = matchedPeriodCode ?? input.insuranceCode;
+        let effectiveMinBase =
+          Number.isFinite(m.minStatutoryBase) && m.minStatutoryBase > 0
+            ? m.minStatutoryBase
+            : getReferenceBasesForYear(yr).full60;
+        if (input.declaredAtLeast60Always && (effectiveCode === '0570' || effectiveCode === '0590')) {
+          effectiveMinBase = Math.max(effectiveMinBase, getReferenceBasesForYear(yr).full60);
+        }
+        return m.baseAmount > effectiveMinBase * 1.5 + 0.01;
+      });
+
+      if (highBaseShortTenureRow) {
+        warnings.push({
+          id: 'short-tenure-high-base-1-12',
+          step: 2,
+          fieldId: 'quick-monthly-base',
+          fieldLabel: 'Krótki staż chorobowy (< 12 pełnych mies.) i podwyższona podstawa — zasada 1/12',
+          message: `Przy łącznym stażu ${totalFullMonthsFor12Rule} z 12 pełnych miesięcy podwyższona podstawa (${formatPLN(highBaseShortTenureRow.baseAmount)}) wejdzie do zasiłku tylko w części ${totalFullMonthsFor12Rule}/12 nadwyżki ponad najniższą podstawę (pkt 352, 356).`,
+          hint: 'Kalkulator uwzględnia już tę zasadę i nie blokuje obliczeń. Jeśli bezpośrednio przed JDG (przerwa ≤ 30 dni) istniało inne ubezpieczenie chorobowe, wpisz pełne miesiące z poprzedniego tytułu w oknie „Przypadki szczególne”, aby podnieść mnożnik (maks. 12/12).',
+        });
+      }
+    }
+
     if (input.declaredAtLeast60Always) {
       let hasBelow60InPrefOrMalyZus = false;
 

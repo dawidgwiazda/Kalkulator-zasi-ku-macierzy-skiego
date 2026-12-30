@@ -139,3 +139,43 @@ export function useDialogFocusTrap({
     };
   }, [open, dialogId, containerRef, initialFocusRef, lockScroll]);
 }
+
+/**
+ * Lekka warstwa popovera (np. kalendarz w portalu) współdzieląca stos LIFO `openDialogStack`.
+ * - Gwarantuje, że naciśnięcie Escape zamyka najpierw popover (np. MonthPicker), a nie szufladę SideDrawer.
+ * - Tymczasowo wstrzymuje pułapkę Tab szuflady pod spodem, pozwalając nawigować po portalu.
+ * - Nie blokuje scrolla body i nie kradnie fokusu podczas otwierania.
+ */
+export function usePopoverLayer(open: boolean, onClose: () => void): void {
+  const layerId = useId();
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    if (!open) return;
+
+    openDialogStack.push(layerId);
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (openDialogStack[openDialogStack.length - 1] !== layerId) {
+        return;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        onCloseRef.current();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown, true);
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown, true);
+      const stackIdx = openDialogStack.lastIndexOf(layerId);
+      if (stackIdx !== -1) {
+        openDialogStack.splice(stackIdx, 1);
+      }
+    };
+  }, [open, layerId]);
+}
+

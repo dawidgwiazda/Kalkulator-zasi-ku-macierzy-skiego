@@ -206,6 +206,27 @@ export const ReportScheduleAndDocs: React.FC<ReportScheduleAndDocsProps> = ({
             ))}
           </div>
         </div>
+
+        <div className="print-avoid-break border border-[#CBD5E1] bg-[#F3F5F8] px-2.5 py-2 text-[9.5px] leading-snug text-[#1F242E]">
+          <p className="font-display text-[10px] font-bold text-[#1C244B]">
+            Prowadzenie JDG na zasiłku i składki ZUS (zasady praktyczne):
+          </p>
+          <ul className="mt-1 space-y-0.5">
+            <li>
+              • <strong>L4 w ciąży:</strong> zakaz pracy zarobkowej i fakturowania własnej pracy
+              podczas zwolnienia (ryzyko utraty zasiłku).
+            </li>
+            <li>
+              • <strong>Macierzyński / rodzicielski:</strong> można prowadzić JDG i wystawiać
+              faktury bez utraty ani zmniejszania zasiłku z ZUS.
+            </li>
+            <li>
+              • <strong>Składki na macierzyńskim:</strong> brak składek społecznych z JDG
+              (finansowane z budżetu państwa) — płaci się wyłącznie składkę zdrowotną, z wyjątkiem
+              zwolnienia przy zasiłku ≤ 1&nbsp;000&nbsp;zł/mies. (kwoty świadczenia rodzicielskiego).
+            </li>
+          </ul>
+        </div>
       </section>
     </div>
   );

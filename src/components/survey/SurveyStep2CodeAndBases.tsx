@@ -18,6 +18,10 @@ import {
   getReferenceBasesForYear,
   sanitizeMoneyInput,
 } from '../../utils/maternityCalculator';
+import {
+  countActiveDrawerExceptions,
+  formatDrawerExceptionLabel,
+} from '../../utils/drawerExceptionCounts';
 import { FieldInfoButton } from '../FieldInfoButton';
 
 const INSURANCE_CODE_LIST: InsuranceCode[] = ['0510', '0570', '0590', '0540', 'other'];
@@ -61,13 +65,19 @@ export const SurveyStep2CodeAndBases: React.FC<SurveyStep2CodeAndBasesProps> = (
         ? input.currentMonthDeclaredBase
         : 0;
 
+  const { specialCases: specialCasesCount } = countActiveDrawerExceptions(input);
+
   const specialCasesSummary = (() => {
     const parts: string[] = [];
+    const hasPlannedL4 = Boolean(input.plannedL4Date && input.plannedL4Date.trim().length > 0);
     if (input.hasPriorTitleContinuity) {
       parts.push(`poprzedni tytuł (${input.priorTitleFullMonths} mies.)`);
     }
     if (input.secondMonthFullIncapacityPkt360) parts.push('pkt 360 (cały 2. mies.)');
     if (input.gapType !== 'none') parts.push('przerwa w chorobowym');
+    if (hasPlannedL4 && input.gapBetweenL4AndBirth !== 'none_or_under_month') {
+      parts.push('przerwa L4–poród');
+    }
     if (input.hasZusDebtOver1Percent) parts.push('zadłużenie ZUS > 1%');
     if (input.declaredAtLeast60Always) parts.push('pkt 355 (≥ 60%)');
     if (input.l4TitleEndedBeforeEvent) parts.push('po ustaniu tytułu');
@@ -332,7 +342,19 @@ export const SurveyStep2CodeAndBases: React.FC<SurveyStep2CodeAndBasesProps> = (
                 <span className="mt-0.5 block text-xs text-[#69727D]">{specialCasesSummary}</span>
               </div>
             </div>
-            <ArrowRight className="h-4 w-4 shrink-0 text-[#0141E4]" aria-hidden="true" />
+            <div className="flex shrink-0 items-center gap-2.5">
+              <span
+                data-testid="step2-special-cases-count"
+                className={`border px-2 py-0.5 font-mono text-[11px] font-semibold whitespace-nowrap ${
+                  specialCasesCount > 0
+                    ? 'border-[#0141E4]/35 bg-[#EEF3FF] text-[#0141E4]'
+                    : 'border-[#E1E6EF] bg-white text-[#69727D]'
+                }`}
+              >
+                {formatDrawerExceptionLabel(specialCasesCount)}
+              </span>
+              <ArrowRight className="h-4 w-4 text-[#0141E4]" aria-hidden="true" />
+            </div>
           </button>
         </div>
       </div>

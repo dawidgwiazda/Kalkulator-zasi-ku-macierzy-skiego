@@ -7,6 +7,10 @@ import {
   ValidationIssue,
   formatPLN,
 } from '../../utils/maternityCalculator';
+import {
+  countActiveDrawerExceptions,
+  formatDrawerExceptionLabel,
+} from '../../utils/drawerExceptionCounts';
 import { FieldInfoButton } from '../FieldInfoButton';
 
 const CHILDREN_OPTIONS: { value: ChildrenCount; label: string }[] = [
@@ -36,6 +40,8 @@ export const SurveyStep3VariantAndLeave: React.FC<SurveyStep3VariantAndLeaveProp
   onNextStep,
   onOpenDrawer,
 }) => {
+  const { leaveTax: leaveTaxCount } = countActiveDrawerExceptions(input);
+
   const leaveTaxSummary = (() => {
     const parts: string[] = [];
     if (input.leaveBasisType === 'adoption_foster') {
@@ -290,7 +296,19 @@ export const SurveyStep3VariantAndLeave: React.FC<SurveyStep3VariantAndLeaveProp
                 <span className="mt-0.5 block text-xs text-[#69727D]">{leaveTaxSummary}</span>
               </div>
             </div>
-            <ArrowRight className="h-4 w-4 shrink-0 text-[#0141E4]" aria-hidden="true" />
+            <div className="flex shrink-0 items-center gap-2.5">
+              <span
+                data-testid="step3-leave-tax-count"
+                className={`border px-2 py-0.5 font-mono text-[11px] font-semibold whitespace-nowrap ${
+                  leaveTaxCount > 0
+                    ? 'border-[#0141E4]/35 bg-[#EEF3FF] text-[#0141E4]'
+                    : 'border-[#E1E6EF] bg-white text-[#69727D]'
+                }`}
+              >
+                {formatDrawerExceptionLabel(leaveTaxCount)}
+              </span>
+              <ArrowRight className="h-4 w-4 text-[#0141E4]" aria-hidden="true" />
+            </div>
           </button>
         </div>
       </div>

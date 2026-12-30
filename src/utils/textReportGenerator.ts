@@ -9,6 +9,7 @@ import {
   formatShortPolishDate,
   round2,
 } from './maternityCalculator';
+import type { ReportPersonalization } from './scenariosStorage';
 
 function formatMonthLengthLine(row: MonthLengthPayoutRow): string {
   const topUpPart = row.topUp > 0 ? ` | dopłata +${formatPLN(row.topUp)}` : '';
@@ -22,7 +23,8 @@ function formatPhaseTotalLine(label: string, summary: PhaseTotalSummary): string
 
 export function buildTextReport(
   input: SurveyCalculatorInput,
-  result: CalculationResult
+  result: CalculationResult,
+  personalization?: ReportPersonalization
 ): string {
   const codeInfo = INSURANCE_CODE_META[input.insuranceCode];
   const pitLabel =
@@ -37,9 +39,14 @@ export function buildTextReport(
       'Przyjęcie dziecka przed granicą wieku 7/10/14 lat — min. 9 + 38 tyg. (pkt 126, 132)',
   };
 
+  const caseRef = personalization?.caseReference?.trim() ?? '';
+  const preparer = personalization?.preparerName?.trim() ?? '';
+
   const lines = [
     'KALKULATOR ZASIŁKU MACIERZYŃSKIEGO (JDG) — RAPORT WG KOMENTARZA ZUS (SIERPIEŃ 2023)',
     '==================================================================================',
+    ...(caseRef ? [`Symbol / sprawa: ${caseRef}`] : []),
+    ...(preparer ? [`Sporządził(a): ${preparer}`] : []),
     '',
     '1. ANKIETA POMOCNICZA KLIENTKI:',
     `- Data rozpoczęcia działalności gospodarczej: ${input.jdgStartDate ? formatShortPolishDate(input.jdgStartDate) : 'nie podano'}`,
@@ -148,7 +155,13 @@ export function buildTextReport(
     `- Urlop macierzyński / na warunkach (${result.durations.maternityWeeks} tyg.): ${formatShortPolishDate(result.milestones.maternityStart)} – ${formatShortPolishDate(result.milestones.maternityEnd)}`,
     `- Urlop rodzicielski (${result.durations.primaryParentalWeeks} tyg.): ${formatShortPolishDate(result.milestones.parentalStart)} – ${formatShortPolishDate(result.milestones.parentalEnd)}`,
     `- Powrót po urlopie: ${formatShortPolishDate(result.milestones.returnToWorkDate)}`,
-    `- Podstawowe dokumenty JDG do ZUS: Z-3b, skrócony odpis aktu urodzenia / dokumenty przysposobienia, wniosek przed rozpoczęciem urlopu rodzicielskiego${input.l4TitleEndedBeforeEvent ? ', druk Z-10 (po ustaniu tytułu)' : ''} (str. 4, pkt 69, 210, 213–214, 229).`
+    `- Podstawowe dokumenty JDG do ZUS: Z-3b, skrócony odpis aktu urodzenia / dokumenty przysposobienia, wniosek przed rozpoczęciem urlopu rodzicielskiego${input.l4TitleEndedBeforeEvent ? ', druk Z-10 (po ustaniu tytułu)' : ''} (str. 4, pkt 69, 210, 213–214, 229).`,
+    '',
+    '7. PRAKTYCZNE ZASADY JDG NA ZASIŁKU I NOTY PRAWNE:',
+    '- L4 w ciąży: obowiązuje zakaz pracy zarobkowej i fakturowania własnej pracy podczas zwolnienia lekarskiego.',
+    '- Zasiłek macierzyński / rodzicielski: można nadal prowadzić JDG i wystawiać faktury bez utraty ani zmniejszania zasiłku.',
+    '- Składki ZUS na macierzyńskim: na zasiłku macierzyńskim z JDG nie opłaca się składek społecznych (finansowane z budżetu państwa) — opłaca się wyłącznie składkę zdrowotną, chyba że przysługuje zwolnienie przy miesięcznym zasiłku ≤ 1 000 zł (kwoty świadczenia rodzicielskiego).',
+    '- Uzupełniający urlop macierzyński (od 19.03.2025 r.): rodzicom wcześniaków lub dzieci hospitalizowanych po porodzie przysługuje dodatkowo do 8 lub 15 tyg. zasiłku (100% podstawy) — okres nieuwzględniany automatycznie w harmonogramie.'
   );
 
   return lines.join('\n');

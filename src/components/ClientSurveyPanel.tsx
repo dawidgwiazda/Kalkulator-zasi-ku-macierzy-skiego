@@ -4,6 +4,7 @@ import {
   SurveyCalculatorInput,
   ValidationIssue,
 } from '../utils/maternityCalculator';
+import type { ExampleScenarioPreset } from '../utils/exampleScenarios';
 import { SurveyStep1Dates } from './survey/SurveyStep1Dates';
 import { SurveyStep2CodeAndBases } from './survey/SurveyStep2CodeAndBases';
 import { SurveyStep3VariantAndLeave } from './survey/SurveyStep3VariantAndLeave';
@@ -18,9 +19,11 @@ interface ClientSurveyPanelProps {
   input: SurveyCalculatorInput;
   issues: ValidationIssue[];
   warnings: ValidationIssue[];
+  hasUnsavedChanges?: boolean;
   onUpdate: (patch: Partial<SurveyCalculatorInput>) => void;
   onQuickBaseChange: (amount: number) => void;
   onCodeChange: (code: InsuranceCode) => void;
+  onLoadExample?: (preset: ExampleScenarioPreset) => void;
   onPrevStep: () => void;
   onNextStep: () => void;
   onOpenDrawer: (drawer: 'months' | 'specialCases' | 'leaveTax') => void;
@@ -31,9 +34,11 @@ export const ClientSurveyPanel: React.FC<ClientSurveyPanelProps> = ({
   input,
   issues,
   warnings,
+  hasUnsavedChanges = false,
   onUpdate,
   onQuickBaseChange,
   onCodeChange,
+  onLoadExample,
   onPrevStep,
   onNextStep,
   onOpenDrawer,
@@ -49,7 +54,9 @@ export const ClientSurveyPanel: React.FC<ClientSurveyPanelProps> = ({
           issues={issues}
           stepIssues={stepIssues}
           stepWarnings={stepWarnings}
+          hasUnsavedChanges={hasUnsavedChanges}
           onUpdate={onUpdate}
+          onLoadExample={onLoadExample}
           onNextStep={onNextStep}
         />
       )}

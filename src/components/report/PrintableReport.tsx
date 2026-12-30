@@ -7,10 +7,12 @@ import {
 import { ReportInputSummary } from './ReportInputSummary';
 import { ReportScheduleAndDocs } from './ReportScheduleAndDocs';
 import { ReportSimulationsSection } from './ReportSimulationsSection';
+import type { ReportPersonalization } from '../../utils/scenariosStorage';
 
 interface PrintableReportProps {
   input: SurveyCalculatorInput;
   result: CalculationResult;
+  personalization?: ReportPersonalization;
 }
 
 function formatGeneratedTimestamp(date: Date): string {
@@ -20,7 +22,11 @@ function formatGeneratedTimestamp(date: Date): string {
   )}:${pad(date.getMinutes())}`;
 }
 
-export const PrintableReport: React.FC<PrintableReportProps> = ({ input, result }) => {
+export const PrintableReport: React.FC<PrintableReportProps> = ({
+  input,
+  result,
+  personalization,
+}) => {
   const [generatedAt, setGeneratedAt] = useState<string>(() => formatGeneratedTimestamp(new Date()));
 
   useEffect(() => {
@@ -35,6 +41,8 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ input, result 
 
   const referenceYear =
     Number(result.milestones.eventReferenceDate.slice(0, 4)) || new Date().getFullYear();
+  const caseReference = personalization?.caseReference?.trim() ?? '';
+  const preparerName = personalization?.preparerName?.trim() ?? '';
 
   return (
     <article
@@ -45,7 +53,7 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ input, result 
       {/* Nagłówek dokumentu A4 */}
       <header className="print-avoid-break border-b-2 border-[#1C244B] pb-3">
         <div className="flex items-start justify-between gap-4">
-          <div>
+          <div className="min-w-0">
             <p className="font-display text-[10px] font-semibold uppercase tracking-wider text-[#0141E4]">
               Kalkulator Macierzyński · jednazmam.pl
             </p>
@@ -59,6 +67,15 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ input, result 
                 {result.basis.commentaryPoints}
               </span>
             </p>
+            {caseReference && (
+              <p
+                data-testid="print-case-reference"
+                className="mt-0.5 truncate text-[10px] text-[#1C244B]"
+              >
+                <span className="text-[#69727D]">Symbol / sprawa: </span>
+                <strong className="font-semibold">{caseReference}</strong>
+              </p>
+            )}
           </div>
           <div className="shrink-0 text-right text-[9.5px] text-[#69727D]">
             <p className="uppercase tracking-wide">Wygenerowano</p>
@@ -66,6 +83,14 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ input, result 
               {generatedAt}
             </p>
             <p className="mt-0.5">Tytuł: JDG (druk Z-3b)</p>
+            {preparerName && (
+              <p
+                data-testid="print-preparer-name"
+                className="mt-0.5 max-w-[220px] truncate text-[#1C244B]"
+              >
+                Sporządził(a): <strong className="font-semibold">{preparerName}</strong>
+              </p>
+            )}
           </div>
         </div>
 
@@ -131,8 +156,11 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ input, result 
           podstawy wymiaru, zaliczka PIT zaokrąglana jest do pełnych złotych bez odliczania 1/12
           kwoty zmniejszającej podatek (brak PIT-2 w JDG), a podwyższenie zasiłku macierzyńskiego do
           1 000 zł netto nie podlega opodatkowaniu PIT (za część miesiąca zaokrąglane w górę do
-          10 gr, pkt 192 i 208). Raport ma charakter symulacji informacyjnej — wiążącą kwotę świadczenia
-          ustala ZUS na podstawie danych na koncie płatnika.
+          10 gr, pkt 192 i 208). Od 19 marca 2025 r. rodzicom wcześniaków lub dzieci
+          hospitalizowanych po porodzie przysługuje dodatkowo uzupełniający urlop macierzyński do 8
+          albo 15 tygodni (100% podstawy), nieuwzględniany automatycznie w harmonogramie. Raport ma
+          charakter symulacji informacyjnej — wiążącą kwotę świadczenia ustala ZUS na podstawie
+          danych na koncie płatnika.
         </p>
       </footer>
     </article>
