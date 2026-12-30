@@ -1,11 +1,15 @@
 import React, { useMemo, useState } from 'react';
-import { AlertCircle, CalendarRange, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { AlertCircle, AlertTriangle, CalendarRange, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import {
   ContributionPeriod,
   InsuranceCode,
   INSURANCE_CODE_META,
+  MAX_ALLOWED_YEAR,
+  MIN_ALLOWED_YEAR,
   MonthlyBaseEntry,
   MonthStatus,
+  ZUS_LATEST_CONFIGURED_YEAR,
+  analyzeContributionPeriods,
   deduct1371,
   formatPLN,
   generateLast12Months,
@@ -13,7 +17,7 @@ import {
   getEarliestPeriodMonth,
   getReferenceBasesForYear,
   getWindowMonthBounds,
-  isRealisticMonthKey,
+  isMonthKeyInAllowedRange,
   sanitizeMoneyInput,
 } from '../utils/maternityCalculator';
 import { FieldInfoButton } from './FieldInfoButton';
@@ -49,7 +53,9 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
 }) => {
   const defaultYear = useMemo(() => {
     const parsedYear = Number(referenceDateISO.slice(0, 4));
-    return Number.isFinite(parsedYear) && parsedYear > 2000 ? parsedYear : 2025;
+    return Number.isFinite(parsedYear) && parsedYear >= MIN_ALLOWED_YEAR && parsedYear <= MAX_ALLOWED_YEAR
+      ? parsedYear
+      : ZUS_LATEST_CONFIGURED_YEAR;
   }, [referenceDateISO]);
 
   const [bulkAmount, setBulkAmount] = useState<string>(() => {
@@ -66,6 +72,26 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
     () => entries.filter((item) => item.hasSickness && item.monthStatus === 'full').length,
     [entries]
   );
+
+  const excludedHalfSummary = useMemo(() => {
+    const coveredNonPartial = entries.filter(
+      (item) => item.hasSickness && item.monthStatus !== 'partial'
+    );
+    const excludedHalf = coveredNonPartial.filter((item) => item.monthStatus === 'excluded_half');
+    const zeroExcludedCount = excludedHalf.filter(
+      (item) => Number.isFinite(item.baseAmount) && item.baseAmount === 0
+    ).length;
+    const allExcluded = coveredNonPartial.length > 0 && excludedHalf.length === coveredNonPartial.length;
+    const excludedSum = excludedHalf.reduce(
+      (sum, item) => sum + (Number.isFinite(item.baseAmount) ? Math.max(0, item.baseAmount) : 0),
+      0
+    );
+    return {
+      allExcluded,
+      allExcludedZero: allExcluded && excludedSum <= 0,
+      zeroExcludedCount,
+    };
+  }, [entries]);
 
   const handleEntryUpdate = (index: number, patch: Partial<MonthlyBaseEntry>) => {
     const next = entries.map((entry, idx) => {
@@ -86,24 +112,51 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
     [jdgStartDate, sicknessStartDate, hasVoluntarySickness]
   );
 
-  const hasInvalidPeriod = useMemo(
-    () => contributionPeriods.some((p) => Boolean(p.fromMonth) && Boolean(p.toMonth) && p.fromMonth > p.toMonth),
-    [contributionPeriods]
-  );
-
-  const hasPeriodBeforeStart = useMemo(
+  const periodsAnalysis = useMemo(
     () =>
-      contributionPeriods.some((p) => {
-        const earliest = getEarliestPeriodMonth({
-          jdgStartDate,
-          sicknessStartDate,
-          hasVoluntarySickness,
-          periodHasSickness: p.hasSickness,
-        });
-        return Boolean(earliest) && Boolean(p.fromMonth) && p.fromMonth < earliest;
+      analyzeContributionPeriods(contributionPeriods, {
+        jdgStartDate,
+        sicknessStartDate,
+        hasVoluntarySickness,
       }),
     [contributionPeriods, jdgStartDate, sicknessStartDate, hasVoluntarySickness]
   );
+
+  const periodErrorMessages = useMemo(() => {
+    const messages: string[] = [];
+    if (periodsAnalysis.invalidMonthPeriods.length > 0) {
+      messages.push(
+        `W co najmniej jednym okresie brakuje prawidłowego miesiąca „Od” lub „Do” (wymagany format RRRR-MM w latach ${MIN_ALLOWED_YEAR}–${MAX_ALLOWED_YEAR}).`
+      );
+    }
+    if (periodsAnalysis.reversedPeriods.length > 0) {
+      messages.push(
+        'W co najmniej jednym okresie miesiąc początkowy („Od”) jest późniejszy niż końcowy („Do”).'
+      );
+    }
+    if (periodsAnalysis.overlappingPair) {
+      const [a, b] = periodsAnalysis.overlappingPair;
+      messages.push(
+        `Okresy składek nakładają się na siebie (${a.fromMonth}–${a.toMonth} oraz ${b.fromMonth}–${b.toMonth}) — ustaw rozłączne zakresy.`
+      );
+    }
+    if (periodsAnalysis.beforeStartPeriod) {
+      messages.push(
+        `Co najmniej jeden okres składek zaczyna się wcześniej (${periodsAnalysis.beforeStartPeriod.period.fromMonth}) niż miesiąc z Kroku 1 (${periodsAnalysis.beforeStartPeriod.earliest}).`
+      );
+    }
+    if (periodsAnalysis.code0540WithSicknessPeriods.length > 0) {
+      messages.push(
+        'Kod 05 40 (Ulga na start) wyklucza dobrowolne chorobowe — odznacz chorobowe lub zmień kod.'
+      );
+    }
+    if (periodsAnalysis.invalidBasePeriods.length > 0) {
+      messages.push(
+        'W okresie z włączonym chorobowym podstawa musi być większa od 0 zł (i nieujemna).'
+      );
+    }
+    return messages;
+  }, [periodsAnalysis]);
 
   const handleApplyBulkAmount = () => {
     const trimmed = bulkAmount.trim();
@@ -216,17 +269,17 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
       });
 
       if (periodMinMonth) {
-        if (isRealisticMonthKey(updated.fromMonth) && updated.fromMonth < periodMinMonth) {
+        if (isMonthKeyInAllowedRange(updated.fromMonth) && updated.fromMonth < periodMinMonth) {
           updated.fromMonth = periodMinMonth;
           clampedMessage = `Okres składek nie może zaczynać się wcześniej niż miesiąc z Kroku 1 (${periodMinMonth}).`;
         }
-        if (isRealisticMonthKey(updated.toMonth) && updated.toMonth < periodMinMonth) {
+        if (isMonthKeyInAllowedRange(updated.toMonth) && updated.toMonth < periodMinMonth) {
           updated.toMonth = periodMinMonth;
           clampedMessage = `Koniec okresu składek nie może być wcześniejszy niż miesiąc z Kroku 1 (${periodMinMonth}).`;
         }
         if (
-          isRealisticMonthKey(updated.fromMonth) &&
-          isRealisticMonthKey(updated.toMonth) &&
+          isMonthKeyInAllowedRange(updated.fromMonth) &&
+          isMonthKeyInAllowedRange(updated.toMonth) &&
           updated.toMonth < updated.fromMonth
         ) {
           updated.toMonth = updated.fromMonth;
@@ -245,7 +298,7 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
   };
 
   const handleApplyPeriodsToTable = () => {
-    if (hasInvalidPeriod || hasPeriodBeforeStart) return;
+    if (periodsAnalysis.hasAnyError) return;
     const regenerated = generateLast12Months(referenceDateISO, {
       hasVoluntarySickness,
       sicknessStartDate,
@@ -261,7 +314,11 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
   return (
     <div className="space-y-6">
       {/* Sekcja 1: Okresy opłacania składek (zmiana kodu/podstawy w ciągu 12 mies.) */}
-      <section className="border border-[#E1E6EF] bg-[#F3F5F8] p-4">
+      <section
+        id="contribution-periods-section"
+        tabIndex={-1}
+        className="border border-[#E1E6EF] bg-[#F3F5F8] p-4 focus:outline-none"
+      >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h3 className="flex items-center gap-2 font-display text-sm font-semibold text-[#1C244B]">
@@ -308,10 +365,14 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
                   ? period.fromMonth
                   : periodMinMonth;
 
+              const hasRowError = periodsAnalysis.errorIds.includes(period.id);
+
               return (
               <div
                 key={period.id}
-                className="grid grid-cols-1 gap-2.5 border border-[#E1E6EF] bg-white p-3 sm:grid-cols-12 sm:items-end"
+                className={`grid grid-cols-1 gap-2.5 border bg-white p-3 sm:grid-cols-12 sm:items-end ${
+                  hasRowError ? 'border-red-400' : 'border-[#E1E6EF]'
+                }`}
               >
                 <div className="sm:col-span-3">
                   <label className="block text-xs font-medium text-[#69727D]">Od (RRRR-MM)</label>
@@ -402,24 +463,24 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
               );
             })}
 
-            {(hasInvalidPeriod || hasPeriodBeforeStart) && (
+            {periodErrorMessages.length > 0 && (
               <div
                 role="alert"
-                className="flex items-start gap-2 border border-red-300 bg-red-50 p-3 text-xs text-red-900"
+                className="space-y-1.5 border border-red-300 bg-red-50 p-3 text-xs text-red-900"
               >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" aria-hidden="true" />
-                <span>
-                  {hasInvalidPeriod
-                    ? 'W co najmniej jednym okresie miesiąc początkowy („Od”) jest późniejszy niż końcowy („Do”). Popraw zakres przed zastosowaniem do tabeli.'
-                    : 'Co najmniej jeden okres składek zaczyna się wcześniej niż data rozpoczęcia JDG lub ubezpieczenia chorobowego z Kroku 1. Popraw datę początkową („Od”).'}
-                </span>
+                {periodErrorMessages.map((msg) => (
+                  <div key={msg} className="flex items-start gap-2">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" aria-hidden="true" />
+                    <span>{msg}</span>
+                  </div>
+                ))}
               </div>
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <button
                 type="button"
-                disabled={hasInvalidPeriod || hasPeriodBeforeStart}
+                disabled={periodsAnalysis.hasAnyError}
                 onClick={handleApplyPeriodsToTable}
                 className="min-h-[44px] bg-[#1C244B] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#0141E4] disabled:cursor-not-allowed disabled:opacity-50"
               >
@@ -538,6 +599,54 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
           −13,71%) od nadwyżki ponad minimum (wchodzącej po 1/12 za każdy pełny miesiąc).
         </p>
       </section>
+
+      {/* Ostrzeżenia / błędy dotyczące statusu < 1/2 mies. (pkt 343–344) */}
+      {excludedHalfSummary.allExcludedZero ? (
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 border border-red-300 bg-red-50 p-3.5 text-xs text-red-900"
+        >
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" aria-hidden="true" />
+          <span>
+            Wszystkie aktywne miesiące oznaczono jako wyłączone (&lt; ½ mies.) i suma ich podstaw
+            wynosi 0 zł — wpisz faktyczne podstawy z ZUS DRA albo skoryguj statusy (pkt 344).
+          </span>
+        </div>
+      ) : (
+        (excludedHalfSummary.allExcluded || excludedHalfSummary.zeroExcludedCount > 0) && (
+          <div
+            role="status"
+            className="space-y-2 border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950"
+          >
+            {excludedHalfSummary.allExcluded && (
+              <div className="flex items-start gap-2">
+                <AlertTriangle
+                  className="mt-0.5 h-4 w-4 shrink-0 text-amber-700"
+                  aria-hidden="true"
+                />
+                <span>
+                  Wszystkie aktywne miesiące oznaczono jako wyłączone (&lt; ½ mies., pkt 343) —
+                  zgodnie z pkt 344 ZUS nie wyłączy tych miesięcy, lecz przyjmie faktyczny przychód
+                  ze wszystkich.
+                </span>
+              </div>
+            )}
+            {excludedHalfSummary.zeroExcludedCount > 0 && (
+              <div className="flex items-start gap-2">
+                <AlertTriangle
+                  className="mt-0.5 h-4 w-4 shrink-0 text-amber-700"
+                  aria-hidden="true"
+                />
+                <span>
+                  W {excludedHalfSummary.zeroExcludedCount} mies. wyłączonych (&lt; ½ mies.)
+                  podstawa wynosi 0 zł — to poprawne przy L4 przez cały miesiąc, a przy częściowej
+                  pracy wpisz kwotę proporcjonalną z ZUS DRA.
+                </span>
+              </div>
+            )}
+          </div>
+        )
+      )}
 
       {/* Sekcja 3: Lista 12 miesięcy (responsywne wiersze — czytelne na desktopie i telefonie) */}
       <div className="space-y-2.5">

@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertCircle, ArrowRight, FileText, X } from 'lucide-react';
+import { AlertCircle, AlertTriangle, ArrowRight, FileText, X } from 'lucide-react';
 import {
   SurveyCalculatorInput,
   ValidationIssue,
@@ -11,6 +11,7 @@ export interface SurveyStep1DatesProps {
   input: SurveyCalculatorInput;
   issues: ValidationIssue[];
   stepIssues: ValidationIssue[];
+  stepWarnings: ValidationIssue[];
   onUpdate: (patch: Partial<SurveyCalculatorInput>) => void;
   onNextStep: () => void;
 }
@@ -19,6 +20,7 @@ export const SurveyStep1Dates: React.FC<SurveyStep1DatesProps> = ({
   input,
   issues,
   stepIssues,
+  stepWarnings,
   onUpdate,
   onNextStep,
 }) => {
@@ -238,6 +240,23 @@ export const SurveyStep1Dates: React.FC<SurveyStep1DatesProps> = ({
           >
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" aria-hidden="true" />
             <span>{stepIssues[0].message}</span>
+          </div>
+        )}
+
+        {stepWarnings.length > 0 && (
+          <div
+            role="status"
+            className="space-y-2 border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950"
+          >
+            {stepWarnings.map((warning) => (
+              <div key={warning.id} className="flex items-start gap-2">
+                <AlertTriangle
+                  className="mt-0.5 h-4 w-4 shrink-0 text-amber-700"
+                  aria-hidden="true"
+                />
+                <span>{warning.message}</span>
+              </div>
+            ))}
           </div>
         )}
       </div>

@@ -23,11 +23,11 @@ export const SpecialCasesDrawerContent: React.FC<SpecialCasesDrawerContentProps>
         tylko te okoliczności, które rzeczywiście dotyczą Twojej sytuacji.
       </p>
 
-      {/* Ciągłość z innego tytułu */}
+      {/* Ciągłość z poprzedniego tytułu lub poprzedniej JDG */}
       <section className="space-y-3 border border-[#E1E6EF] bg-[#F3F5F8] p-4">
         <div className="flex items-center gap-2">
           <h3 className="font-display text-sm font-semibold text-[#1C244B]">
-            Poprzednie ubezpieczenie chorobowe z innego tytułu (pkt 16, 356, 358, 361)
+            Poprzednie ubezpieczenie chorobowe — przerwa ≤ 30 dni (pkt 16, 356, 358, 361)
           </h3>
           <FieldInfoButton helpKey="priorTitleContinuity" />
         </div>
@@ -40,8 +40,10 @@ export const SpecialCasesDrawerContent: React.FC<SpecialCasesDrawerContentProps>
           />
           <span className="text-xs leading-relaxed text-[#1F242E]">
             Przystąpiłam do chorobowego na JDG w ciągu 30 dni od ustania poprzedniego ubezpieczenia
-            chorobowego (np. innego wcześniejszego tytułu) — dolicza się do 90 dni wyczekiwania oraz
-            do liczby miesięcy przy mnożeniu 1/12 nadwyżek (pkt 16, 356, 361).
+            chorobowego — dotyczy innego wcześniejszego tytułu oraz <strong>poprzedniej JDG po jej
+            zamknięciu lub zawieszeniu na maks. 30 dni</strong> (w tym pełny luty 28/29 dni).
+            Przychód sprzed przerwy nie wchodzi do średniej, ale pełne miesiące doliczają się do 90
+            dni wyczekiwania i mnożnika 1/12 nadwyżek (pkt 16, 356, 361).
           </span>
         </label>
 
@@ -124,9 +126,16 @@ export const SpecialCasesDrawerContent: React.FC<SpecialCasesDrawerContentProps>
             Przerwa ≤ 30 dni (wyłączenie na wniosek przy trwającej JDG — pkt 357)
           </option>
           <option value="over_30_or_title_ended">
-            Przerwa &gt; 30 dni lub zawieszenie / ustanie tytułu JDG (okres liczy się od nowa)
+            Przerwa &gt; 30 dni w analizowanym okresie (w tym zawieszenie lub zamknięcie JDG z przerwą &gt; 30 dni — okres liczy się od nowa)
           </option>
         </select>
+        <p className="text-xs leading-relaxed text-[#69727D]">
+          <strong>Zawieszenie JDG na maks. 30 dni</strong> (w tym pełny luty 28/29 dni) lub{' '}
+          <strong>zamknięcie i ponowne otwarcie JDG w ciągu 0–30 dni:</strong> w Kroku 1 wpisz datę
+          wznowienia / nowej JDG, tutaj zostaw <em>„Brak przerwy”</em>, a pełne miesiące sprzed
+          przerwy wpisz w sekcji <em>„Poprzednie ubezpieczenie chorobowe — przerwa ≤ 30 dni”</em>{' '}
+          powyżej.
+        </p>
       </section>
 
       {/* Przerwa między L4 w ciąży a porodem */}

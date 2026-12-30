@@ -179,6 +179,25 @@ export function getEffectiveReferenceDate(input: SurveyCalculatorInput): string 
   return maternityStart;
 }
 
+export const MIN_ALLOWED_YEAR = 1990;
+export const MAX_ALLOWED_YEAR = 2050;
+
+export function isDateInAllowedRange(iso: string | undefined | null): boolean {
+  if (!isValidISODate(iso)) return false;
+  const year = Number((iso as string).trim().slice(0, 4));
+  return year >= MIN_ALLOWED_YEAR && year <= MAX_ALLOWED_YEAR;
+}
+
+export function isMonthKeyInAllowedRange(monthKey: string | undefined | null): boolean {
+  if (!monthKey || typeof monthKey !== 'string') return false;
+  const trimmed = monthKey.trim();
+  if (!/^\d{4}-\d{2}$/.test(trimmed)) return false;
+  const [yStr, mStr] = trimmed.split('-');
+  const y = Number(yStr);
+  const m = Number(mStr);
+  return y >= MIN_ALLOWED_YEAR && y <= MAX_ALLOWED_YEAR && m >= 1 && m <= 12;
+}
+
 export function isRealisticISODate(iso: string): boolean {
   if (!isValidISODate(iso)) return false;
   const year = Number(iso.trim().slice(0, 4));

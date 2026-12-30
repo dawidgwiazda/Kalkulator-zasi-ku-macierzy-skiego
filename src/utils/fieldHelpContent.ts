@@ -40,7 +40,7 @@ export const FIELD_HELP_CONTENT: Record<FieldHelpKey, FieldHelpEntry> = {
   jdgStartDate: {
     title: 'Data rozpoczęcia działalności gospodarczej',
     whatToEnter:
-      'Wpisz datę rozpoczęcia jednoosobowej działalności gospodarczej z wpisu w CEIDG albo z formularza ZUS ZUA (blok IV/V). Jeśli JDG była wznawiana po zawieszeniu, wpisz datę rozpoczęcia obecnego nieprzerwanego okresu prowadzenia firmy.',
+      'Wpisz datę rozpoczęcia jednoosobowej działalności gospodarczej z wpisu w CEIDG albo z formularza ZUS ZUA (blok IV/V). Zmiana lub dodanie kodu PKD w trakcie tej samej JDG nie przerywa działalności — zostaw pierwotną datę. Jeśli JDG była wznawiana po zawieszeniu albo zamknięta i otwarta na nowo, wpisz datę wznowienia / rozpoczęcia nowej JDG. Uwaga: ponowne otwarcie JDG w ciągu 60 miesięcy od zamknięcia poprzedniej wyklucza ponowne skorzystanie z Ulgi na start (05 40) oraz Preferencyjnego ZUS (05 70).',
     howItAffects:
       'Wyznacza minimalną datę dla dobrowolnego chorobowego oraz zakres miesięcy w tabeli 12 miesięcy. Pozwala też sprawdzić chronologię okresów składek.',
     zusRule:
@@ -188,23 +188,23 @@ export const FIELD_HELP_CONTENT: Record<FieldHelpKey, FieldHelpEntry> = {
     pdfRef: 'Komentarz ZUS: pkt 352, pkt 354–355',
   },
   priorTitleContinuity: {
-    title: 'Ciągłość z poprzedniego tytułu ubezpieczenia (przerwa ≤ 30 dni)',
+    title: 'Poprzednie ubezpieczenie chorobowe — przerwa ≤ 30 dni',
     whatToEnter:
-      'Zaznacz, jeśli bezpośrednio przed dobrowolnym chorobowym na JDG podlegałaś ubezpieczeniu chorobowemu z innego wcześniejszego tytułu (sprawdzisz datę wyrejestrowania na ZUS ZWUA / PUE ZUS), a przerwa nie przekroczyła 30 dni. Podaj liczbę pełnych miesięcy kalendarzowych z tamtego tytułu (0–12). Jeśli zdarzenie nastąpi przed upływem 1. pełnego miesiąca na JDG, wpisz uzupełnioną podstawę za 1. miesiąc.',
+      'Zaznacz, jeśli bezpośrednio przed dobrowolnym chorobowym na obecnej JDG podlegałaś ubezpieczeniu chorobowemu z innego wcześniejszego tytułu ALBO z poprzedniej JDG po jej zamknięciu lub zawieszeniu na maks. 30 dni (w tym pełny luty 28/29 dni), a przerwa nie przekroczyła 30 dni (sprawdzisz daty na ZUS ZWUA / PUE ZUS). Podaj liczbę pełnych miesięcy kalendarzowych sprzed przerwy (0–12), a w polu „Przerwa w dobrowolnym ubezpieczeniu chorobowym” zostaw „Brak przerwy”. Jeśli zdarzenie nastąpi przed upływem 1. pełnego miesiąca po wznowieniu / otwarciu JDG, wpisz uzupełnioną podstawę za 1. miesiąc.',
     howItAffects:
-      'Skraca 90-dniowy okres wyczekiwania na L4 o poprzednie dni ubezpieczenia oraz podnosi mnożnik 1/12 nadwyżek (np. 3 pełne mies. JDG + 9 pełnych mies. poprzedniego tytułu = 12/12 nadwyżki!).',
+      'Przychód sprzed zamknięcia lub zawieszenia JDG nie wchodzi do średniej podstawy (tabela 12 mies. obejmuje tylko okres po wznowieniu / otwarciu nowej JDG), ale pełne miesiące sprzed przerwy skracają 90-dniowy okres wyczekiwania na L4 oraz podnoszą mnożnik 1/12 nadwyżek (np. 3 pełne mies. nowej JDG + 9 pełnych mies. poprzedniego okresu = 12/12 nadwyżki).',
     zusRule:
-      'Poprzedni okres chorobowego z przerwą ≤ 30 dni dolicza się do 90 dni wyczekiwania na L4 (pkt 16) i do liczby pełnych miesięcy we wzorze z nadwyżkami — łącznie maks. 12 (pkt 356, 361). Przy zdarzeniu w 1. niepełnym miesiącu to JEDYNY przypadek uzupełnienia podstawy w JDG (do pełnego miesiąca, maks. 250% po −13,71%, pkt 358, 361).',
+      'Poprzedni okres chorobowego z przerwą ≤ 30 dni (także po zamknięciu lub zawieszeniu JDG na maks. 30 dni) dolicza się do 90 dni wyczekiwania na L4 (pkt 16) i do liczby pełnych miesięcy we wzorze z nadwyżkami — łącznie maks. 12 (pkt 356, 361). Przy zdarzeniu w 1. niepełnym miesiącu to JEDYNY przypadek uzupełnienia podstawy w JDG (do pełnego miesiąca, maks. 250% po −13,71%, pkt 358, 361).',
     pdfRef: 'Komentarz ZUS: pkt 16, pkt 356, pkt 358, pkt 360–362',
   },
   gapType: {
     title: 'Przerwa w dobrowolnym ubezpieczeniu chorobowym',
     whatToEnter:
-      'Wybierz „Brak przerwy”, jeśli opłacałaś chorobowe bez wyłączeń. Jeśli miałaś wyłączenie z chorobowego (widoczne w PUE ZUS → „Ubezpieczenia i płatnicy”), wskaż rodzaj przerwy: tylko w niedzielę/święto, do 30 dni przy trwającej JDG albo dłuższą niż 30 dni / zawieszenie lub ponowne otwarcie JDG.',
+      'Wybierz „Brak przerwy”, jeśli w obecnie analizowanym okresie JDG opłacałaś chorobowe bez wyłączeń — także przy zawieszeniu JDG na maks. 30 dni (w tym pełny luty 28/29 dni) albo zamknięciu i ponownym otwarciu JDG w ciągu 0–30 dni (wówczas w Kroku 1 wpisz datę wznowienia / nowej JDG, a pełne miesiące sprzed przerwy wpisz w sekcji „Poprzednie ubezpieczenie chorobowe — przerwa ≤ 30 dni”). Opcję „Przerwa > 30 dni” wybieraj wyłącznie wtedy, gdy w trakcie analizowanego okresu przerwa w chorobowym (w tym z powodu zawieszenia lub zamknięcia JDG) przekroczyła 30 dni.',
     howItAffects:
-      'Przerwa dłuższa niż 30 dni lub ustanie tytułu zeruje wcześniejszy staż (zarówno w tabeli 12 miesięcy, jak i w 90-dniowym wyczekiwaniu na L4 oraz wyłącza ciągłość z poprzedniego tytułu).',
+      'Przerwa > 30 dni w trakcie analizowanego okresu zeruje wcześniejszy staż (zarówno w tabeli 12 miesięcy, jak i w 90-dniowym wyczekiwaniu na L4 oraz wyłącza ciągłość z poprzedniego tytułu).',
     zusRule:
-      'Przerwa przypadająca wyłącznie na niedzielę lub dzień ustawowo wolny od pracy nie przerywa ciągłości (pkt 341). Przerwa ≤ 30 dni w trakcie trwania tego samego tytułu JDG pozwala wliczyć przychód sprzed przerwy, jeśli po przerwie upłynął min. 1 pełny miesiąc (pkt 357). Dłuższa przerwa lub zawieszenie JDG resetuje podstawę i wyczekiwanie.',
+      'Przerwa przypadająca wyłącznie na niedzielę lub dzień ustawowo wolny od pracy nie przerywa ciągłości (pkt 341). Przerwa ≤ 30 dni przy trwającym tym samym tytule JDG (wyłączenie na wniosek bez zawieszania firmy) pozwala wliczyć przychód sprzed przerwy, jeśli po przerwie upłynął min. 1 pełny miesiąc (pkt 357). Przerwa > 30 dni (w tym zawieszenie/zamknięcie JDG > 30 dni) resetuje podstawę i okres wyczekiwania.',
     pdfRef: 'Komentarz ZUS: pkt 341, pkt 357, pkt 373',
   },
   gapBetweenL4AndBirth: {

@@ -27,6 +27,8 @@ export {
   type ZusPostTitleCapInfo,
 };
 export {
+  MAX_ALLOWED_YEAR,
+  MIN_ALLOWED_YEAR,
   addDaysISO,
   createDefaultSurveyInput,
   diffDaysISO,
@@ -38,6 +40,8 @@ export {
   getEffectiveReferenceDate,
   getMonthKeyFromISO,
   getWindowMonthBounds,
+  isDateInAllowedRange,
+  isMonthKeyInAllowedRange,
   isRealisticISODate,
   isRealisticMonthKey,
   isValidISODate,
@@ -53,7 +57,12 @@ export {
   evaluateL4Eligibility,
   getLeaveDurations,
 } from './zusBenefitCalculations';
-export { validateSurveyInput, validateSurveyInputDetailed } from './surveyValidation';
+export {
+  analyzeContributionPeriods,
+  validateSurveyInput,
+  validateSurveyInputDetailed,
+  type ContributionPeriodsAnalysis,
+} from './surveyValidation';
 export { buildTextReport } from './textReportGenerator';
 
 export type InsuranceCode = '0540' | '0570' | '0590' | '0510' | 'other';
@@ -235,6 +244,7 @@ export interface ValidationIssue {
 export interface DetailedValidationResult {
   isValid: boolean;
   issues: ValidationIssue[];
+  warnings: ValidationIssue[];
 }
 
 export interface L4Summary {

@@ -6,6 +6,7 @@ import {
   formatPolishDate,
   formatShortPolishDate,
 } from '../../utils/maternityCalculator';
+import { sumScheduleRows } from '../../utils/scheduleSummary';
 import { buildZusDocumentsChecklist } from '../../utils/zusDocuments';
 
 interface ReportScheduleAndDocsProps {
@@ -25,16 +26,7 @@ export const ReportScheduleAndDocs: React.FC<ReportScheduleAndDocsProps> = ({
       : 'Wariant 100% macierzyński + 70% rodzicielski';
 
   const showTopUpCol = selected.appliedMinimumTopUp || rows.some((row) => row.topUp > 0);
-  const totals = rows.reduce(
-    (acc, row) => ({
-      days: acc.days + row.days,
-      gross: acc.gross + row.gross,
-      pit: acc.pit + row.pit,
-      topUp: acc.topUp + row.topUp,
-      net: acc.net + row.net,
-    }),
-    { days: 0, gross: 0, pit: 0, topUp: 0, net: 0 }
-  );
+  const totals = sumScheduleRows(rows);
 
   const requiredDocs = buildZusDocumentsChecklist(input, result).filter((item) => item.appliesNow);
 

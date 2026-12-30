@@ -44,7 +44,7 @@ export function buildTextReport(
     '1. ANKIETA POMOCNICZA KLIENTKI:',
     `- Data rozpoczęcia działalności gospodarczej: ${input.jdgStartDate ? formatShortPolishDate(input.jdgStartDate) : 'nie podano'}`,
     `- Dobrowolna składka chorobowa: ${input.hasVoluntarySickness ? `Tak, od ${formatShortPolishDate(input.sicknessStartDate)}` : 'Nie'}`,
-    `- Poprzedni tytuł ubezpieczenia (przerwa ≤ 30 dni): ${input.hasPriorTitleContinuity ? `Tak (${input.priorTitleFullMonths} pełn. mies.)` : 'Nie'}`,
+    `- Poprzednie ubezpieczenie chorobowe — inny tytuł lub poprzednia JDG (przerwa ≤ 30 dni): ${input.hasPriorTitleContinuity ? `Tak (${input.priorTitleFullMonths} pełn. mies.)` : 'Nie'}`,
     `- Aktualny kod tytułu ubezpieczenia: ${codeInfo.name}`,
     `- Zadłużenie ZUS > 1% płacy minimalnej (pkt 25): ${input.hasZusDebtOver1Percent ? 'TAK (wstrzymuje wypłatę do spłaty)' : 'Nie'}`,
     `- Średniomiesięczny dochód z JDG: ${formatPLN(input.averageMonthlyIncome, 0)}`,

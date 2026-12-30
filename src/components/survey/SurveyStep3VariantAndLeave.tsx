@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertCircle, ArrowLeft, ArrowRight, Calendar, FileText } from 'lucide-react';
+import { AlertCircle, AlertTriangle, ArrowLeft, ArrowRight, Calendar, FileText } from 'lucide-react';
 import {
   BenefitVariant,
   ChildrenCount,
@@ -20,6 +20,7 @@ const CHILDREN_OPTIONS: { value: ChildrenCount; label: string }[] = [
 export interface SurveyStep3VariantAndLeaveProps {
   input: SurveyCalculatorInput;
   issues: ValidationIssue[];
+  stepWarnings: ValidationIssue[];
   onUpdate: (patch: Partial<SurveyCalculatorInput>) => void;
   onPrevStep: () => void;
   onNextStep: () => void;
@@ -29,6 +30,7 @@ export interface SurveyStep3VariantAndLeaveProps {
 export const SurveyStep3VariantAndLeave: React.FC<SurveyStep3VariantAndLeaveProps> = ({
   input,
   issues,
+  stepWarnings,
   onUpdate,
   onPrevStep,
   onNextStep,
@@ -42,7 +44,7 @@ export const SurveyStep3VariantAndLeave: React.FC<SurveyStep3VariantAndLeaveProp
     if (input.leaveBasisType === 'adoption_foster_age_limited') {
       parts.push('skrócony wiekiem (9+38 tyg.)');
     }
-    if (input.maternityWeeksBeforeBirth > 0) {
+    if (input.leaveBasisType === 'birth' && input.maternityWeeksBeforeBirth > 0) {
       parts.push(`${input.maternityWeeksBeforeBirth} tyg. przed porodem`);
     }
     if (input.zaZyciem) parts.push('„Za życiem” (65/67 tyg.)');
@@ -159,7 +161,11 @@ export const SurveyStep3VariantAndLeave: React.FC<SurveyStep3VariantAndLeaveProp
         </fieldset>
 
         {/* Jakie warianty uwzględnić w wyliczeniach */}
-        <fieldset className="border-t border-[#E1E6EF] pt-5">
+        <fieldset
+          id="variant-selection-group"
+          tabIndex={-1}
+          className="border-t border-[#E1E6EF] pt-5 focus:outline-none"
+        >
           <div className="flex items-center gap-2">
             <legend className="font-display text-sm font-semibold text-[#1C244B]">
               Jakie elementy uwzględnić w raporcie i porównaniu?
@@ -248,6 +254,23 @@ export const SurveyStep3VariantAndLeave: React.FC<SurveyStep3VariantAndLeaveProp
               {issues.length === 1 ? 'problem do poprawy' : 'problemy do poprawy'} — kliknij „Oblicz
               i zobacz wynik”, aby zobaczyć dokładną listę brakujących pól.
             </span>
+          </div>
+        )}
+
+        {stepWarnings.length > 0 && (
+          <div
+            role="status"
+            className="space-y-2 border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950"
+          >
+            {stepWarnings.map((warning) => (
+              <div key={warning.id} className="flex items-start gap-2">
+                <AlertTriangle
+                  className="mt-0.5 h-4 w-4 shrink-0 text-amber-700"
+                  aria-hidden="true"
+                />
+                <span>{warning.message}</span>
+              </div>
+            ))}
           </div>
         )}
 

@@ -24,6 +24,7 @@ import {
   INSURANCE_CODE_META,
   SurveyCalculatorInput,
   ValidationIssue,
+  ZUS_LATEST_CONFIGURED_YEAR,
   calculateMaternityBenefit,
   createDefaultSurveyInput,
   formatPLN,
@@ -64,7 +65,7 @@ function getInitialStepFromURL(): WizardStep {
   return 1;
 }
 
-export function App() {
+function App() {
   const [isUnlocked, setIsUnlocked] = useState(false);
   const [input, setInput] = useState<SurveyCalculatorInput>(() => createDefaultSurveyInput());
   const [step, setStep] = useState<WizardStep>(() => getInitialStepFromURL());
@@ -112,7 +113,14 @@ export function App() {
 
   const handleUpdateInput = (patch: Partial<SurveyCalculatorInput>) => {
     let feedbackToast: string | null = null;
-    if (
+    const autoSwitchFrom0540 =
+      patch.hasVoluntarySickness === true &&
+      (patch.insuranceCode ?? input.insuranceCode) === '0540';
+
+    if (autoSwitchFrom0540) {
+      feedbackToast =
+        'Kod 05 40 (Ulga na start) nie pozwala na dobrowolne chorobowe — automatycznie przełączono kod na 05 70 (Preferencyjny ZUS).';
+    } else if (
       patch.jdgStartDate !== undefined &&
       isRealisticISODate(patch.jdgStartDate) &&
       isRealisticISODate(input.sicknessStartDate) &&
@@ -132,6 +140,12 @@ export function App() {
     setInput((prev) => {
       const next: SurveyCalculatorInput = { ...prev, ...patch };
       let sicknessAutoAdjusted = false;
+      const switchedFrom0540 =
+        patch.hasVoluntarySickness === true && next.insuranceCode === '0540';
+
+      if (switchedFrom0540) {
+        next.insuranceCode = '0570';
+      }
 
       // Dobrowolne chorobowe z tytułu JDG nie może rozpocząć się wcześniej niż sama działalność gospodarcza
       if (
@@ -181,7 +195,8 @@ export function App() {
         patch.jdgStartDate !== undefined ||
         patch.sicknessStartDate !== undefined ||
         patch.hasVoluntarySickness !== undefined ||
-        sicknessAutoAdjusted;
+        sicknessAutoAdjusted ||
+        switchedFrom0540;
       const shouldRegenerateMonths =
         startDateChanged ||
         patch.expectedBirthDate !== undefined ||
@@ -195,6 +210,35 @@ export function App() {
 
       const prevRefDate = getEffectiveReferenceDate(prev);
       const nextRefDate = getEffectiveReferenceDate(next);
+
+      if (switchedFrom0540) {
+        const refYear = Number(nextRefDate.slice(0, 4)) || ZUS_LATEST_CONFIGURED_YEAR;
+        const minBase = getDefaultMinBaseForCode('0570', refYear, {
+          declaredAtLeast60Always: next.declaredAtLeast60Always,
+          individualMinBase0590: next.individualMinBase0590,
+        });
+        next.currentMonthDeclaredBase = minBase;
+        next.contributionPeriods = syncContributionPeriods([], {
+          jdgStartDate: next.jdgStartDate,
+          sicknessStartDate: next.sicknessStartDate,
+          hasVoluntarySickness: true,
+          insuranceCode: '0570',
+          declaredAtLeast60Always: next.declaredAtLeast60Always,
+          individualMinBase0590: next.individualMinBase0590,
+          referenceDateISO: nextRefDate,
+          currentMonthDeclaredBase: minBase,
+          ensureFirstPeriod: true,
+        });
+        next.monthlyBases = generateLast12Months(nextRefDate, {
+          hasVoluntarySickness: true,
+          sicknessStartDate: next.sicknessStartDate,
+          insuranceCode: '0570',
+          declaredAtLeast60Always: next.declaredAtLeast60Always,
+          individualMinBase0590: next.individualMinBase0590,
+          periods: next.contributionPeriods,
+        });
+        return next;
+      }
 
       if (shouldRegenerateMonths && !patch.contributionPeriods) {
         next.contributionPeriods = syncContributionPeriods(prev.contributionPeriods, {
@@ -249,7 +293,7 @@ export function App() {
           : prev.hasVoluntarySickness
         : false;
       const refDate = getEffectiveReferenceDate(prev);
-      const year = Number(refDate.slice(0, 4)) || 2026;
+      const year = Number(refDate.slice(0, 4)) || ZUS_LATEST_CONFIGURED_YEAR;
       const minBase = getDefaultMinBaseForCode(code, year, {
         declaredAtLeast60Always: prev.declaredAtLeast60Always,
         individualMinBase0590: prev.individualMinBase0590,
@@ -454,6 +498,7 @@ export function App() {
                 step={step}
                 input={input}
                 issues={validation.issues}
+                warnings={validation.warnings}
                 onUpdate={handleUpdateInput}
                 onQuickBaseChange={handleQuickBaseChange}
                 onCodeChange={handleCodeChange}

@@ -1,10 +1,19 @@
 import React from 'react';
-import { AlertCircle, ArrowLeft, ArrowRight, FileText, SlidersHorizontal, Table2 } from 'lucide-react';
+import {
+  AlertCircle,
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  FileText,
+  SlidersHorizontal,
+  Table2,
+} from 'lucide-react';
 import {
   InsuranceCode,
   INSURANCE_CODE_META,
   SurveyCalculatorInput,
   ValidationIssue,
+  ZUS_LATEST_CONFIGURED_YEAR,
   formatPLN,
   getReferenceBasesForYear,
   sanitizeMoneyInput,
@@ -17,6 +26,7 @@ export interface SurveyStep2CodeAndBasesProps {
   input: SurveyCalculatorInput;
   issues: ValidationIssue[];
   stepIssues: ValidationIssue[];
+  stepWarnings: ValidationIssue[];
   onUpdate: (patch: Partial<SurveyCalculatorInput>) => void;
   onQuickBaseChange: (amount: number) => void;
   onCodeChange: (code: InsuranceCode) => void;
@@ -29,6 +39,7 @@ export const SurveyStep2CodeAndBases: React.FC<SurveyStep2CodeAndBasesProps> = (
   input,
   issues,
   stepIssues,
+  stepWarnings,
   onUpdate,
   onQuickBaseChange,
   onCodeChange,
@@ -36,7 +47,7 @@ export const SurveyStep2CodeAndBases: React.FC<SurveyStep2CodeAndBasesProps> = (
   onNextStep,
   onOpenDrawer,
 }) => {
-  const birthYear = Number(input.expectedBirthDate.slice(0, 4)) || 2026;
+  const birthYear = Number(input.expectedBirthDate.slice(0, 4)) || ZUS_LATEST_CONFIGURED_YEAR;
   const yearRef = getReferenceBasesForYear(birthYear);
 
   const coveredMonths = input.monthlyBases.filter((m) => m.hasSickness);
@@ -91,7 +102,7 @@ export const SurveyStep2CodeAndBases: React.FC<SurveyStep2CodeAndBasesProps> = (
 
       <div className="mt-6 space-y-5">
         {/* Pytanie 3: Kod tytułu ubezpieczenia */}
-        <fieldset>
+        <fieldset id="insurance-code-group" tabIndex={-1} className="focus:outline-none">
           <div className="flex items-center gap-2">
             <legend className="font-display text-sm font-semibold text-[#1C244B]">
               Aktualny kod tytułu ubezpieczenia ZUS
@@ -257,6 +268,23 @@ export const SurveyStep2CodeAndBases: React.FC<SurveyStep2CodeAndBasesProps> = (
           >
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" aria-hidden="true" />
             <span>{stepIssues[0].message}</span>
+          </div>
+        )}
+
+        {stepWarnings.length > 0 && (
+          <div
+            role="status"
+            className="space-y-2 border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950"
+          >
+            {stepWarnings.map((warning) => (
+              <div key={warning.id} className="flex items-start gap-2">
+                <AlertTriangle
+                  className="mt-0.5 h-4 w-4 shrink-0 text-amber-700"
+                  aria-hidden="true"
+                />
+                <span>{warning.message}</span>
+              </div>
+            ))}
           </div>
         )}
 

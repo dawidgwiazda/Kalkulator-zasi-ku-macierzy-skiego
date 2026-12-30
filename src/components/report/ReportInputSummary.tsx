@@ -31,7 +31,7 @@ const GAP_TYPE_LABELS: Record<GapType, string> = {
   within_30_same_title:
     'Przerwa ≤ 30 dni w tym samym tytule JDG (pkt 357 — przerwanie ciągłości podstawy przy braku zmiany tytułu)',
   over_30_or_title_ended:
-    'Przerwa > 30 dni lub ustanie tytułu (pkt 13, 357 — nowy bieg wyczekiwania i stażu podstawy)',
+    'Przerwa > 30 dni w analizowanym okresie (w tym zawieszenie lub zamknięcie JDG z przerwą > 30 dni — nowy bieg wyczekiwania i stażu podstawy, pkt 13, 341, 357)',
 };
 
 const L4_BIRTH_GAP_LABELS: Record<L4BirthGapType, string> = {
@@ -124,8 +124,8 @@ export const ReportInputSummary: React.FC<ReportInputSummaryProps> = ({
         ? `, uzupełniona podstawa za 1. mies.: ${formatPLN(input.currentMonthDeclaredBase)}`
         : '';
     activeSpecialCases.push({
-      title: 'Ciągłość z poprzedniego tytułu ≤ 30 dni (pkt 16, 356, 358, 361)',
-      detail: `Doliczane pełne miesiące z poprzedniego tytułu: ${input.priorTitleFullMonths} mies.${baseNote}`,
+      title: 'Poprzednie ubezpieczenie chorobowe — przerwa ≤ 30 dni (pkt 16, 356, 358, 361)',
+      detail: `Doliczane pełne miesiące z poprzedniego tytułu lub poprzedniej JDG (po zamknięciu / zawieszeniu ≤ 30 dni): ${input.priorTitleFullMonths} mies.${baseNote}`,
     });
   }
   if (input.gapType !== 'none') {

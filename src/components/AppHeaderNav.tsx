@@ -1,7 +1,7 @@
 import React from 'react';
 import { BookmarkPlus, Lock } from 'lucide-react';
 
-export type HeaderWizardStep = 1 | 2 | 3 | 4;
+type HeaderWizardStep = 1 | 2 | 3 | 4;
 
 const STEP_META: { step: HeaderWizardStep; shortLabel: string; fullLabel: string }[] = [
   { step: 1, shortLabel: '1. Daty', fullLabel: '1. Działalność i daty' },

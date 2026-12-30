@@ -17,6 +17,7 @@ interface ClientSurveyPanelProps {
   step: WizardInputStep;
   input: SurveyCalculatorInput;
   issues: ValidationIssue[];
+  warnings: ValidationIssue[];
   onUpdate: (patch: Partial<SurveyCalculatorInput>) => void;
   onQuickBaseChange: (amount: number) => void;
   onCodeChange: (code: InsuranceCode) => void;
@@ -29,6 +30,7 @@ export const ClientSurveyPanel: React.FC<ClientSurveyPanelProps> = ({
   step,
   input,
   issues,
+  warnings,
   onUpdate,
   onQuickBaseChange,
   onCodeChange,
@@ -37,6 +39,7 @@ export const ClientSurveyPanel: React.FC<ClientSurveyPanelProps> = ({
   onOpenDrawer,
 }) => {
   const stepIssues = issues.filter((item) => item.step === step);
+  const stepWarnings = warnings.filter((item) => item.step === step);
 
   return (
     <div className="border border-[#E1E6EF] bg-white">
@@ -45,6 +48,7 @@ export const ClientSurveyPanel: React.FC<ClientSurveyPanelProps> = ({
           input={input}
           issues={issues}
           stepIssues={stepIssues}
+          stepWarnings={stepWarnings}
           onUpdate={onUpdate}
           onNextStep={onNextStep}
         />
@@ -55,6 +59,7 @@ export const ClientSurveyPanel: React.FC<ClientSurveyPanelProps> = ({
           input={input}
           issues={issues}
           stepIssues={stepIssues}
+          stepWarnings={stepWarnings}
           onUpdate={onUpdate}
           onQuickBaseChange={onQuickBaseChange}
           onCodeChange={onCodeChange}
@@ -68,6 +73,7 @@ export const ClientSurveyPanel: React.FC<ClientSurveyPanelProps> = ({
         <SurveyStep3VariantAndLeave
           input={input}
           issues={issues}
+          stepWarnings={stepWarnings}
           onUpdate={onUpdate}
           onPrevStep={onPrevStep}
           onNextStep={onNextStep}

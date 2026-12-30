@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { MonthlyPayoutRow, formatPLN } from '../utils/maternityCalculator';
+import { sumScheduleRows } from '../utils/scheduleSummary';
 
 interface MonthlyScheduleTableProps {
   rows: MonthlyPayoutRow[];
@@ -41,18 +42,7 @@ export const MonthlyScheduleTable: React.FC<MonthlyScheduleTableProps> = ({
     return rows.filter((row) => row.phases.includes(effectiveFilter));
   }, [rows, effectiveFilter]);
 
-  const totals = useMemo(() => {
-    return filteredRows.reduce(
-      (acc, row) => ({
-        days: acc.days + row.days,
-        gross: acc.gross + row.gross,
-        pit: acc.pit + row.pit,
-        topUp: acc.topUp + row.topUp,
-        net: acc.net + row.net,
-      }),
-      { days: 0, gross: 0, pit: 0, topUp: 0, net: 0 }
-    );
-  }, [filteredRows]);
+  const totals = useMemo(() => sumScheduleRows(filteredRows), [filteredRows]);
 
   if (rows.length === 0) {
     return (
