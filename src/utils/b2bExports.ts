@@ -222,54 +222,62 @@ export function buildZusDeadlinesIcs(
   const dtStamp = formatIcsUtcStamp(options?.nowDate ?? new Date());
   const caseSuffix = cleanCaseRef ? ` [Sprawa: ${cleanCaseRef}]` : '';
   const caseDescPrefix = cleanCaseRef ? `Sprawa: ${cleanCaseRef}\n` : '';
-  const isResigned = input.resignFullParental && input.activeVariant === 'flat815';
+  const isResigned = result.resignationEqualization.enabled;
+  const noSicknessInsurance =
+    !result.basis.eligibleForMaternityZus && !result.basis.blockedByDebt;
+  const isBlockedByDebt = result.basis.blockedByDebt;
+  const debtNoteSuffix = isBlockedByDebt
+    ? '\nUWAGA (zadłużenie ZUS > 1%): wypłata zasiłku jest wstrzymana do czasu spłaty zaległości — ureguluj zadłużenie w ciągu 6 miesięcy od dnia powstania prawa, inaczej prawo do świadczenia ulegnie przedawnieniu (art. 2a ustawy zasiłkowej).'
+    : '';
 
   const events: IcsAllDayEvent[] = [];
 
-  if (
-    (input.activeVariant === 'flat815' || input.selectedVariants.flat815) &&
-    isValidISODate(result.milestones.longApplicationDeadline)
-  ) {
-    const deadlineBasisLabel =
-      input.leaveBasisType === 'birth' ? '21 dni po porodzie' : '21 dni po przyjęciu dziecka';
-    events.push({
-      uidKey: 'deadline-815',
-      dateISO: result.milestones.longApplicationDeadline,
-      summary: `Termin złożenia wniosku o 81,5% (${deadlineBasisLabel})${caseSuffix}`,
-      description: `${caseDescPrefix}Ostateczny termin złożenia wniosku ZAM przez eZUS (PUE ZUS) o pełny zasiłek macierzyński i rodzicielski ze stawką 81,5% (${deadlineBasisLabel}, art. 30a ust. 1 ustawy zasiłkowej). Po tym terminie ZUS stosuje wariant 100% + 70%.`,
-    });
-  }
+  if (!noSicknessInsurance) {
+    if (
+      (input.activeVariant === 'flat815' || input.selectedVariants.flat815) &&
+      isValidISODate(result.milestones.longApplicationDeadline)
+    ) {
+      const deadlineBasisLabel =
+        input.leaveBasisType === 'birth' ? '21 dni po porodzie' : '21 dni po przyjęciu dziecka';
+      events.push({
+        uidKey: 'deadline-815',
+        dateISO: result.milestones.longApplicationDeadline,
+        summary: `Termin złożenia wniosku o 81,5% (${deadlineBasisLabel})${caseSuffix}`,
+        description: `${caseDescPrefix}Ostateczny termin złożenia wniosku ZAM przez eZUS (PUE ZUS) o pełny zasiłek macierzyński i rodzicielski ze stawką 81,5% (${deadlineBasisLabel}, art. 30a ust. 1 ustawy zasiłkowej). Po tym terminie ZUS stosuje wariant 100% + 70%.${debtNoteSuffix}`,
+      });
+    }
 
-  if (isValidISODate(result.milestones.parentalStart) && !isResigned) {
-    const parentalDeadline = addDaysISO(result.milestones.parentalStart, -1);
-    events.push({
-      uidKey: 'parental-application',
-      dateISO: parentalDeadline,
-      summary: `Złożenie wniosku o urlop rodzicielski w ZUS (przed startem)${caseSuffix}`,
-      description: `${caseDescPrefix}Wniosek przedsiębiorcy (JDG) o urlop rodzicielski (ZAM przez eZUS / PUE ZUS) wraz z oświadczeniem o drugim rodzicu należy złożyć najpóźniej przed dniem rozpoczęcia urlopu rodzicielskiego (${result.milestones.parentalStart}, art. 29a i art. 61b ustawy zasiłkowej).`,
-    });
-  }
+    if (isValidISODate(result.milestones.parentalStart) && !isResigned) {
+      const parentalDeadline = addDaysISO(result.milestones.parentalStart, -1);
+      events.push({
+        uidKey: 'parental-application',
+        dateISO: parentalDeadline,
+        summary: `Złożenie wniosku o urlop rodzicielski w ZUS (przed startem)${caseSuffix}`,
+        description: `${caseDescPrefix}Wniosek przedsiębiorcy (JDG) o urlop rodzicielski (ZAM przez eZUS / PUE ZUS) wraz z oświadczeniem o drugim rodzicu należy złożyć najpóźniej przed dniem rozpoczęcia urlopu rodzicielskiego (${result.milestones.parentalStart}, art. 29a i art. 61b ustawy zasiłkowej).${debtNoteSuffix}`,
+      });
+    }
 
-  if (result.l4.planned && isValidISODate(input.plannedL4Date)) {
-    events.push({
-      uidKey: 'planned-l4-b',
-      dateISO: input.plannedL4Date.trim(),
-      summary: `Planowane rozpoczęcie L4 w ciąży (e-ZLA z kodem B)${caseSuffix}`,
-      description: `${caseDescPrefix}Planowany początek zwolnienia lekarskiego w ciąży (e-ZLA z kodem literowym B — 100% zasiłku chorobowego, limit 270 dni). Pamiętaj o złożeniu wniosku ZAS-53 przez eZUS (PUE ZUS) — bez wycofanego druku Z-3b.`,
-    });
-  }
+    if (result.l4.planned && isValidISODate(input.plannedL4Date)) {
+      events.push({
+        uidKey: 'planned-l4-b',
+        dateISO: input.plannedL4Date.trim(),
+        summary: `Planowane rozpoczęcie L4 w ciąży (e-ZLA z kodem B)${caseSuffix}`,
+        description: `${caseDescPrefix}Planowany początek zwolnienia lekarskiego w ciąży (e-ZLA z kodem literowym B — 100% zasiłku chorobowego, limit 270 dni). Pamiętaj o złożeniu wniosku ZAS-53 przez eZUS (PUE ZUS) — bez wycofanego druku Z-3b.${debtNoteSuffix}`,
+      });
+    }
 
-  if (isValidISODate(result.milestones.returnToWorkDate)) {
-    events.push({
-      uidKey: 'return-to-jdg',
-      dateISO: result.milestones.returnToWorkDate,
-      summary: isResigned
-        ? `Zakończenie urlopu macierzyńskiego (po rezygnacji z rodzicielskiego) / powrót do JDG${caseSuffix}`
-        : `Zakończenie urlopu / powrót do JDG${caseSuffix}`,
-      description: isResigned
-        ? `${caseDescPrefix}Planowana data zakończenia urlopu macierzyńskiego (po rezygnacji z urlopu rodzicielskiego) i powrotu do rozliczania składek społecznych z JDG — złóż wyrejestrowanie ZWUA i ponowne zgłoszenie ZUA (w tym ew. powrót z kodu 05 80 / 05 81) oraz zweryfikuj deklarację DRA.`
-        : `${caseDescPrefix}Planowana data zakończenia urlopu rodzicielskiego i powrotu do rozliczania składek społecznych z tytułu prowadzenia JDG — złóż wyrejestrowanie ZWUA i ponowne zgłoszenie ZUA (w tym ew. powrót z kodu 05 80 / 05 81) oraz zweryfikuj deklarację DRA.`,
-    });
+    if (isValidISODate(result.milestones.returnToWorkDate)) {
+      events.push({
+        uidKey: 'return-to-jdg',
+        dateISO: result.milestones.returnToWorkDate,
+        summary: isResigned
+          ? `Zakończenie urlopu macierzyńskiego (po rezygnacji z rodzicielskiego) / powrót do JDG${caseSuffix}`
+          : `Zakończenie urlopu / powrót do JDG${caseSuffix}`,
+        description: isResigned
+          ? `${caseDescPrefix}Planowana data zakończenia urlopu macierzyńskiego (po rezygnacji z urlopu rodzicielskiego) i powrotu do rozliczania składek społecznych z JDG — złóż wyrejestrowanie ZWUA i ponowne zgłoszenie ZUA (w tym ew. powrót z kodu 05 80 / 05 81) oraz zweryfikuj deklarację DRA.${debtNoteSuffix}`
+          : `${caseDescPrefix}Planowana data zakończenia urlopu rodzicielskiego i powrotu do rozliczania składek społecznych z tytułu prowadzenia JDG — złóż wyrejestrowanie ZWUA i ponowne zgłoszenie ZUA (w tym ew. powrót z kodu 05 80 / 05 81) oraz zweryfikuj deklarację DRA.${debtNoteSuffix}`,
+      });
+    }
   }
 
   const lines: string[] = [

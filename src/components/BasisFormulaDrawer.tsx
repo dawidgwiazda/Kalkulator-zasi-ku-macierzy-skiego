@@ -68,7 +68,11 @@ export const BasisFormulaDrawer: React.FC<BasisFormulaDrawerProps> = ({
   const deductionPctLabel = `${(socialDeductionRate * 100).toFixed(2).replace('.', ',')}%`;
   const phase1RatePct = Math.round(selected.phase1Rate * 1000) / 10;
   const pitRatePct = Math.round(input.pitRate * 100);
+  const isNoSickness = basis.caseType === 'no_sickness' || !basis.eligibleForMaternityZus;
+  const isBlockedByDebt = basis.blockedByDebt;
+  const hasActiveBenefit = !isNoSickness && !isBlockedByDebt && selected.phase1MonthlyNet30 > 0;
   const healthExemptHint =
+    hasActiveBenefit &&
     selected.phase1MonthlyNet30 <= minParentalBenefitNet + 0.01 &&
     selected.phase1MonthlyGross30 <= minParentalBenefitNet + 0.01;
 
@@ -371,9 +375,13 @@ export const BasisFormulaDrawer: React.FC<BasisFormulaDrawerProps> = ({
               <div className="flex items-center justify-between gap-4 border border-[#E1E6EF] bg-[#F3F5F8] px-3 py-2">
                 <span>
                   I faza netto (30 dni)
-                  {selected.phase1MonthlyTopUp30 > 0
-                    ? ` — w tym dopłata +${formatPLN(selected.phase1MonthlyTopUp30)} (bez PIT)`
-                    : ' — bez dopłaty (netto ≥ 1 000 zł)'}
+                  {isBlockedByDebt
+                    ? ' — wypłata wstrzymana (zadłużenie ZUS > 1% — po spłacie w ciągu 6 mies. ZUS zweryfikuje dopłatę do 1 000 zł)'
+                    : isNoSickness
+                      ? ' — brak prawa do zasiłku z JDG (podwyższenie do 1 000 zł nie dotyczy)'
+                      : selected.phase1MonthlyTopUp30 > 0
+                        ? ` — w tym dopłata +${formatPLN(selected.phase1MonthlyTopUp30)} (bez PIT)`
+                        : ' — bez dopłaty (netto ≥ 1 000 zł)'}
                 </span>
                 <strong className="font-mono text-sm text-[#0141E4] tabular-nums">
                   {formatPLN(selected.phase1MonthlyNet30)}
@@ -443,23 +451,53 @@ export const BasisFormulaDrawer: React.FC<BasisFormulaDrawerProps> = ({
               </span>
             </div>
             <div className="mt-1.5 space-y-1.5 text-xs leading-relaxed text-[#1F242E]">
-              <p>
-                W okresie pobierania zasiłku macierzyńskiego obowiązkowe składki emerytalna i
-                rentowe finansuje budżet państwa (z JDG nie opłaca się składek społecznych; kody
-                zgłoszeniowe wyłącznie do ubezpieczenia zdrowotnego wg Załącznika nr 24{' '}
-                <span className="font-mono">Dz.U. 2026 poz. 518</span>:{' '}
-                <strong className="font-mono text-[#1C244B]">05 80</strong> dla przedsiębiorcy oraz{' '}
-                <strong className="font-mono text-[#1C244B]">05 81</strong> dla osoby
-                współpracującej).
-              </p>
-              <p className="text-[#525B66]">
-                <strong className="text-[#1C244B]">Zwolnienie ze składki zdrowotnej:</strong>{' '}
-                przysługuje na podstawie art. 82 ust. 9a ustawy zdrowotnej, gdy miesięczny zasiłek
-                macierzyński nie przekracza kwoty świadczenia rodzicielskiego (1 000 zł).
-                {healthExemptHint
-                  ? ' W bieżącej symulacji zasiłek mieści się w progu 1 000 zł — zweryfikuj uprawnienie do zwolnienia ze składki zdrowotnej z JDG.'
-                  : ' W bieżącej symulacji zasiłek przekracza 1 000 zł/mies. — składka zdrowotna z JDG pozostaje należna.'}
-              </p>
+              {input.insuranceCode === '0540' ? (
+                <p className="border border-amber-300 bg-amber-50 p-2.5 text-amber-950">
+                  <strong>Ulga na start (kod 05 40, art. 18 ust. 1 Prawa przedsiębiorców):</strong>{' '}
+                  wyklucza podleganie ubezpieczeniom społecznym oraz dobrowolnemu chorobowemu i
+                  oznacza brak prawa do zasiłku macierzyńskiego z JDG (0,00 zł). Opłacana jest
+                  standardowa składka zdrowotna z kodem{' '}
+                  <strong className="font-mono">05 40</strong> — zwolnienie ze składki zdrowotnej z
+                  art. 82 ust. 9a ustawy zdrowotnej oraz kody{' '}
+                  <strong className="font-mono">05 80 / 05 81</strong> nie mają zastosowania.
+                </p>
+              ) : isNoSickness ? (
+                <p className="border border-amber-300 bg-amber-50 p-2.5 text-amber-950">
+                  <strong>Brak aktywnego dobrowolnego ubezpieczenia chorobowego:</strong> oznacza
+                  brak prawa do zasiłku macierzyńskiego (0,00 zł), brak finansowania składek
+                  społecznych z budżetu państwa oraz brak zwolnienia ze składki zdrowotnej z art. 82
+                  ust. 9a ustawy zdrowotnej — kodów{' '}
+                  <strong className="font-mono">05 80 / 05 81</strong> nie stosuje się.
+                </p>
+              ) : isBlockedByDebt ? (
+                <p className="border border-amber-300 bg-amber-50 p-2.5 text-amber-950">
+                  <strong>Zadłużenie ZUS &gt; 1% płacy minimalnej (art. 2a):</strong> wypłata
+                  zasiłku macierzyńskiego jest wstrzymana do czasu spłaty całości zaległości w ciągu
+                  6 miesięcy. Do momentu uregulowania długu i podjęcia wypłaty brak bieżącego prawa
+                  do zwolnienia ze składki zdrowotnej z art. 82 ust. 9a ustawy zdrowotnej oraz kodów{' '}
+                  <strong className="font-mono">05 80 / 05 81</strong>.
+                </p>
+              ) : (
+                <>
+                  <p>
+                    W okresie pobierania zasiłku macierzyńskiego obowiązkowe składki emerytalna i
+                    rentowe finansuje budżet państwa (z JDG nie opłaca się składek społecznych; kody
+                    zgłoszeniowe wyłącznie do ubezpieczenia zdrowotnego wg Załącznika nr 24{' '}
+                    <span className="font-mono">Dz.U. 2026 poz. 518</span>:{' '}
+                    <strong className="font-mono text-[#1C244B]">05 80</strong> dla przedsiębiorcy
+                    oraz <strong className="font-mono text-[#1C244B]">05 81</strong> dla osoby
+                    współpracującej).
+                  </p>
+                  <p className="text-[#525B66]">
+                    <strong className="text-[#1C244B]">Zwolnienie ze składki zdrowotnej:</strong>{' '}
+                    przysługuje na podstawie art. 82 ust. 9a ustawy zdrowotnej, gdy miesięczny
+                    zasiłek macierzyński nie przekracza kwoty świadczenia rodzicielskiego (1 000 zł).
+                    {healthExemptHint
+                      ? ' W bieżącej symulacji zasiłek mieści się w progu 1 000 zł — zweryfikuj uprawnienie do zwolnienia ze składki zdrowotnej z JDG.'
+                      : ' W bieżącej symulacji zasiłek przekracza 1 000 zł/mies. — składka zdrowotna z JDG pozostaje należna.'}
+                  </p>
+                </>
+              )}
             </div>
           </li>
         </ol>

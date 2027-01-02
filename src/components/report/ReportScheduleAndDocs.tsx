@@ -30,6 +30,8 @@ export const ReportScheduleAndDocs: React.FC<ReportScheduleAndDocsProps> = ({
   const totals = sumScheduleRows(rows);
   const hasSecondParent = rows.some((r) => r.includesSecondParent || r.phase === 'secondParent');
   const isResigned = resignationEqualization.enabled;
+  const noSicknessInsurance =
+    !result.basis.eligibleForMaternityZus && !result.basis.blockedByDebt;
   const effectiveScheduleTotalNet = isResigned
     ? hasSecondParent
       ? round2(totals.net + resignationEqualization.netDifferenceAfterTopUp)
@@ -54,7 +56,7 @@ export const ReportScheduleAndDocs: React.FC<ReportScheduleAndDocsProps> = ({
   const showMoment6 =
     input.otherTitleMonthlyMaternityNet > 0 ||
     input.selectedVariants.secondParent9Weeks ||
-    input.resignFullParental;
+    isResigned;
 
   return (
     <div className="space-y-4">
@@ -255,12 +257,21 @@ export const ReportScheduleAndDocs: React.FC<ReportScheduleAndDocsProps> = ({
               {formatShortPolishDate(milestones.maternityEnd)}
             </p>
           </div>
-          <div className="border border-[#CBD5E1] bg-[#F3F5F8] px-2.5 py-1.5">
-            <p className="text-[#525B66]">{deadline21Label}</p>
-            <p className="mt-0.5 font-mono font-bold text-[#0141E4]">
-              do {formatPolishDate(milestones.longApplicationDeadline)}
-            </p>
-          </div>
+          {!noSicknessInsurance ? (
+            <div className="border border-[#CBD5E1] bg-[#F3F5F8] px-2.5 py-1.5">
+              <p className="text-[#525B66]">{deadline21Label}</p>
+              <p className="mt-0.5 font-mono font-bold text-[#0141E4]">
+                do {formatPolishDate(milestones.longApplicationDeadline)}
+              </p>
+            </div>
+          ) : (
+            <div className="border border-[#CBD5E1] bg-[#F3F5F8] px-2.5 py-1.5">
+              <p className="text-[#525B66]">Prawo do zasiłku z JDG</p>
+              <p className="mt-0.5 font-mono font-bold text-[#525B66]">
+                Brak (brak dobrowolnego chorobowego)
+              </p>
+            </div>
+          )}
           <div className="border border-[#CBD5E1] bg-[#F3F5F8] px-2.5 py-1.5">
             <p className="text-[#525B66]">
               {isResigned
@@ -310,24 +321,31 @@ export const ReportScheduleAndDocs: React.FC<ReportScheduleAndDocsProps> = ({
           <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[#525B66]">
             Wymagane dokumenty ZUS dla bieżącej sytuacji ({requiredDocs.length})
           </p>
-          <div className="divide-y divide-[#CBD5E1] border border-[#CBD5E1]">
-            {requiredDocs.map((doc) => (
-              <article key={doc.id} className="print-avoid-break px-2.5 py-1.5 text-[10px]">
-                <div className="flex items-baseline justify-between gap-2">
-                  <h3 className="font-display text-[10.5px] font-bold text-[#1C244B]">
-                    {doc.title}
-                  </h3>
-                  <span className="shrink-0 font-mono text-[9.5px] text-[#525B66]">
-                    {doc.reference}
-                  </span>
-                </div>
-                {doc.deadline && (
-                  <p className="mt-0.5 font-medium text-[#0141E4]">{doc.deadline}</p>
-                )}
-                <p className="mt-0.5 leading-snug text-[#1F242E]">{doc.description}</p>
-              </article>
-            ))}
-          </div>
+          {requiredDocs.length === 0 ? (
+            <p className="border border-[#CBD5E1] bg-[#F3F5F8] px-2.5 py-2 text-[10px] text-[#525B66]">
+              Brak wymaganych wniosków zasiłkowych w ZUS (brak aktywnego dobrowolnego ubezpieczenia
+              chorobowego w JDG).
+            </p>
+          ) : (
+            <div className="divide-y divide-[#CBD5E1] border border-[#CBD5E1]">
+              {requiredDocs.map((doc) => (
+                <article key={doc.id} className="print-avoid-break px-2.5 py-1.5 text-[10px]">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <h3 className="font-display text-[10.5px] font-bold text-[#1C244B]">
+                      {doc.title}
+                    </h3>
+                    <span className="shrink-0 font-mono text-[9.5px] text-[#525B66]">
+                      {doc.reference}
+                    </span>
+                  </div>
+                  {doc.deadline && (
+                    <p className="mt-0.5 font-medium text-[#0141E4]">{doc.deadline}</p>
+                  )}
+                  <p className="mt-0.5 leading-snug text-[#1F242E]">{doc.description}</p>
+                </article>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 

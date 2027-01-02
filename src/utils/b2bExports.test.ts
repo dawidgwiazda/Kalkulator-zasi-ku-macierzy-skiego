@@ -12,6 +12,7 @@ import {
   slugifyFilenamePart,
 } from './b2bExports';
 import { sumScheduleRows } from './scheduleSummary';
+import { buildZusDocumentsChecklist } from './zusDocuments';
 
 test('buildScheduleCsv generuje UTF-8 BOM, separator średnik, polskie przecinki i wiersz Razem zgodny z sumą', () => {
   const input = createDefaultSurveyInput();
@@ -280,4 +281,84 @@ test('buildZusDeadlinesIcs dla rezygnacji z rodzicielskiego pomija wniosek o rod
   assert.ok(ics.includes('ZWUA'));
   assert.ok(ics.includes('05 80 / 05 81'));
 });
+
+test('BUG-01: buildZusDeadlinesIcs przy kodzie 05 40 (brak chorobowego) nie generuje wydarzeń zasiłkowych, a przy zadłużeniu ZUS zachowuje termin 21 dni z uwagą art. 2a', () => {
+  // 1. Brak dobrowolnego ubezpieczenia chorobowego (05 40 — Ulga na start) mimo zaznaczonej rezygnacji
+  const ulgaInput = {
+    ...createDefaultSurveyInput(),
+    insuranceCode: '0540' as const,
+    hasVoluntarySickness: false,
+    activeVariant: 'flat815' as const,
+    resignFullParental: true,
+  };
+  const ulgaResult = calculateMaternityBenefit(ulgaInput);
+  assert.equal(ulgaResult.basis.eligibleForMaternityZus, false);
+  assert.equal(ulgaResult.basis.blockedByDebt, false);
+  assert.equal(ulgaResult.resignationEqualization.enabled, false);
+
+  const ulgaIcs = buildZusDeadlinesIcs(ulgaInput, ulgaResult);
+  const ulgaEvents = ulgaIcs.split('\r\n').filter((line) => line === 'BEGIN:VEVENT');
+  assert.equal(ulgaEvents.length, 0);
+  assert.ok(!ulgaIcs.includes('81\\,5%'));
+  assert.ok(!ulgaIcs.includes('po rezygnacji'));
+
+  // 2. Zadłużenie ZUS > 1% (blockedByDebt): termin 21 dni nadal obowiązuje z uwagą o 6 mies. spłaty (art. 2a)
+  const debtInput = {
+    ...createDefaultSurveyInput(),
+    hasZusDebtOver1Percent: true,
+    activeVariant: 'flat815' as const,
+    resignFullParental: true,
+    plannedL4Date: '',
+    selectedVariants: {
+      flat815: true,
+      split100_70: false,
+      l4Pregnancy: false,
+      secondParent9Weeks: false,
+    },
+  };
+  const debtResult = calculateMaternityBenefit(debtInput);
+  assert.equal(debtResult.basis.blockedByDebt, true);
+  assert.equal(debtResult.resignationEqualization.enabled, false);
+
+  const debtIcs = buildZusDeadlinesIcs(debtInput, debtResult);
+  const debtEvents = debtIcs.split('\r\n').filter((line) => line === 'BEGIN:VEVENT');
+  assert.ok(debtEvents.length >= 2);
+  assert.ok(debtIcs.includes('81\\,5%'));
+  assert.ok(debtIcs.includes('art. 2a ustawy zasiłkowej'));
+  assert.ok(debtIcs.includes('6 miesięcy'));
+  // Ponieważ resignationEqualization.enabled === false, nie opisuje skróconego powrotu po rezygnacji
+  assert.ok(!debtIcs.includes('po rezygnacji z rodzicielskiego'));
+});
+
+test('BUG-03: buildZusDocumentsChecklist wyłącza wnioski zasiłkowe przy kodzie 05 40 i respektuje result.resignationEqualization.enabled (z zachowaniem id z3b i owner ksiegowa)', () => {
+  // 1. Kod 05 40 (brak chorobowego) -> 0 wymaganych wniosków zasiłkowych, ale z3b zachowuje id i owner
+  const ulgaInput = {
+    ...createDefaultSurveyInput(),
+    insuranceCode: '0540' as const,
+    hasVoluntarySickness: false,
+    activeVariant: 'flat815' as const,
+    resignFullParental: true,
+  };
+  const ulgaResult = calculateMaternityBenefit(ulgaInput);
+  const ulgaDocs = buildZusDocumentsChecklist(ulgaInput, ulgaResult);
+  assert.equal(ulgaDocs[0]?.id, 'z3b');
+  assert.equal(ulgaDocs[0]?.owner, 'ksiegowa');
+  assert.equal(ulgaDocs.filter((d) => d.appliesNow).length, 0);
+
+  // 2. Aktywna rezygnacja z rodzicielskiego (81,5%) -> rezygnacja wymagana, rodzicielski-jdg wyłączony
+  const resignedInput = {
+    ...createDefaultSurveyInput(),
+    activeVariant: 'flat815' as const,
+    resignFullParental: true,
+  };
+  const resignedResult = calculateMaternityBenefit(resignedInput);
+  assert.equal(resignedResult.resignationEqualization.enabled, true);
+  const resignedDocs = buildZusDocumentsChecklist(resignedInput, resignedResult);
+  const byId = new Map(resignedDocs.map((d) => [d.id, d]));
+  assert.equal(byId.get('z3b')?.appliesNow, true);
+  assert.equal(byId.get('z3b')?.owner, 'ksiegowa');
+  assert.equal(byId.get('rezygnacja')?.appliesNow, true);
+  assert.equal(byId.get('rodzicielski-jdg')?.appliesNow, false);
+});
+
 

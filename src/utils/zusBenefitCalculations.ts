@@ -403,11 +403,12 @@ export function evaluateAllowanceBasis(
   const getCappedDeclared = (m: MonthlyBaseEntry) => {
     const yr = Number(m.monthKey.slice(0, 4)) || refYear;
     const max250 = getReferenceBasesForYear(yr).max250;
-    if (m.baseAmount > max250) {
+    const safeBase = Number.isFinite(m.baseAmount) ? Math.max(0, m.baseAmount) : 0;
+    if (safeBase > max250) {
       cappedAnyMonth = true;
       return max250;
     }
-    return Math.max(0, m.baseAmount);
+    return safeBase;
   };
 
   const effectivePriorContinuity =

@@ -41,6 +41,8 @@ export default defineConfig(() => {
       },
     },
     server: {
+      // Allow AI Studio preview proxy hosts in Vite 8 dev server.
+      allowedHosts: true as const,
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',

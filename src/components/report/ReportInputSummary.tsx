@@ -110,7 +110,7 @@ export const ReportInputSummary: React.FC<ReportInputSummaryProps> = ({
     ...(input.selectedVariants.secondParent9Weeks && input.useSeparateSecondParentBasis
       ? [
           {
-            label: 'Odrębne parametry 2. rodzica (9 tyg., M3)',
+            label: 'Odrębne parametry 2. rodzica (9 tyg.)',
             value: `Podstawa ${formatPLN(input.secondParentMonthlyBase ?? 0, 0)} (przed −13,71%) · PIT ${Math.round((input.secondParentPitRate ?? 0.12) * 100)}% · niezależny próg 1 000 zł`,
           },
         ]

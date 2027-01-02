@@ -101,7 +101,7 @@ export const ValidationModal: React.FC<ValidationModalProps> = ({
                 <button
                   type="button"
                   onClick={() => onJumpToIssue(issue)}
-                  className="inline-flex min-h-[36px] items-center gap-1 border border-[#0141E4] bg-white px-2.5 py-1 text-xs font-medium text-[#0141E4] transition-colors hover:bg-[#0141E4] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0141E4]"
+                  className="inline-flex min-h-[44px] items-center gap-1 border border-[#0141E4] bg-white px-2.5 py-1 text-xs font-medium text-[#0141E4] transition-colors hover:bg-[#0141E4] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0141E4] sm:min-h-[36px]"
                 >
                   <span>Przejdź do pola</span>
                   <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

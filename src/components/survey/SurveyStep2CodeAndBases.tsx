@@ -172,7 +172,7 @@ export const SurveyStep2CodeAndBases: React.FC<SurveyStep2CodeAndBasesProps> = (
               <button
                 type="button"
                 onClick={() => onUpdate({ hasVoluntarySickness: true })}
-                className="min-h-[36px] bg-[#0141E4] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#1C244B]"
+                className="min-h-[44px] bg-[#0141E4] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#1C244B] sm:min-h-[36px]"
               >
                 Włącz dobrowolne chorobowe
               </button>

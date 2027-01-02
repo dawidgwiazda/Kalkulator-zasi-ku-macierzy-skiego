@@ -109,7 +109,7 @@ export const FIELD_HELP_CONTENT: Record<FieldHelpKey, FieldHelpEntry> = {
   quickMonthlyBase: {
     title: 'Zadeklarowana miesięczna podstawa chorobowego (zł)',
     whatToEnter:
-      'Wpisz KWOTĘ PODSTAWY wymiaru składek na ubezpieczenie chorobowe z miesięcznej deklaracji ZUS DRA (blok IV/V). UWAGA: nie wpisuj kwoty przelewanej składki ZUS (np. 1 600 zł), tylko podstawę wymiaru (np. 5 652 zł w 2026 r. lub 5 941,80 zł w 2027 r. dla Pełnego ZUS). Przy zmiennych podstawach albo miesiącu z wakacjami składkowymi użyj tabeli 12 miesięcy poniżej.',
+      'Wpisz KWOTĘ PODSTAWY wymiaru składek na ubezpieczenie chorobowe z miesięcznej deklaracji ZUS DRA (blok IV/V). UWAGA: nie wpisuj kwoty przelewanej składki ZUS (np. 1 600 zł), tylko podstawę wymiaru (np. 5 652 zł w 2026 r. lub 6 019,80 zł w 2027 r. dla Pełnego ZUS). Przy zmiennych podstawach albo miesiącu z wakacjami składkowymi użyj tabeli 12 miesięcy poniżej.',
     howItAffects:
       'To główna liczba, od której kalkulator odlicza stałe 13,71%, nakłada górny limit 250% przeciętnego wynagrodzenia i wylicza dzienną oraz miesięczną kwotę zasiłku netto. Wpisanie tu samej składki zamiast podstawy mocno zaniży wynik.',
     zusRule:
@@ -243,7 +243,7 @@ export const FIELD_HELP_CONTENT: Record<FieldHelpKey, FieldHelpEntry> = {
     whatToEnter:
       'Sprawdź saldo konta płatnika na eZUS (PUE ZUS) w zakładce „Rozliczenia z ZUS”. Samo spóźnienie w opłaceniu składki nie wyłącza już automatycznie z dobrowolnego chorobowego — zaznacz to pole wyłącznie wtedy, gdy na dzień powstania prawa do zasiłku masz zaległość w składkach społecznych przekraczającą 1% minimalnego wynagrodzenia (48,06 zł w 2026 r. / 49,50 zł w 2027 r.) i nie masz układu ratalnego ani odroczenia.',
     howItAffects:
-      'Dodaje w raporcie ostrzeżenie blokujące wypłatę świadczenia do momentu uregulowania zaległości (pokazuje przy tym wyliczoną kwotę, którą ZUS wypłaci po spłacie w terminie 6 miesięcy).',
+      'Wstrzymuje i zeruje wypłatę zasiłku w kalkulatorze (0,00 zł, pusty harmonogram wypłat) do czasu spłaty całości zaległości w terminie 6 miesięcy — w panelu „Wzór” widoczna pozostaje sama wyliczona podstawa wymiaru i stawka dzienna 100%. Aby sprawdzić pełną wysokość wypłaty po uregulowaniu długu, odznacz tę opcję.',
     zusRule:
       'Zadłużenie w składkach społecznych > 1% płacy minimalnej (48,06 zł w 2026 r., 49,50 zł w 2027 r.) w dniu powstania prawa wstrzymuje wypłatę zasiłku do czasu spłaty całości długu (art. 2a ustawy zasiłkowej). Spłata całości zaległości w ciągu 6 miesięcy od powstania prawa przywraca prawo do wypłaty — ZUS wypłaca wówczas zasiłek w terminie do 60 dni od dnia spłaty (art. 64 ust. 3). Brak spłaty w ciągu 6 miesięcy powoduje przedawnienie prawa do świadczenia (art. 67 ust. 1).',
     pdfRef:
@@ -298,9 +298,9 @@ export const FIELD_HELP_CONTENT: Record<FieldHelpKey, FieldHelpEntry> = {
     whatToEnter:
       'Wybierz stawkę zaliczki na podatek PIT dla zasiłku macierzyńskiego: domyślnie 12% (I próg), 32% (II próg) lub 0% (ulgi PIT-0 dla młodych, na powrót lub rodzin 4+ po złożeniu wniosku ZPZ-1 w eZUS — UWAGA: limit 85 528 zł rocznie i zwolnienie 0% dotyczą WYŁĄCZNIE zasiłku macierzyńskiego, NIE obejmują L4 w ciąży!). Przy równoległym zasiłku macierzyńskim z innego tytułu wpisz jego kwotę netto/mies.',
     howItAffects:
-      'Określa zaliczkę PIT (zaokrąglaną do pełnych zł wg art. 63 § 1 Ordynacji podatkowej) oraz sprawdza, czy ZUS dopłaci nieopodatkowane wyrównanie do 1 000 zł netto miesięcznie. Przy stawce 0% kalkulator dla L4 nadal prawidłowo liczy 12% PIT.',
+      'Określa zaliczkę PIT (zaokrąglaną do pełnych zł wg art. 63 § 1 Ordynacji podatkowej — kalkulator liczy zaliczkę bez pomniejszenia o 1/12 kwoty zmniejszającej 300 zł) oraz sprawdza, czy ZUS dopłaci nieopodatkowane wyrównanie do 1 000 zł netto miesięcznie. Przy stawce 0% kalkulator dla L4 nadal prawidłowo liczy 12% PIT.',
     zusRule:
-      'Zasiłki z ZUS stanowią przychód z innych źródeł (art. 20 ustawy o PIT). ZUS pobiera domyślnie 12% zaliczki bez 1/12 kwoty zmniejszającej (art. 34 ust. 3 PIT), jednak przedsiębiorca MOŻE złożyć w eZUS formularz ZPZ-1 (art. 31b PIT) o stosowanie 1/12 (300 zł), 1/24 (150 zł) lub 1/36 (100 zł) kwoty zmniejszającej albo zwolnienia 0% PIT (limit 85 528 zł, art. 21 ust. 1 pkt 152–154 PIT — wyłącznie macierzyński, nigdy L4). Podwyższenie do 1 000 zł netto (art. 31 ust. 3a–3f w zw. z art. 17c u.ś.r.) przysługuje z urzędu, a przy zbiegu tytułów należy powiadomić ZUS i płatników (art. 62 ust. 4–6 ustawy zasiłkowej).',
+      'Zasiłki z ZUS stanowią przychód z innych źródeł (art. 20 ustawy o PIT). ZUS pobiera domyślnie 12% zaliczki bez 1/12 kwoty zmniejszającej (art. 34 ust. 3 PIT — tak właśnie liczy kalkulator), jednak przedsiębiorca MOŻE złożyć bezpośrednio w eZUS formularz ZPZ-1 (art. 31b PIT) o stosowanie 1/12 (300 zł), 1/24 (150 zł) lub 1/36 (100 zł) kwoty zmniejszającej albo zwolnienia 0% PIT (limit 85 528 zł, art. 21 ust. 1 pkt 152–154 PIT — wyłącznie macierzyński, nigdy L4). Podwyższenie do 1 000 zł netto (art. 31 ust. 3a–3f w zw. z art. 17c u.ś.r.) przysługuje z urzędu, a przy zbiegu tytułów należy powiadomić ZUS i płatników (art. 62 ust. 4–6 ustawy zasiłkowej).',
     pdfRef:
       'Art. 20, art. 21 ust. 1 pkt 148, 152–154, art. 31b i art. 34 ust. 3 ustawy o PIT (t.j. Dz.U. 2026 poz. 592), art. 63 § 1 Ordynacji podatkowej (t.j. Dz.U. 2026 poz. 622), art. 17c u.ś.r. (t.j. Dz.U. 2026 poz. 1240), art. 31 ust. 3a–3f i art. 62 ust. 4–6 ustawy zasiłkowej (t.j. Dz.U. 2026 poz. 854); pomocniczo Komentarz ZUS: pkt 184–188, pkt 190–193, pkt 204–208',
   },

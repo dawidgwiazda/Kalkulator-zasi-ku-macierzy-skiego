@@ -392,7 +392,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
                   aria-label="Wybierz miesiąc"
                   value={viewMonth}
                   onChange={(e) => setViewMonth(Number(e.target.value))}
-                  className="h-10 min-w-0 flex-1 rounded-lg border border-[#E1E6EF] bg-[#F8FAFC] px-2 text-sm font-semibold text-[#1C244B] focus:border-[#0141E4] focus:bg-white focus:outline-none"
+                  className="h-10 min-w-0 flex-1 rounded-lg border border-[#E1E6EF] bg-[#F8FAFC] px-2 text-base font-semibold text-[#1C244B] focus:border-[#0141E4] focus:bg-white focus:outline-none sm:text-sm"
                 >
                   {POLISH_MONTHS_FULL.map((name, idx) => (
                     <option key={name} value={idx + 1}>
@@ -405,7 +405,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
                   aria-label="Wybierz rok"
                   value={viewYear}
                   onChange={(e) => setViewYear(Number(e.target.value))}
-                  className="h-10 w-[84px] shrink-0 rounded-lg border border-[#E1E6EF] bg-[#F8FAFC] px-2 font-mono text-sm font-semibold tabular-nums text-[#1C244B] focus:border-[#0141E4] focus:bg-white focus:outline-none"
+                  className="h-10 w-[88px] shrink-0 rounded-lg border border-[#E1E6EF] bg-[#F8FAFC] px-2 font-mono text-base font-semibold tabular-nums text-[#1C244B] focus:border-[#0141E4] focus:bg-white focus:outline-none sm:w-[84px] sm:text-sm"
                 >
                   {PICKER_YEARS.map((yr) => (
                     <option key={yr} value={yr}>

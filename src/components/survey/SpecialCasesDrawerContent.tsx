@@ -128,7 +128,7 @@ export const SpecialCasesDrawerContent: React.FC<SpecialCasesDrawerContentProps>
           aria-label="Rodzaj przerwy w ubezpieczeniu chorobowym"
           value={input.gapType}
           onChange={(e) => onUpdate({ gapType: e.target.value as GapType })}
-          className="min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3 text-xs text-[#1F242E] focus:border-[#0141E4] focus:outline-none"
+          className="min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3 text-base text-[#1F242E] focus:border-[#0141E4] focus:outline-none sm:text-xs"
         >
           <option value="none">Brak przerwy w ubezpieczeniu chorobowym</option>
           <option value="holiday_or_sunday_only">
@@ -162,7 +162,7 @@ export const SpecialCasesDrawerContent: React.FC<SpecialCasesDrawerContentProps>
           aria-label="Przerwa między L4 a porodem"
           value={input.gapBetweenL4AndBirth}
           onChange={(e) => onUpdate({ gapBetweenL4AndBirth: e.target.value as L4BirthGapType })}
-          className="min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3 text-xs text-[#1F242E] focus:border-[#0141E4] focus:outline-none"
+          className="min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3 text-base text-[#1F242E] focus:border-[#0141E4] focus:outline-none sm:text-xs"
         >
           <option value="none_or_under_month">
             Brak przerwy lub przerwa krótsza niż miesiąc kalendarzowy (ta sama podstawa — pkt 368)

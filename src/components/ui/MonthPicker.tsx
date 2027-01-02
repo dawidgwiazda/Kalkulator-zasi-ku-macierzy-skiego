@@ -358,7 +358,7 @@ export const MonthPicker: React.FC<MonthPickerProps> = ({
                 aria-label="Wybierz rok"
                 value={viewYear}
                 onChange={(e) => setViewYear(Number(e.target.value))}
-                className="h-10 min-w-0 flex-1 rounded-lg border border-[#E1E6EF] bg-[#F8FAFC] px-3 text-center font-mono text-sm font-semibold tabular-nums text-[#1C244B] focus:border-[#0141E4] focus:bg-white focus:outline-none"
+                className="h-10 min-w-0 flex-1 rounded-lg border border-[#E1E6EF] bg-[#F8FAFC] px-3 text-center font-mono text-base font-semibold tabular-nums text-[#1C244B] focus:border-[#0141E4] focus:bg-white focus:outline-none sm:text-sm"
               >
                 {PICKER_YEARS.map((yr) => (
                   <option key={yr} value={yr}>

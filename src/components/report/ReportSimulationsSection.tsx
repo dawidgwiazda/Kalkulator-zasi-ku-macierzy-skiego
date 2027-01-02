@@ -136,6 +136,13 @@ export const ReportSimulationsSection: React.FC<ReportSimulationsSectionProps> =
   const codeLabel = INSURANCE_CODE_META[input.insuranceCode].codeLabel;
   const max250After1371 = deduct1371(refBases.max250);
   const pitPercentLabel = `${Math.round(input.pitRate * 100)}%`;
+  const isNoSickness = basis.caseType === 'no_sickness' || !basis.eligibleForMaternityZus;
+  const isBlockedByDebt = basis.blockedByDebt;
+  const secondParentYear =
+    Number(milestones.secondParentStart?.slice(0, 4)) || refYear;
+  const secondParentMax250 = getReferenceBasesForYear(secondParentYear).max250;
+  const secondParentRawBase = Math.max(0, input.secondParentMonthlyBase ?? 0);
+  const secondParentWasCapped = secondParentRawBase > secondParentMax250 + 0.01;
 
   return (
     <div className="space-y-4">
@@ -270,18 +277,60 @@ export const ReportSimulationsSection: React.FC<ReportSimulationsSectionProps> =
                 : 'Dla L4 w ciąży obowiązuje ta sama stawka (ulga 0% nigdy nie obejmuje L4).'}
             </li>
             <li>
-              <strong>Podwyższenie do 1 000 zł netto:</strong> próg{' '}
-              <span className="font-mono">{formatPLN(statutory.minParentalBenefitNet, 0)}</span> (art.
-              31 ust. 3a–3g u.z., bez PIT, część mies. w górę do 10 gr) —{' '}
-              <strong>{selected.appliedMinimumTopUp ? 'zastosowano dopłatę' : 'nie wymagane'}</strong>.
+              <strong>Podwyższenie do 1 000 zł netto:</strong>{' '}
+              {isBlockedByDebt ? (
+                <>
+                  wypłata wstrzymana (zadłużenie ZUS &gt; 1% — art. 2a); po spłacie w ciągu 6 mies.
+                  ZUS zweryfikuje dopłatę do{' '}
+                  <span className="font-mono">{formatPLN(statutory.minParentalBenefitNet, 0)}</span>.
+                </>
+              ) : isNoSickness ? (
+                <>brak prawa do zasiłku z JDG — podwyższenie do 1 000 zł nie dotyczy.</>
+              ) : (
+                <>
+                  próg{' '}
+                  <span className="font-mono">{formatPLN(statutory.minParentalBenefitNet, 0)}</span>{' '}
+                  (art. 31 ust. 3a–3g u.z., bez PIT, część mies. w górę do 10 gr) —{' '}
+                  <strong>
+                    {selected.appliedMinimumTopUp ? 'zastosowano dopłatę' : 'nie wymagane'}
+                  </strong>
+                  .
+                </>
+              )}
             </li>
             <li>
-              <strong>Składka zdrowotna i kody 05 80 / 05 81:</strong> społeczne finansuje budżet
-              państwa (art. 9 ust. 1c, art. 16 ust. 8 u.s.u.s.); pełne miesiące z zasiłkiem ≤ 1 000 zł
-              netto → <span className="font-mono">ZWUA</span> + <span className="font-mono">ZZA</span>{' '}
-              z kodem <span className="font-mono">05 80</span> / <span className="font-mono">05 81</span>{' '}
-              (Załącznik nr 24 Dz.U. 2026 poz. 518, art. 82 ust. 9a — zdrowotna 0,00 zł), pozostałe →
-              kod bazowy.
+              <strong>Składka zdrowotna i kody 05 80 / 05 81:</strong>{' '}
+              {input.insuranceCode === '0540' ? (
+                <>
+                  Ulga na start (kod <span className="font-mono">05 40</span>, art. 18 ust. 1 Prawa
+                  przedsiębiorców) oznacza brak chorobowego i brak prawa do zasiłku — opłacana jest
+                  standardowa składka zdrowotna z kodem <span className="font-mono">05 40</span>{' '}
+                  (brak zwolnienia z art. 82 ust. 9a i brak kodów{' '}
+                  <span className="font-mono">05 80 / 05 81</span>).
+                </>
+              ) : isNoSickness ? (
+                <>
+                  brak aktywnego dobrowolnego chorobowego oznacza brak prawa do zasiłku, brak
+                  finansowania składek społecznych z budżetu oraz brak zwolnienia z art. 82 ust. 9a
+                  (kodów <span className="font-mono">05 80 / 05 81</span> nie stosuje się).
+                </>
+              ) : isBlockedByDebt ? (
+                <>
+                  wypłata wstrzymana z powodu zadłużenia ZUS &gt; 1% (art. 2a) — brak bieżącego prawa
+                  do zwolnienia z art. 82 ust. 9a i kodów{' '}
+                  <span className="font-mono">05 80 / 05 81</span> do czasu spłaty zaległości i
+                  podjęcia wypłaty.
+                </>
+              ) : (
+                <>
+                  społeczne finansuje budżet państwa (art. 9 ust. 1c, art. 16 ust. 8 u.s.u.s.);
+                  pełne miesiące z zasiłkiem ≤ 1 000 zł netto →{' '}
+                  <span className="font-mono">ZWUA</span> + <span className="font-mono">ZZA</span> z
+                  kodem <span className="font-mono">05 80</span> /{' '}
+                  <span className="font-mono">05 81</span> (Załącznik nr 24 Dz.U. 2026 poz. 518,
+                  art. 82 ust. 9a — zdrowotna 0,00 zł), pozostałe → kod bazowy.
+                </>
+              )}
             </li>
           </ol>
         </div>
@@ -600,7 +649,7 @@ export const ReportSimulationsSection: React.FC<ReportSimulationsSectionProps> =
                           </span>{' '}
                           <span className="text-[#525B66]">
                             (70%
-                            {input.useSeparateSecondParentBasis ? ', własna podstawa M3' : ''})
+                            {input.useSeparateSecondParentBasis ? ', odrębna podstawa 2. rodzica' : ''})
                           </span>
                         </td>
                         <td className="px-2 py-1.5 text-right font-mono tabular-nums whitespace-nowrap text-[#525B66]">
@@ -750,8 +799,11 @@ export const ReportSimulationsSection: React.FC<ReportSimulationsSectionProps> =
                       {' '}
                       Własna podstawa 2. rodzica:{' '}
                       <strong className="font-mono">
-                        {formatPLN(input.secondParentMonthlyBase ?? 0, 0)}
-                      </strong>{' '}
+                        {formatPLN(secondParentRawBase, 0)}
+                      </strong>
+                      {secondParentWasCapped
+                        ? ` (ograniczono do limitu 250% dla ${secondParentYear} r.: ${formatPLN(secondParentMax250)})`
+                        : ''}{' '}
                       (przed −13,71%), stawka PIT{' '}
                       <strong className="font-mono">
                         {Math.round((input.secondParentPitRate ?? 0.12) * 100)}%

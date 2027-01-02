@@ -49,21 +49,35 @@ export function buildTextReport(
   const caseRef = personalization?.caseReference?.trim() ?? '';
   const preparer = personalization?.preparerName?.trim() ?? '';
 
-  const eventDate = result.milestones.maternityStart || input.expectedBirthDate;
+  const eventDate =
+    result.milestones.eventReferenceDate ||
+    result.milestones.maternityStart ||
+    input.expectedBirthDate;
   const eventYear = Number(eventDate.slice(0, 4)) || 2026;
   const refBases = getReferenceBasesForYear(eventYear);
   const windowBounds = getWindowMonthBounds(eventDate);
   const effectiveParams = getEffectiveStatutoryParams();
   const maxBasisAfter1371 = deduct1371(refBases.max250);
   const debtThreshold1Percent = round2((refBases.preferential30 / 0.3) * 0.01);
-  const secondParentBasisAfter1371 = deduct1371(input.secondParentMonthlyBase ?? 0);
+  const secondParentYear =
+    Number(result.milestones.secondParentStart?.slice(0, 4)) || eventYear;
+  const secondParentMax250 = getReferenceBasesForYear(secondParentYear).max250;
+  const secondParentRawBase = Math.max(0, input.secondParentMonthlyBase ?? 0);
+  const secondParentCappedBase = Math.min(secondParentRawBase, secondParentMax250);
+  const secondParentWasCapped = secondParentRawBase > secondParentMax250 + 0.01;
+  const secondParentBasisAfter1371 = deduct1371(secondParentCappedBase);
   const secondParentPitRate = input.secondParentPitRate ?? 0.12;
   const secondParentTotalNet = result.selected.phaseTotals.secondParent?.net ?? 0;
   const isResigned = result.resignationEqualization.enabled;
+  const isNoSickness =
+    result.basis.caseType === 'no_sickness' || !result.basis.eligibleForMaternityZus;
+  const isBlockedByDebt = result.basis.blockedByDebt;
   const isLowCodeOrTopUp =
-    input.insuranceCode === '0570' ||
-    input.insuranceCode === '0590' ||
-    (result.selected.phase1MonthlyNet30 > 0 && result.selected.phase1MonthlyNet30 <= 1000);
+    !isNoSickness &&
+    !isBlockedByDebt &&
+    (input.insuranceCode === '0570' ||
+      input.insuranceCode === '0590' ||
+      (result.selected.phase1MonthlyNet30 > 0 && result.selected.phase1MonthlyNet30 <= 1000));
   const showMoment5 = result.l4.planned || input.l4TitleEndedBeforeEvent;
   const showMoment6 =
     input.otherTitleMonthlyMaternityNet > 0 ||
@@ -90,7 +104,7 @@ export function buildTextReport(
     `- Rozliczenie PIT (art. 34 ust. 3 / art. 31b PIT — ZPZ-1): ${pitLabel}${input.otherTitleMonthlyMaternityNet > 0 ? ` | Zbieg tytułów: +${formatPLN(input.otherTitleMonthlyMaternityNet)} netto/mies. (art. 31 ust. 3b–3c ustawy zasiłkowej)` : ''}`,
     ...(input.selectedVariants.secondParent9Weeks && input.useSeparateSecondParentBasis
       ? [
-          `- Odrębne parametry 2. rodzica (9 tyg., M3): zadeklarowana ${formatPLN(input.secondParentMonthlyBase ?? 0, 0)} (po -13,71%: ${formatPLN(secondParentBasisAfter1371)}) | PIT ${Math.round(secondParentPitRate * 100)}%`,
+          `- Odrębne parametry 2. rodzica (9 tyg.): zadeklarowana ${formatPLN(secondParentRawBase, 0)}${secondParentWasCapped ? ` (ograniczono do limitu 250% dla ${secondParentYear} r.: ${formatPLN(secondParentMax250)})` : ''} (po -13,71%: ${formatPLN(secondParentBasisAfter1371)}) | PIT ${Math.round(secondParentPitRate * 100)}%`,
         ]
       : []),
     '',
@@ -127,7 +141,7 @@ export function buildTextReport(
   }
   if (input.selectedVariants.secondParent9Weeks && result.basis.eligibleForMaternityZus) {
     const secondParentBasisDesc = input.useSeparateSecondParentBasis
-      ? `odrębna podstawa po -13,71%: ${formatPLN(secondParentBasisAfter1371)}, PIT ${Math.round(secondParentPitRate * 100)}%, łącznie ${formatPLN(secondParentTotalNet)} netto`
+      ? `odrębna podstawa po -13,71%: ${formatPLN(secondParentBasisAfter1371)}${secondParentWasCapped ? ` (po limicie 250%: ${formatPLN(secondParentMax250)})` : ''}, PIT ${Math.round(secondParentPitRate * 100)}%, łącznie ${formatPLN(secondParentTotalNet)} netto`
       : 'przy tej samej podstawie';
     lines.push(
       `- 9 tygodni dla drugiego rodzica (70%, art. 182¹ᵃ § 4 KP): ${formatPLN(result.selected.secondParentMonthlyNet30)} netto / 30 dni (${secondParentBasisDesc})`
@@ -188,7 +202,7 @@ export function buildTextReport(
     lines.push(
       formatPhaseTotalLine(
         input.useSeparateSecondParentBasis
-          ? '9 tyg. drugiego rodzica (70%, odrębna podstawa M3)'
+          ? '9 tyg. drugiego rodzica (70%, odrębna podstawa 2. rodzica)'
           : '9 tyg. drugiego rodzica (70%, art. 182¹ᵃ § 4 KP)',
         secondParent
       )
@@ -220,7 +234,7 @@ export function buildTextReport(
           '- 9 tyg. drugiego rodzica (nieprzenoszalna część): prawo niezależne — do wykorzystania do końca roku kalendarzowego, w którym dziecko kończy 6 lat (art. 182¹ᶜ § 1 KP).',
         ]
       : []),
-    `- Podstawowe dokumenty JDG do ZUS (eZUS / PUE ZUS): wniosek ZAM (zasiłek macierzyński) i ZAS-53 (L4 — zamiast wycofanego druku Z-3b), odpis skrócony aktu urodzenia / dokumenty przysposobienia, opcjonalnie ZPZ-1 (PIT-0 / 1/12 kwoty zmniejszającej)${input.l4TitleEndedBeforeEvent ? ', druk Z-10 (po ustaniu tytułu)' : ''} (art. 61b ustawy zasiłkowej, § 2–10 rozp. MRPiPS Dz.U. 2026 poz. 518).`,
+    `- Podstawowe dokumenty JDG do ZUS (eZUS / PUE ZUS): wniosek ZAM (zasiłek macierzyński) i ZAS-53 (L4 — bez wycofanego druku Z-3b), polski odpis aktu urodzenia nie jest wymagany przy wypłacie przez ZUS (ZUS pobiera dane z rejestru PESEL; wymagane wyłącznie dokumenty zagraniczne lub dokumenty przysposobienia / pieczy zastępczej), opcjonalnie ZPZ-1 (PIT-0 / 1/12 kwoty zmniejszającej)${input.l4TitleEndedBeforeEvent ? ', druk Z-10 (po ustaniu tytułu)' : ''} (art. 61b ustawy zasiłkowej, § 3 ust. 1 pkt 2 i § 13 ust. 2–4 rozp. MRPiPS Dz.U. 2026 poz. 1316).`,
     '',
     '7. PRAKTYCZNE ZASADY JDG NA ZASIŁKU I NOTY PRAWNE:',
     '- L4 w ciąży: obowiązuje zakaz pracy zarobkowej i fakturowania własnej pracy podczas zwolnienia lekarskiego (art. 17 ustawy zasiłkowej).',
@@ -235,10 +249,24 @@ export function buildTextReport(
     `- Krok 4 (Wzór podstawy): ${result.basis.caseTitle} — średnia najniższej po -13,71% (${formatPLN(result.basis.averageMinPartAfter1371)}) + udział 1/12 nadwyżek (${formatPLN(result.basis.excessProductAdded)}) = ${formatPLN(result.basis.allowanceBasis)} (pełne mies.: ${result.basis.countedFullMonths}/12).`,
     `- Krok 5 (Stawka dzienna 100%): ${formatPLN(result.basis.allowanceBasis)} / 30 = ${formatPLN(result.basis.dailyGross100)} brutto/dzień (art. 36 ust. 3 ustawy zasiłkowej).`,
     `- Krok 6 (Wymiar i stawki): ${result.durations.maternityWeeks} tyg. macierzyńskiego + ${result.durations.primaryParentalWeeks} tyg. rodzicielskiego (${result.selected.variant === 'flat815' ? '81,5%' : '100% / 70%'}).`,
-    `- Krok 7 (PIT i dopłata do 1 000 zł): stawka PIT macierzyński ${Math.round(input.pitRate * 100)}% (zaokr. do pełnych zł wg art. 63 § 1 Ordynacji podatkowej); podwyższenie do 1 000 zł netto proporcjonalnie za dni w miesiącu (zaokr. w górę do 10 gr — art. 31 ust. 3a–3f).`,
-    `- Krok 8 (Harmonogram i łączny bilans): łączna wypłata netto za główny okres ${formatPLN(result.selected.totalPrimaryNet)}${isResigned ? ` (po rezygnacji z wyrównaniem: ${formatPLN(result.resignationEqualization.effectiveTotalNetAfterResignation)} netto)` : ''}.`,
-    `- Moment 1 (ZUS ZZA / składka zdrowotna${isLowCodeOrTopUp ? ' — PRIORYTET DLA TEJ SPRAWY' : ''}): z chwilą startu macierzyńskiego złóż ZWUA i ZZA (wyłącznie zdrowotna); przy zasiłku ≤ 1 000 zł/mies. sprawdź zwolnienie z art. 82 ust. 9a u.ś.o.z. oraz raporty RSA (kod 311/319).`,
-    '- Moment 2 (ZUS DRA / RCA / RSA): wykaż przerwę w składkach społecznych od dnia porodu/przyjęcia; po ustaniu macierzyńskiego złóż ZWUA i ponowne ZUA (uwaga na powrót z Małego ZUS Plus 05 90 lub kodu 05 80 / 05 81).',
+    `- Krok 7 (PIT i dopłata do 1 000 zł): ${
+      isBlockedByDebt
+        ? 'wypłata wstrzymana z powodu zadłużenia ZUS > 1% płacy minimalnej (art. 2a) — po spłacie w ciągu 6 mies. ZUS zweryfikuje zaliczkę PIT i ewentualną dopłatę do 1 000 zł netto.'
+        : isNoSickness
+          ? 'brak prawa do zasiłku z JDG — zaliczka PIT oraz podwyższenie do 1 000 zł netto nie mają zastosowania.'
+          : `stawka PIT macierzyński ${Math.round(input.pitRate * 100)}% (zaokr. do pełnych zł wg art. 63 § 1 Ordynacji podatkowej); podwyższenie do 1 000 zł netto proporcjonalnie za dni w miesiącu (zaokr. w górę do 10 gr — art. 31 ust. 3a–3f).`
+    }`,
+    `- Krok 8 (Harmonogram, bilans i składka zdrowotna): ${
+      input.insuranceCode === '0540'
+        ? 'Ulga na start (kod 05 40, art. 18 ust. 1 Prawa przedsiębiorców) wyklucza dobrowolne chorobowe i prawo do zasiłku (0,00 zł) — opłacana jest standardowa składka zdrowotna z kodem 05 40 (brak zwolnienia z art. 82 ust. 9a i brak kodów 05 80 / 05 81).'
+        : isNoSickness
+          ? 'brak aktywnego dobrowolnego chorobowego oznacza brak prawa do zasiłku (0,00 zł), brak finansowania składek społecznych z budżetu oraz brak zwolnienia ze składki zdrowotnej z art. 82 ust. 9a (kodów 05 80 / 05 81 nie stosuje się).'
+          : isBlockedByDebt
+            ? 'wypłata zasiłku wstrzymana (0,00 zł) z powodu zadłużenia ZUS > 1% (art. 2a) — brak bieżącego prawa do zwolnienia ze składki zdrowotnej z art. 82 ust. 9a (05 80 / 05 81) do czasu spłaty zaległości i podjęcia wypłaty.'
+            : `łączna wypłata netto za główny okres ${formatPLN(result.selected.totalPrimaryNet)}${isResigned ? ' (po rezygnacji, łącznie z jednorazowym wyrównaniem do 100%)' : ''}.`
+    }`,
+    `- Moment 1 (ZUS ZZA / składka zdrowotna${isLowCodeOrTopUp ? ' — PRIORYTET DLA TEJ SPRAWY' : ''}): z chwilą startu macierzyńskiego złóż ZWUA i ZZA wyłącznie do zdrowotnej — z kodem bazowym dla miesięcy niepełnych lub wypłaty > 1 000 zł albo z kodem zwolnienia 05 80 (JDG) / 05 81 (osoba współpracująca, Załącznik nr 24 rozp. Dz.U. 2026 poz. 518) dla pełnych miesięcy z zasiłkiem ≤ 1 000 zł netto (art. 82 ust. 9a u.ś.o.z. — zdrowotna 0,00 zł w DRA/RCA).`,
+    '- Moment 2 (ZUS DRA / RCA): wykaż przerwę w składkach społecznych od dnia porodu/przyjęcia; po ustaniu macierzyńskiego złóż ZWUA i ponowne ZUA (uwaga na powrót z Małego ZUS Plus 05 90 lub kodu 05 80 / 05 81).',
     `- Moment 3 (Wniosek ZAM do 21 dni): termin na 81,5% upływa ${formatShortPolishDate(result.milestones.longApplicationDeadline)}; brak wycofanego druku Z-3b — wnioski ZAM i ZAS-53 wyłącznie elektronicznie przez eZUS (PUE ZUS).`,
     '- Moment 4 (PIT i wniosek ZPZ-1): ZUS nie stosuje 1/12 kwoty zmniejszającej z urzędu — złożenie ZPZ-1 pozwala aktywować kwotę wolną (do 300 zł/mies.) lub ulgę PIT-0 (wyłącznie dla macierzyńskiego; na L4 zawsze 12% PIT).',
     ...(showMoment5
@@ -248,7 +276,7 @@ export function buildTextReport(
       : []),
     ...(showMoment6
       ? [
-          '- Moment 6 (Zbieg tytułów, 9 tyg. 2. rodzica, rezygnacja M2): w zbiegu dopłata 1 000 zł liczona łącznie ze wszystkich tytułów (art. 31 ust. 3b–3c); 9 tyg. dla drugiego rodzica jest nieprzenoszalne (do końca roku ukończenia 6 lat); przy rezygnacji na 81,5% ZUS wyrównuje macierzyński do 100% z rozliczeniem ew. nadpłaty dopłaty 1 000 zł.',
+          '- Moment 6 (Zbieg tytułów, 9 tyg. 2. rodzica, rezygnacja z rodzicielskiego): w zbiegu dopłata 1 000 zł liczona łącznie ze wszystkich tytułów (art. 31 ust. 3b–3c); 9 tyg. dla drugiego rodzica jest nieprzenoszalne (do końca roku ukończenia 6 lat); przy rezygnacji na 81,5% ZUS wyrównuje macierzyński do 100% z rozliczeniem ew. nadpłaty dopłaty 1 000 zł.',
         ]
       : []),
     '',

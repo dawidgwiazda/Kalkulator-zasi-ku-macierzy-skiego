@@ -27,6 +27,17 @@ export function PinLockScreen({ onUnlock }: PinLockScreenProps) {
   const remainingCooldownSec = getRemainingLockoutSeconds(lockedUntilMs, nowMs);
   const isCoolingDown = remainingCooldownSec > 0;
 
+  const isFinePointerDevice = () =>
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(pointer: fine)').matches;
+
+  useEffect(() => {
+    if (isFinePointerDevice()) {
+      inputRef.current?.focus();
+    }
+  }, []);
+
   useEffect(() => {
     if (!isCoolingDown) return undefined;
     const timer = window.setInterval(() => {
@@ -35,7 +46,9 @@ export function PinLockScreen({ onUnlock }: PinLockScreenProps) {
       if (lockedUntilMs !== null && current >= lockedUntilMs) {
         setLockedUntilMs(null);
         setErrorMessage(null);
-        inputRef.current?.focus();
+        if (isFinePointerDevice()) {
+          inputRef.current?.focus();
+        }
       }
     }, 250);
     return () => window.clearInterval(timer);
@@ -77,7 +90,9 @@ export function PinLockScreen({ onUnlock }: PinLockScreenProps) {
         `Nieprawidłowy kod PIN. Spróbuj ponownie (pozostało prób: ${remainingTries}).`
       );
     }
-    inputRef.current?.focus();
+    if (isFinePointerDevice()) {
+      inputRef.current?.focus();
+    }
   };
 
   const handlePinChange = (nextRawValue: string) => {
@@ -107,7 +122,9 @@ export function PinLockScreen({ onUnlock }: PinLockScreenProps) {
     if (isCoolingDown) return;
     setPin('');
     setErrorMessage(null);
-    inputRef.current?.focus();
+    if (isFinePointerDevice()) {
+      inputRef.current?.focus();
+    }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -170,7 +187,6 @@ export function PinLockScreen({ onUnlock }: PinLockScreenProps) {
                 pattern="[0-9]*"
                 autoComplete="off"
                 maxLength={PIN_LENGTH}
-                autoFocus
                 disabled={isCoolingDown}
                 value={pin}
                 onChange={(e) => handlePinChange(e.target.value)}
@@ -180,7 +196,7 @@ export function PinLockScreen({ onUnlock }: PinLockScreenProps) {
               />
               <div
                 aria-hidden="true"
-                className="grid grid-cols-4 gap-3"
+                className="grid grid-cols-4 gap-3 peer-focus-visible:ring-2 peer-focus-visible:ring-[#0141E4] peer-focus-visible:ring-offset-2"
               >
                 {Array.from({ length: PIN_LENGTH }).map((_, index) => {
                   const isFilled = index < pin.length;

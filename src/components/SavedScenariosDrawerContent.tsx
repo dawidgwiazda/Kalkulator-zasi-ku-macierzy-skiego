@@ -101,7 +101,7 @@ export const SavedScenariosDrawerContent: React.FC<SavedScenariosDrawerContentPr
           value={saveName}
           onChange={(e) => onChangeSaveName(e.target.value)}
           placeholder="np. Pełny ZUS 0510 — podstawa 6000 zł"
-          className="min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3 text-sm text-[#1F242E] focus:border-[#0141E4] focus:outline-none"
+          className="min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3 text-base text-[#1F242E] focus:border-[#0141E4] focus:outline-none sm:text-sm"
         />
         <button
           type="submit"
@@ -193,7 +193,11 @@ export const SavedScenariosDrawerContent: React.FC<SavedScenariosDrawerContentPr
           savedScenarios.map((item) => (
             <div
               key={item.id}
-              className="flex items-center justify-between gap-3 border border-[#E1E6EF] bg-white p-3.5"
+              className={`flex gap-3 border border-[#E1E6EF] bg-white p-3.5 ${
+                pendingDeleteId === item.id
+                  ? 'flex-col sm:flex-row sm:items-center sm:justify-between'
+                  : 'items-center justify-between'
+              }`}
             >
               <button
                 type="button"
@@ -220,12 +224,12 @@ export const SavedScenariosDrawerContent: React.FC<SavedScenariosDrawerContentPr
                 </span>
               </button>
 
-              <div className="flex shrink-0 items-center gap-1.5">
+              <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                 {pendingDeleteId === item.id ? (
                   <div
                     role="group"
                     aria-label={`Potwierdzenie usunięcia wariantu ${item.label}`}
-                    className="flex items-center gap-1.5"
+                    className="flex flex-wrap items-center gap-1.5"
                   >
                     <span className="text-xs font-medium text-red-700">Usunąć?</span>
                     <button

@@ -36,7 +36,7 @@ export const LeaveTaxDrawerContent: React.FC<LeaveTaxDrawerContentProps> = ({
           aria-label="Podstawa prawa do urlopu"
           value={input.leaveBasisType}
           onChange={(e) => onUpdate({ leaveBasisType: e.target.value as LeaveBasisType })}
-          className="min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3 text-xs text-[#1F242E] focus:border-[#0141E4] focus:outline-none"
+          className="min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3 text-base text-[#1F242E] focus:border-[#0141E4] focus:outline-none sm:text-xs"
         >
           <option value="birth">Urodzenie dziecka (pkt 108, 129)</option>
           <option value="adoption_foster">

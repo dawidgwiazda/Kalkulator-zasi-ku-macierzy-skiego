@@ -18,6 +18,7 @@ import {
   formatDrawerExceptionLabel,
 } from './drawerExceptionCounts';
 import { EXAMPLE_SCENARIO_PRESETS } from './exampleScenarios';
+import { FIELD_HELP_CONTENT } from './fieldHelpContent';
 
 function withInput(patch: Partial<SurveyCalculatorInput>): SurveyCalculatorInput {
   return {
@@ -1093,3 +1094,386 @@ test('Proces 3: nowe ostrzeżenia miękkie z podstawami prawnymi oraz brak fałs
   }
 });
 
+test('Hotfix QA #3: luka lub niepełne pokrycie w contributionPeriods generuje miękkie ostrzeżenie', () => {
+  const base = createDefaultSurveyInput();
+  const res = validateSurveyInputDetailed({
+    ...base,
+    jdgStartDate: '2024-01-01',
+    sicknessStartDate: '2024-01-01',
+    expectedBirthDate: '2026-10-15',
+    plannedL4Date: '',
+    contributionPeriods: [
+      {
+        id: 'p1',
+        fromMonth: '2025-10',
+        toMonth: '2026-02',
+        code: '0510',
+        hasSickness: true,
+        baseAmount: 5652,
+        minStatutoryBase: 5652,
+      },
+      {
+        id: 'p2',
+        fromMonth: '2026-04',
+        toMonth: '2026-09',
+        code: '0510',
+        hasSickness: true,
+        baseAmount: 6000,
+        minStatutoryBase: 5652,
+      },
+    ],
+  });
+
+  assert.equal(res.isValid, true);
+  const gapWarnings = res.warnings.filter((w) => w.id === 'contribution-periods-incomplete-or-gap');
+  assert.equal(gapWarnings.length, 1, 'Ostrzeżenie contribution-periods-incomplete-or-gap powinno wystąpić dokładnie raz');
+  const gapWarn = gapWarnings[0];
+  assert.ok(gapWarn, 'Oczekiwano ostrzeżenia contribution-periods-incomplete-or-gap');
+  assert.equal(gapWarn?.step, 2);
+  assert.equal(gapWarn?.drawer, 'months');
+  assert.equal(gapWarn?.fieldId, 'contribution-periods-section');
+  assert.match(gapWarn?.message ?? '', /2026-03/);
+  assert.match(gapWarn?.legalBasis ?? '', /art\. 48 ust\. 1/);
+});
+
+test('Hotfix QA #4: ręczna luka w środku monthlyBases przy gapType === none generuje miękkie ostrzeżenie', () => {
+  const base = createDefaultSurveyInput();
+  const withMiddleGap = base.monthlyBases.map((m, idx) =>
+    idx === 5 ? { ...m, hasSickness: false } : m
+  );
+  const missingMonthKey = base.monthlyBases[5]?.monthKey ?? '';
+
+  const res = validateSurveyInputDetailed({
+    ...base,
+    gapType: 'none',
+    monthlyBases: withMiddleGap,
+  });
+
+  assert.equal(res.isValid, true);
+  const middleGapWarn = res.warnings.find(
+    (w) => w.id === 'monthly-bases-middle-gap-without-gap-type'
+  );
+  assert.ok(middleGapWarn, 'Oczekiwano ostrzeżenia monthly-bases-middle-gap-without-gap-type');
+  assert.equal(middleGapWarn?.step, 2);
+  assert.equal(middleGapWarn?.drawer, 'specialCases');
+  assert.equal(middleGapWarn?.fieldId, 'gap-type-select');
+  assert.ok(middleGapWarn?.message.includes(missingMonthKey));
+  assert.match(middleGapWarn?.legalBasis ?? '', /art\. 4 ust\. 1 pkt 2/);
+  assert.match(middleGapWarn?.legalBasis ?? '', /art\. 48a ust\. 4/);
+});
+
+test('Hotfix QA #5 i #17b: poprawne cele skoku (step/drawer/fieldId) dla l4-with-adoption, rezygnacji i 0/12', () => {
+  const base = createDefaultSurveyInput();
+
+  const adoptionL4 = validateSurveyInputDetailed({
+    ...base,
+    leaveBasisType: 'adoption_foster',
+    plannedL4Date: '2026-08-01',
+    selectedVariants: {
+      ...base.selectedVariants,
+      flat815: false,
+      split100_70: true,
+      secondParent9Weeks: true,
+    },
+    activeVariant: 'split100_70',
+    resignFullParental: true,
+  });
+
+  const l4AdoptionWarn = adoptionL4.warnings.find((w) => w.id === 'l4-with-adoption');
+  assert.equal(l4AdoptionWarn?.step, 1);
+  assert.equal(l4AdoptionWarn?.fieldId, 'planned-l4-date');
+
+  const resignNoFlatWarn = adoptionL4.warnings.find(
+    (w) => w.id === 'resign-parental-without-flat815'
+  );
+  assert.equal(resignNoFlatWarn?.step, 3);
+  assert.equal(resignNoFlatWarn?.drawer, undefined);
+  assert.equal(resignNoFlatWarn?.fieldId, 'variant-selection-group');
+
+  const resignSecondParentWarn = adoptionL4.warnings.find(
+    (w) => w.id === 'resign-parental-with-second-parent'
+  );
+  assert.equal(resignSecondParentWarn?.step, 3);
+  assert.equal(resignSecondParentWarn?.drawer, undefined);
+  assert.equal(resignSecondParentWarn?.fieldId, 'variant-selection-group');
+
+  const zeroMonths = validateSurveyInputDetailed({
+    ...base,
+    monthlyBases: base.monthlyBases.map((m) => ({ ...m, hasSickness: false })),
+  });
+  const zeroMonthsIssue = zeroMonths.issues.find(
+    (i) => i.id === 'all-months-unchecked-with-long-tenure'
+  );
+  assert.equal(zeroMonthsIssue?.step, 2);
+  assert.equal(zeroMonthsIssue?.drawer, 'months');
+  assert.equal(zeroMonthsIssue?.fieldId, 'bulk-base-amount');
+});
+
+test('Hotfix QA #2, #6, #7, #15: buildTextReport — brak RSA 311/319, poz. 1316 (PESEL), limit 250% 2. rodzica, okno od L4 i brak M2/M3', () => {
+  const base = createDefaultSurveyInput();
+  const input: SurveyCalculatorInput = {
+    ...base,
+    jdgStartDate: '2024-01-01',
+    sicknessStartDate: '2024-01-01',
+    plannedL4Date: '2026-07-01',
+    expectedBirthDate: '2026-10-15',
+    selectedVariants: {
+      ...base.selectedVariants,
+      secondParent9Weeks: true,
+    },
+    useSeparateSecondParentBasis: true,
+    secondParentMonthlyBase: 50000,
+    secondParentPitRate: 0.12,
+    resignFullParental: true,
+    monthlyBases: generateLast12Months('2026-07-01', {
+      hasVoluntarySickness: true,
+      sicknessStartDate: '2024-01-01',
+      insuranceCode: '0510',
+    }),
+  };
+
+  const result = calculateMaternityBenefit(input);
+  const report = buildTextReport(input, result);
+
+  // Brak raportów RSA (kod 311/319) pracodawcy i brak wewnętrznych etykiet M2/M3
+  assert.doesNotMatch(report, /RSA\s*\(kod 311\/319\)|RSA\s*311\/319|ZUS DRA \/ RCA \/ RSA/);
+  assert.doesNotMatch(report, /\bM2\b|\bM3\b/);
+
+  // Podstawa prawna dokumentów: § 3 ust. 1 pkt 2 i § 13 ust. 2–4 rozp. Dz.U. 2026 poz. 1316 (PESEL)
+  assert.match(report, /Dz\.U\. 2026 poz\. 1316/);
+  assert.match(report, /§ 13 ust\. 2–4/);
+  assert.match(report, /PESEL/);
+
+  // Limit 250% dla podstawy 2. rodzica (50 000 zł musi zostać przycięte — nie wolno pokazać 43 145,00 zł)
+  assert.doesNotMatch(report, /43[\s\u00A0]145,00/);
+  assert.match(report, /ograniczono do limitu 250%/);
+
+  // Okno 12 mies. w Kroku 1 raportu spójne z eventReferenceDate (czyli od L4 2026-07-01 -> 2025-07 – 2026-06)
+  const expectedWindow = getWindowMonthBounds(result.milestones.eventReferenceDate);
+  assert.ok(
+    report.includes(`${expectedWindow.windowStart} – ${expectedWindow.windowEnd}`),
+    `Raport powinien zawierać okno ${expectedWindow.windowStart} – ${expectedWindow.windowEnd}`
+  );
+
+  // Chronione frazy testowe
+  assert.match(report, /kwoty świadczenia rodzicielskiego/);
+  assert.match(report, /nie opłaca się składek społecznych/);
+  assert.match(report, /Uzupełniający urlop macierzyński/);
+
+  // Sprawdzenie spójności Kroku 7 i 8 dla Ulgi na start (0540) i zadłużenia ZUS > 1%
+  const ulgaInput: SurveyCalculatorInput = {
+    ...base,
+    insuranceCode: '0540',
+    hasVoluntarySickness: false,
+  };
+  const ulgaReport = buildTextReport(ulgaInput, calculateMaternityBenefit(ulgaInput));
+  assert.match(ulgaReport, /Ulga na start \(kod 05 40/);
+  assert.match(ulgaReport, /brak kodów 05 80 \/ 05 81/);
+
+  const debtInput: SurveyCalculatorInput = {
+    ...base,
+    hasZusDebtOver1Percent: true,
+  };
+  const debtReport = buildTextReport(debtInput, calculateMaternityBenefit(debtInput));
+  assert.match(debtReport, /wypłata wstrzymana z powodu zadłużenia ZUS > 1%/);
+});
+
+test('Hotfix QA #1 i #8: fieldHelpContent zawiera poprawioną kwotę 2027 (6 019,80 zł), opis blokady zadłużenia oraz ZPZ-1', () => {
+  assert.match(FIELD_HELP_CONTENT.quickMonthlyBase.whatToEnter, /6 019,80 zł w 2027 r\./);
+  assert.doesNotMatch(FIELD_HELP_CONTENT.quickMonthlyBase.whatToEnter, /5 941,80 zł/);
+  assert.match(FIELD_HELP_CONTENT.zusDebt.howItAffects, /0,00 zł/);
+  assert.match(FIELD_HELP_CONTENT.pitAndTopUp.howItAffects, /bez pomniejszenia o 1\/12/);
+  assert.match(FIELD_HELP_CONTENT.pitAndTopUp.zusRule, /ZPZ-1/);
+
+  for (const [key, entry] of Object.entries(FIELD_HELP_CONTENT)) {
+    const joined = `${entry.title} ${entry.whatToEnter} ${entry.howItAffects} ${entry.zusRule} ${entry.pdfRef}`;
+    assert.doesNotMatch(
+      joined,
+      /20\.11\.2026|poz\.\s*(1803|1804|503)|1\.000\s*zł|brak PIT-2/,
+      `Zakazana fraza w FIELD_HELP_CONTENT.${key}`
+    );
+  }
+});
+
+
+test('Hotfix QA #6: wszystkie presety i scenariusze Golden Master #1–#10 przechodzą walidację (isValid: true)', () => {
+  const buildGm = (mutator: (i: SurveyCalculatorInput) => void): SurveyCalculatorInput => {
+    const i = createDefaultSurveyInput();
+    mutator(i);
+    return i;
+  };
+
+  for (const preset of EXAMPLE_SCENARIO_PRESETS) {
+    const validation = validateSurveyInputDetailed(preset.buildInput());
+    assert.equal(
+      validation.isValid,
+      true,
+      `Preset ${preset.id} powinien mieć isValid: true (issues: ${validation.issues.map((x) => x.id).join(', ')})`
+    );
+  }
+
+  const gmInputs: Array<{ name: string; input: SurveyCalculatorInput }> = [
+    {
+      name: 'GM #1 (UoP -> JDG ≤ 30 dni)',
+      input: buildGm((i) => {
+        i.jdgStartDate = '2026-04-01';
+        i.sicknessStartDate = '2026-04-01';
+        i.hasPriorTitleContinuity = true;
+        i.priorTitleFullMonths = 8;
+        i.expectedBirthDate = '2026-09-15';
+        i.plannedL4Date = '2026-07-10';
+        i.currentMonthDeclaredBase = 12000;
+        i.contributionPeriods = [
+          { id: 'c1', fromMonth: '2026-04', toMonth: '2026-06', code: '0510', hasSickness: true, baseAmount: 12000, minStatutoryBase: 5652 },
+        ];
+        i.monthlyBases = generateLast12Months('2026-07-10', { hasVoluntarySickness: true, sicknessStartDate: i.sicknessStartDate, insuranceCode: '0510', periods: i.contributionPeriods });
+      }),
+    },
+    {
+      name: 'GM #2 (0570 + zbieg 100 zł)',
+      input: buildGm((i) => {
+        i.jdgStartDate = '2025-01-01';
+        i.sicknessStartDate = '2025-01-01';
+        i.insuranceCode = '0570';
+        i.expectedBirthDate = '2026-08-15';
+        i.plannedL4Date = '';
+        i.selectedVariants.l4Pregnancy = false;
+        i.otherTitleMonthlyMaternityNet = 100;
+        i.contributionPeriods = [
+          { id: 'c2a', fromMonth: '2025-01', toMonth: '2025-12', code: '0570', hasSickness: true, baseAmount: 1399.8, minStatutoryBase: 1399.8 },
+          { id: 'c2b', fromMonth: '2026-01', toMonth: '2026-07', code: '0570', hasSickness: true, baseAmount: 1441.8, minStatutoryBase: 1441.8 },
+        ];
+        i.monthlyBases = generateLast12Months('2026-08-15', { hasVoluntarySickness: true, sicknessStartDate: i.sicknessStartDate, insuranceCode: '0570', periods: i.contributionPeriods });
+      }),
+    },
+    {
+      name: 'GM #3 (4 mies. + L4 w wyczekiwaniu)',
+      input: buildGm((i) => {
+        i.jdgStartDate = '2026-03-01';
+        i.sicknessStartDate = '2026-03-01';
+        i.expectedBirthDate = '2026-07-20';
+        i.plannedL4Date = '2026-05-15';
+        i.gapBetweenL4AndBirth = 'month_or_more';
+        i.currentMonthDeclaredBase = 10000;
+        i.contributionPeriods = [
+          { id: 'c3', fromMonth: '2026-03', toMonth: '2026-06', code: '0510', hasSickness: true, baseAmount: 10000, minStatutoryBase: 5652 },
+        ];
+        i.monthlyBases = generateLast12Months('2026-07-20', { hasVoluntarySickness: true, sicknessStartDate: i.sicknessStartDate, insuranceCode: '0510', periods: i.contributionPeriods });
+      }),
+    },
+    {
+      name: 'GM #4 (0510 12 mies. 8 500 zł)',
+      input: buildGm((i) => {
+        i.jdgStartDate = '2024-01-01';
+        i.sicknessStartDate = '2024-01-01';
+        i.expectedBirthDate = '2026-11-10';
+        i.plannedL4Date = '';
+        i.selectedVariants.l4Pregnancy = false;
+        i.activeVariant = 'split100_70';
+        i.contributionPeriods = [
+          { id: 'c4', fromMonth: '2025-11', toMonth: '2026-10', code: '0510', hasSickness: true, baseAmount: 8500, minStatutoryBase: 5652 },
+        ];
+        i.monthlyBases = generateLast12Months('2026-11-10', { hasVoluntarySickness: true, sicknessStartDate: i.sicknessStartDate, insuranceCode: '0510', periods: i.contributionPeriods });
+      }),
+    },
+    {
+      name: 'GM #5 (L4 z ciągłością podstawy)',
+      input: buildGm((i) => {
+        i.jdgStartDate = '2024-06-01';
+        i.sicknessStartDate = '2025-01-01';
+        i.expectedBirthDate = '2026-10-15';
+        i.plannedL4Date = '2026-08-01';
+        i.gapBetweenL4AndBirth = 'none_or_under_month';
+      }),
+    },
+    {
+      name: 'GM #6 (przerwa > 30 dni + pkt 373)',
+      input: buildGm((i) => {
+        i.jdgStartDate = '2024-01-01';
+        i.sicknessStartDate = '2025-09-01';
+        i.gapType = 'over_30_or_title_ended';
+        i.gapBetweenL4AndBirth = 'sickness_gap_pkt373';
+        i.expectedBirthDate = '2026-10-15';
+        i.plannedL4Date = '2026-07-01';
+        i.contributionPeriods = [
+          { id: 'c6a', fromMonth: '2025-09', toMonth: '2025-12', code: '0510', hasSickness: true, baseAmount: 6500, minStatutoryBase: 5203.8 },
+          { id: 'c6b', fromMonth: '2026-01', toMonth: '2026-09', code: '0510', hasSickness: true, baseAmount: 7200, minStatutoryBase: 5652 },
+        ];
+        i.monthlyBases = generateLast12Months('2026-10-15', { hasVoluntarySickness: true, sicknessStartDate: i.sicknessStartDate, insuranceCode: '0510', periods: i.contributionPeriods });
+      }),
+    },
+    {
+      name: 'GM #7 (PIT 32% / 0%)',
+      input: buildGm((i) => {
+        i.jdgStartDate = '2024-01-01';
+        i.sicknessStartDate = '2024-01-01';
+        i.expectedBirthDate = '2026-09-01';
+        i.plannedL4Date = '2026-07-01';
+        i.pitRate = 0;
+        i.contributionPeriods = [
+          { id: 'c7', fromMonth: '2025-07', toMonth: '2026-06', code: '0510', hasSickness: true, baseAmount: 12000, minStatutoryBase: 5652 },
+        ];
+        i.monthlyBases = generateLast12Months('2026-07-01', { hasVoluntarySickness: true, sicknessStartDate: i.sicknessStartDate, insuranceCode: '0510', periods: i.contributionPeriods });
+      }),
+    },
+    {
+      name: 'GM #8 (Mały ZUS Plus 0590 -> 0510)',
+      input: buildGm((i) => {
+        i.jdgStartDate = '2024-01-01';
+        i.sicknessStartDate = '2025-10-01';
+        i.insuranceCode = '0590';
+        i.individualMinBase0590 = 2600;
+        i.expectedBirthDate = '2026-08-20';
+        i.plannedL4Date = '';
+        i.selectedVariants.l4Pregnancy = false;
+        i.contributionPeriods = [
+          { id: 'c8a', fromMonth: '2025-10', toMonth: '2025-12', code: '0590', hasSickness: true, baseAmount: 4000, minStatutoryBase: 2600 },
+          { id: 'c8b', fromMonth: '2026-01', toMonth: '2026-07', code: '0510', hasSickness: true, baseAmount: 5652, minStatutoryBase: 5652 },
+        ];
+        i.monthlyBases = generateLast12Months('2026-08-20', { hasVoluntarySickness: true, sicknessStartDate: i.sicknessStartDate, insuranceCode: '0590', individualMinBase0590: 2600, periods: i.contributionPeriods });
+      }),
+    },
+    {
+      name: 'GM #9 (bliźnięta, 4 tyg. przed porodem, 9 tyg. 2. rodzica)',
+      input: buildGm((i) => {
+        i.jdgStartDate = '2024-01-01';
+        i.sicknessStartDate = '2024-01-01';
+        i.childrenCount = 2;
+        i.maternityWeeksBeforeBirth = 4;
+        i.selectedVariants.secondParent9Weeks = true;
+        i.selectedVariants.l4Pregnancy = false;
+        i.plannedL4Date = '';
+        i.expectedBirthDate = '2026-10-20';
+        i.contributionPeriods = [
+          { id: 'c9', fromMonth: '2025-09', toMonth: '2026-08', code: '0510', hasSickness: true, baseAmount: 7500, minStatutoryBase: 5652 },
+        ];
+        i.monthlyBases = generateLast12Months('2026-09-22', { hasVoluntarySickness: true, sicknessStartDate: i.sicknessStartDate, insuranceCode: '0510', periods: i.contributionPeriods });
+      }),
+    },
+    {
+      name: 'GM #10 (start 2. dnia + miesiąc < 1/2)',
+      input: buildGm((i) => {
+        i.jdgStartDate = '2026-01-02';
+        i.sicknessStartDate = '2026-01-02';
+        i.expectedBirthDate = '2026-09-10';
+        i.plannedL4Date = '';
+        i.selectedVariants.l4Pregnancy = false;
+        i.contributionPeriods = [
+          { id: 'c10', fromMonth: '2026-01', toMonth: '2026-08', code: '0510', hasSickness: true, baseAmount: 9000, minStatutoryBase: 5652 },
+        ];
+        i.monthlyBases = generateLast12Months('2026-09-10', { hasVoluntarySickness: true, sicknessStartDate: i.sicknessStartDate, insuranceCode: '0510', periods: i.contributionPeriods }).map(
+          (entry) => (entry.monthKey === '2026-05' ? { ...entry, monthStatus: 'excluded_half' as const } : entry)
+        );
+      }),
+    },
+  ];
+
+  for (const gm of gmInputs) {
+    const validation = validateSurveyInputDetailed(gm.input);
+    assert.equal(
+      validation.isValid,
+      true,
+      `${gm.name} powinien przejść walidację (issues: ${validation.issues.map((x) => x.id).join(', ')})`
+    );
+  }
+});

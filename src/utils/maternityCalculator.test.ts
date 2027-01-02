@@ -2327,3 +2327,18 @@ test('M1.4: roczny limit 85 528 zł (0% PIT) matki wyłącza 9 tyg. drugiego rod
     'Brutto matki z miesiąca przejściowego (z 2. rodzicem) musi pozostać wliczone do jej rocznego limitu 85 528 zł'
   );
 });
+
+test('BUG-04: niepoprawna podstawa baseAmount: NaN jest bezpiecznie normalizowana do 0 i nie propaguje NaN do wyniku', () => {
+  const input = createDefaultSurveyInput();
+  input.monthlyBases = input.monthlyBases.map((m, idx) =>
+    idx === 0 ? { ...m, baseAmount: Number.NaN } : m
+  );
+
+  const result = calculateMaternityBenefit(input);
+  assert.equal(Number.isFinite(result.basis.allowanceBasis), true);
+  assert.equal(Number.isFinite(result.basis.dailyGross100), true);
+  assert.equal(Number.isFinite(result.selected.totalPrimaryNet), true);
+  assert.equal(Number.isFinite(result.selected.phase1MonthlyNet30), true);
+  assert.ok(result.selected.schedule.every((row) => Number.isFinite(row.net)));
+});
+

@@ -64,7 +64,10 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
     const covered = entries.find((item) => item.hasSickness);
     return covered ? String(covered.baseAmount) : String(getReferenceBasesForYear(defaultYear).full60);
   });
-  const [periodsFeedback, setPeriodsFeedback] = useState<string | null>(null);
+  const [periodsFeedback, setPeriodsFeedback] = useState<{
+    text: string;
+    tone: 'info' | 'warning';
+  } | null>(null);
 
   const coveredCount = useMemo(
     () => entries.filter((item) => item.hasSickness).length,
@@ -320,7 +323,7 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
       return updated;
     });
     onChangePeriods(next);
-    setPeriodsFeedback(clampedMessage);
+    setPeriodsFeedback(clampedMessage ? { text: clampedMessage, tone: 'warning' } : null);
   };
 
   const handleRemovePeriod = (id: string) => {
@@ -339,7 +342,40 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
       periods: contributionPeriods,
     });
     onChangeEntries(regenerated);
-    setPeriodsFeedback('Zastosowano okresy składek do tabeli 12 miesięcy.');
+
+    const sicknessStartMonth =
+      hasVoluntarySickness && sicknessStartDate.trim().length >= 7
+        ? sicknessStartDate.trim().slice(0, 7)
+        : '';
+    const uncoveredMonths = regenerated.filter(
+      (entry) =>
+        entry.hasSickness &&
+        (!sicknessStartMonth || entry.monthKey >= sicknessStartMonth) &&
+        !contributionPeriods.some(
+          (p) =>
+            p.fromMonth &&
+            p.toMonth &&
+            p.fromMonth <= entry.monthKey &&
+            entry.monthKey <= p.toMonth
+        )
+    );
+
+    if (uncoveredMonths.length > 0) {
+      const missingKeys = uncoveredMonths.map((entry) => entry.monthKey);
+      const formattedMissing =
+        missingKeys.length <= 5
+          ? missingKeys.join(', ')
+          : `${missingKeys.slice(0, 3).join(', ')} … ${missingKeys[missingKeys.length - 1]} (${missingKeys.length} mies.)`;
+      setPeriodsFeedback({
+        text: `Zastosowano okresy do tabeli 12 miesięcy. Uwaga: niepokryte miesiące (${formattedMissing}) wypełniono domyślną najniższą podstawą dla aktualnego kodu — sprawdź je w tabeli poniżej.`,
+        tone: 'warning',
+      });
+    } else {
+      setPeriodsFeedback({
+        text: 'Zastosowano okresy składek do tabeli 12 miesięcy.',
+        tone: 'info',
+      });
+    }
   };
 
   return (
@@ -452,13 +488,19 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-[#69727D]">Kod ZUS</label>
+                  <label
+                    htmlFor={`period-code-${period.id}`}
+                    className="block text-xs font-medium text-[#69727D]"
+                  >
+                    Kod ZUS
+                  </label>
                   <select
+                    id={`period-code-${period.id}`}
                     value={period.code}
                     onChange={(e) =>
                       handleUpdatePeriod(period.id, { code: e.target.value as InsuranceCode })
                     }
-                    className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-2 text-sm text-[#1F242E] focus:border-[#0141E4] focus:outline-none"
+                    className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-2 text-base text-[#1F242E] focus:border-[#0141E4] focus:outline-none sm:text-sm"
                   >
                     {INSURANCE_CODES.map((code) => (
                       <option key={code} value={code}>
@@ -468,8 +510,14 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
                   </select>
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-[#69727D]">Podstawa (zł)</label>
+                  <label
+                    htmlFor={`period-base-${period.id}`}
+                    className="block text-xs font-medium text-[#69727D]"
+                  >
+                    Podstawa (zł)
+                  </label>
                   <input
+                    id={`period-base-${period.id}`}
                     type="number"
                     inputMode="decimal"
                     min={0}
@@ -534,10 +582,19 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
               >
                 Zastosuj okresy do 12 miesięcy
               </button>
-              {periodsFeedback && (
-                <p className="text-xs font-medium text-[#0141E4]">{periodsFeedback}</p>
+              {periodsFeedback && periodsFeedback.tone === 'info' && (
+                <p className="text-xs font-medium text-[#0141E4]">{periodsFeedback.text}</p>
               )}
             </div>
+            {periodsFeedback && periodsFeedback.tone === 'warning' && (
+              <div
+                role="status"
+                className="flex items-start gap-2 border border-amber-300 bg-amber-50 p-3 text-xs leading-relaxed text-amber-950"
+              >
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+                <span>{periodsFeedback.text}</span>
+              </div>
+            )}
           </div>
         )}
       </section>
@@ -776,7 +833,7 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
                       onChange={(e) =>
                         handleEntryUpdate(idx, { monthStatus: e.target.value as MonthStatus })
                       }
-                      className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-2.5 text-xs text-[#1F242E] focus:border-[#0141E4] focus:outline-none"
+                      className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-2.5 text-base text-[#1F242E] focus:border-[#0141E4] focus:outline-none sm:text-xs"
                     >
                       <option value="full">Pełny kalendarzowy (od 1. dnia)</option>
                       <option value="partial">Niepełny kalendarzowy (pkt 353)</option>

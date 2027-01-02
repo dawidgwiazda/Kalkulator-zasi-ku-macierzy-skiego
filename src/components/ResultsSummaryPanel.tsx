@@ -88,6 +88,8 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
     resignationEqualization,
   } = result;
   const activeShortLabel = selected.variant === 'flat815' ? '81,5%' : '100% + 70%';
+  const isResigned = resignationEqualization.enabled;
+  const noSicknessInsurance = !basis.eligibleForMaternityZus && !basis.blockedByDebt;
   const drawerCounts = countActiveDrawerExceptions(input);
   const caseReference = personalization?.caseReference ?? '';
   const preparerName = personalization?.preparerName ?? '';
@@ -341,7 +343,7 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
                   value={caseReference}
                   onChange={(e) => onChangeCaseReference?.(e.target.value)}
                   placeholder="np. Anna Kowalska · sprawa 04/2026"
-                  className="mt-1.5 min-h-[40px] w-full border border-[#E1E6EF] bg-white px-3 text-xs text-[#1F242E] focus:border-[#0141E4] focus:outline-none"
+                  className="mt-1.5 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3 text-base text-[#1F242E] focus:border-[#0141E4] focus:outline-none sm:min-h-[40px] sm:text-xs"
                 />
                 <p className="mt-1 text-[11px] text-[#525B66]">
                   Zapisywane w wariancie; zerowane automatycznie przy resecie lub wczytaniu przykładu.
@@ -362,7 +364,7 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
                   value={preparerName}
                   onChange={(e) => onChangePreparerName?.(e.target.value)}
                   placeholder="np. Biuro Rachunkowe ABC"
-                  className="mt-1.5 min-h-[40px] w-full border border-[#E1E6EF] bg-white px-3 text-xs text-[#1F242E] focus:border-[#0141E4] focus:outline-none"
+                  className="mt-1.5 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3 text-base text-[#1F242E] focus:border-[#0141E4] focus:outline-none sm:min-h-[40px] sm:text-xs"
                 />
                 <p className="mt-1 text-[11px] text-[#525B66]">
                   Zapamiętywane w przeglądarce między sesjami — nie znika przy resecie formularza.
@@ -374,32 +376,34 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
       )}
 
       {/* Wyeksponowany termin 21 dni na wniosek o stawkę 81,5% */}
-      <section
-        data-testid="deadline-21-highlight"
-        className="flex flex-wrap items-center justify-between gap-3 border border-[#0141E4]/30 border-l-4 border-l-[#0141E4] bg-white px-4 py-3 text-xs"
-      >
-        <div className="flex items-start gap-2.5">
-          <CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-[#0141E4]" aria-hidden="true" />
-          <p className="leading-relaxed text-[#1F242E]">
-            <strong className="font-display font-semibold text-[#1C244B]">
-              Kluczowy termin na wniosek o 81,5% (21 dni po porodzie/przyjęciu):
-            </strong>{' '}
-            <span className="font-mono font-semibold text-[#0141E4]">
-              do {formatPolishDate(milestones.longApplicationDeadline)}
-            </span>{' '}
-            <span className="text-[#525B66]">
-              — po przekroczeniu terminu ZUS stosuje wariant 100% + 70% (pkt 171).
-            </span>
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => onOpenDrawer('documents')}
-          className="no-print shrink-0 text-xs font-medium text-[#0141E4] underline-offset-2 hover:underline"
+      {!noSicknessInsurance && (
+        <section
+          data-testid="deadline-21-highlight"
+          className="flex flex-wrap items-center justify-between gap-3 border border-[#0141E4]/30 border-l-4 border-l-[#0141E4] bg-white px-4 py-3 text-xs"
         >
-          Zobacz wszystkie terminy
-        </button>
-      </section>
+          <div className="flex items-start gap-2.5">
+            <CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-[#0141E4]" aria-hidden="true" />
+            <p className="leading-relaxed text-[#1F242E]">
+              <strong className="font-display font-semibold text-[#1C244B]">
+                Kluczowy termin na wniosek o 81,5% (21 dni po porodzie/przyjęciu):
+              </strong>{' '}
+              <span className="font-mono font-semibold text-[#0141E4]">
+                do {formatPolishDate(milestones.longApplicationDeadline)}
+              </span>{' '}
+              <span className="text-[#525B66]">
+                — po przekroczeniu terminu ZUS stosuje wariant 100% + 70% (pkt 171).
+              </span>
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onOpenDrawer('documents')}
+            className="no-print inline-flex min-h-[44px] shrink-0 items-center text-xs font-medium text-[#0141E4] underline-offset-2 hover:underline sm:min-h-[36px]"
+          >
+            Zobacz wszystkie terminy
+          </button>
+        </section>
+      )}
 
       {/* 3 główne odnośniki do okien bocznych */}
       <section className="no-print grid grid-cols-1 gap-3 md:grid-cols-3">
@@ -1020,25 +1024,42 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
           </div>
 
           <div className="border border-[#E1E6EF] bg-[#F3F5F8] p-3.5">
-            <p className="text-xs text-[#525B66]">Termin na wniosek o 81,5% (21 dni)</p>
-            <p className="mt-1 font-mono text-xs font-semibold text-[#0141E4]">
-              do {formatPolishDate(milestones.longApplicationDeadline)}
+            {noSicknessInsurance ? (
+              <>
+                <p className="text-xs text-[#525B66]">Prawo do zasiłku z JDG</p>
+                <p className="mt-1 font-mono text-xs font-semibold text-[#525B66]">
+                  Brak (brak dobrowolnego chorobowego)
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="text-xs text-[#525B66]">Termin na wniosek o 81,5% (21 dni)</p>
+                <p className="mt-1 font-mono text-xs font-semibold text-[#0141E4]">
+                  do {formatPolishDate(milestones.longApplicationDeadline)}
+                </p>
+              </>
+            )}
+          </div>
+
+          <div className="border border-[#E1E6EF] bg-[#F3F5F8] p-3.5">
+            <p className="text-xs text-[#525B66]">
+              {isResigned
+                ? 'Urlop rodzicielski — rezygnacja (0 tyg.)'
+                : `Urlop rodzicielski (${durations.primaryParentalWeeks} tyg. · ${durations.primaryParentalDays} dni)`}
+            </p>
+            <p className="mt-1 font-mono text-xs font-semibold text-[#1C244B]">
+              {isResigned
+                ? 'Brak (wyrównanie do 100%)'
+                : `${formatShortPolishDate(milestones.parentalStart)} – ${formatShortPolishDate(milestones.parentalEnd)}`}
             </p>
           </div>
 
           <div className="border border-[#E1E6EF] bg-[#F3F5F8] p-3.5">
             <p className="text-xs text-[#525B66]">
-              Urlop rodzicielski ({durations.primaryParentalWeeks} tyg. ·{' '}
-              {durations.primaryParentalDays} dni)
+              {isResigned
+                ? 'Skrócony powrót do działalności (po rezygnacji)'
+                : 'Powrót do działalności (po urlopie)'}
             </p>
-            <p className="mt-1 font-mono text-xs font-semibold text-[#1C244B]">
-              {formatShortPolishDate(milestones.parentalStart)} –{' '}
-              {formatShortPolishDate(milestones.parentalEnd)}
-            </p>
-          </div>
-
-          <div className="border border-[#E1E6EF] bg-[#F3F5F8] p-3.5">
-            <p className="text-xs text-[#525B66]">Powrót do działalności (po urlopie)</p>
             <p className="mt-1 font-mono text-xs font-semibold text-[#1C244B]">
               {formatPolishDate(milestones.returnToWorkDate)}
             </p>
@@ -1266,6 +1287,9 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
               </>
             )}
           </button>
+          <span role="status" aria-live="polite" className="sr-only">
+            {copied ? 'Skopiowano raport tekstowy do schowka.' : ''}
+          </span>
           <button
             type="button"
             onClick={handlePrintReport}

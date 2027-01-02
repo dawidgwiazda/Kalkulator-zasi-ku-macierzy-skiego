@@ -713,7 +713,7 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
                   <button
                     type="button"
                     onClick={() => handleEditAnnualRow(year)}
-                    className="inline-flex min-h-[36px] items-center gap-1 border border-[#E1E6EF] bg-white px-2.5 py-1 text-[11px] font-medium text-[#1C244B] hover:border-[#0141E4] hover:text-[#0141E4]"
+                    className="inline-flex min-h-[44px] items-center gap-1 border border-[#E1E6EF] bg-white px-2.5 py-1 text-[11px] font-medium text-[#1C244B] hover:border-[#0141E4] hover:text-[#0141E4] sm:min-h-[36px]"
                   >
                     <Pencil className="h-3 w-3" aria-hidden="true" />
                     Edytuj
@@ -722,7 +722,7 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
                     <button
                       type="button"
                       onClick={() => handleRevertAnnualRow(year)}
-                      className="inline-flex min-h-[36px] items-center gap-1 border border-red-200 bg-white px-2.5 py-1 text-[11px] font-medium text-red-700 hover:border-red-600"
+                      className="inline-flex min-h-[44px] items-center gap-1 border border-red-200 bg-white px-2.5 py-1 text-[11px] font-medium text-red-700 hover:border-red-600 sm:min-h-[36px]"
                     >
                       Cofnij
                     </button>
@@ -815,7 +815,7 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
                   inputMode="numeric"
                   value={annualYear}
                   onChange={(e) => setAnnualYear(e.target.value.replace(/\D+/g, '').slice(0, 4))}
-                  className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3 font-mono text-sm tabular-nums focus:border-[#0141E4] focus:outline-none"
+                  className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3 font-mono text-base tabular-nums focus:border-[#0141E4] focus:outline-none sm:text-sm"
                 />
               </div>
               <div>
@@ -830,7 +830,7 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
                   value={annualPref30}
                   aria-invalid={annualPref30ExceedsLimit}
                   onChange={(e) => setAnnualPref30(e.target.value)}
-                  className={`mt-1 min-h-[44px] w-full border bg-white px-3 text-right font-mono text-sm tabular-nums focus:outline-none ${
+                  className={`mt-1 min-h-[44px] w-full border bg-white px-3 text-right font-mono text-base tabular-nums focus:outline-none sm:text-sm ${
                     annualPref30ExceedsLimit
                       ? 'border-red-600 focus:border-red-700'
                       : 'border-[#E1E6EF] focus:border-[#0141E4]'
@@ -849,7 +849,7 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
                   value={annualFull60}
                   aria-invalid={annualFull60ExceedsLimit}
                   onChange={(e) => setAnnualFull60(e.target.value)}
-                  className={`mt-1 min-h-[44px] w-full border bg-white px-3 text-right font-mono text-sm tabular-nums focus:outline-none ${
+                  className={`mt-1 min-h-[44px] w-full border bg-white px-3 text-right font-mono text-base tabular-nums focus:outline-none sm:text-sm ${
                     annualFull60ExceedsLimit
                       ? 'border-red-600 focus:border-red-700'
                       : 'border-[#E1E6EF] focus:border-[#0141E4]'
@@ -868,7 +868,7 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
                   value={annualMax250}
                   aria-invalid={annualMax250ExceedsLimit}
                   onChange={(e) => setAnnualMax250(e.target.value)}
-                  className={`mt-1 min-h-[44px] w-full border bg-white px-3 text-right font-mono text-sm tabular-nums focus:outline-none ${
+                  className={`mt-1 min-h-[44px] w-full border bg-white px-3 text-right font-mono text-base tabular-nums focus:outline-none sm:text-sm ${
                     annualMax250ExceedsLimit
                       ? 'border-red-600 focus:border-red-700'
                       : 'border-[#E1E6EF] focus:border-[#0141E4]'
@@ -944,7 +944,7 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
                   <button
                     type="button"
                     onClick={() => handleEditQuarterRow(quarterKey)}
-                    className="inline-flex min-h-[36px] items-center gap-1 border border-[#E1E6EF] bg-white px-2.5 py-1 text-[11px] font-medium text-[#1C244B] hover:border-[#0141E4] hover:text-[#0141E4]"
+                    className="inline-flex min-h-[44px] items-center gap-1 border border-[#E1E6EF] bg-white px-2.5 py-1 text-[11px] font-medium text-[#1C244B] hover:border-[#0141E4] hover:text-[#0141E4] sm:min-h-[36px]"
                   >
                     <Pencil className="h-3 w-3" aria-hidden="true" />
                     Edytuj
@@ -953,7 +953,7 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
                     <button
                       type="button"
                       onClick={() => handleRevertQuarterRow(quarterKey)}
-                      className="inline-flex min-h-[36px] items-center gap-1 border border-red-200 bg-white px-2.5 py-1 text-[11px] font-medium text-red-700 hover:border-red-600"
+                      className="inline-flex min-h-[44px] items-center gap-1 border border-red-200 bg-white px-2.5 py-1 text-[11px] font-medium text-red-700 hover:border-red-600 sm:min-h-[36px]"
                     >
                       Cofnij
                     </button>
@@ -1040,7 +1040,7 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
                   inputMode="numeric"
                   value={quarterYear}
                   onChange={(e) => setQuarterYear(e.target.value.replace(/\D+/g, '').slice(0, 4))}
-                  className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3 font-mono text-sm tabular-nums focus:border-[#0141E4] focus:outline-none"
+                  className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3 font-mono text-base tabular-nums focus:border-[#0141E4] focus:outline-none sm:text-sm"
                 />
               </div>
               <div>
@@ -1051,7 +1051,7 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
                   id="admin-quarter-num"
                   value={quarterNum}
                   onChange={(e) => setQuarterNum(e.target.value as '1' | '2' | '3' | '4')}
-                  className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3 text-xs text-[#1F242E] focus:border-[#0141E4] focus:outline-none"
+                  className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3 text-base text-[#1F242E] focus:border-[#0141E4] focus:outline-none sm:text-xs"
                 >
                   <option value="1">I kwartał (Q1)</option>
                   <option value="2">II kwartał (Q2)</option>
@@ -1071,7 +1071,7 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
                   value={quarterAmount}
                   aria-invalid={quarterExceedsLimit}
                   onChange={(e) => setQuarterAmount(e.target.value)}
-                  className={`mt-1 min-h-[44px] w-full border bg-white px-3 text-right font-mono text-sm tabular-nums focus:outline-none ${
+                  className={`mt-1 min-h-[44px] w-full border bg-white px-3 text-right font-mono text-base tabular-nums focus:outline-none sm:text-sm ${
                     quarterExceedsLimit
                       ? 'border-red-600 focus:border-red-700'
                       : 'border-[#E1E6EF] focus:border-[#0141E4]'
@@ -1215,7 +1215,7 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
                         onChange={(e) =>
                           setStatutoryDraft((prev) => ({ ...prev, [meta.key]: e.target.value }))
                         }
-                        className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3 text-right font-mono text-sm tabular-nums focus:border-[#0141E4] focus:outline-none"
+                        className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3 text-right font-mono text-base tabular-nums focus:border-[#0141E4] focus:outline-none sm:text-sm"
                       />
                     </div>
                   ))}
@@ -1498,7 +1498,7 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
                     <button
                       type="button"
                       onClick={handleCopyPath}
-                      className="inline-flex min-h-[36px] items-center gap-1 border border-[#E1E6EF] bg-[#F3F5F8] px-2.5 py-1 text-[11px] font-medium text-[#1C244B] hover:border-[#0141E4] hover:text-[#0141E4]"
+                      className="inline-flex min-h-[44px] items-center gap-1 border border-[#E1E6EF] bg-[#F3F5F8] px-2.5 py-1 text-[11px] font-medium text-[#1C244B] hover:border-[#0141E4] hover:text-[#0141E4] sm:min-h-[36px]"
                     >
                       {copiedPath ? (
                         <>
@@ -1512,6 +1512,9 @@ export const ZusRatesAdminDrawerContent: React.FC<ZusRatesAdminDrawerContentProp
                         </>
                       )}
                     </button>
+                    <span role="status" aria-live="polite" className="sr-only">
+                      {copiedPath ? 'Skopiowano ścieżkę pliku do schowka.' : ''}
+                    </span>
                   </div>
                 </div>
 

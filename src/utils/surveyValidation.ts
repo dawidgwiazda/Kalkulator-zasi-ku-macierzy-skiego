@@ -552,6 +552,7 @@ export function validateSurveyInputDetailed(
           id: 'all-months-unchecked-with-long-tenure',
           step: 2,
           drawer: 'months',
+          fieldId: 'bulk-base-amount',
           fieldLabel: 'Brak zaznaczonych miesięcy z chorobowym w tabeli 12 miesięcy',
           message: `Dobrowolne chorobowe trwa od ${formatShortPolishDate(sicknessISO)}, ale w tabeli 12 miesięcy odznaczono wszystkie miesiące (0/12).`,
           hint: 'Otwórz tabelę 12 miesięcy i zaznacz miesiące objęte dobrowolnym ubezpieczeniem chorobowym (albo użyj przycisku „Zaznacz 12/12” / „Zastosuj okresy do 12 miesięcy”).',
@@ -581,6 +582,39 @@ export function validateSurveyInputDetailed(
         legalBasis:
           'art. 4 ust. 1 pkt 2 i art. 48a ust. 4 ustawy zasiłkowej (t.j. Dz.U. 2026 poz. 854)',
       });
+    }
+
+    if (input.gapType === 'none' && input.monthlyBases.length > 2) {
+      const orderedBases = [...input.monthlyBases].sort((a, b) =>
+        a.monthKey.localeCompare(b.monthKey)
+      );
+      let firstCheckedIdx = -1;
+      let lastCheckedIdx = -1;
+      for (let i = 0; i < orderedBases.length; i++) {
+        if (orderedBases[i]?.hasSickness) {
+          if (firstCheckedIdx === -1) firstCheckedIdx = i;
+          lastCheckedIdx = i;
+        }
+      }
+      if (firstCheckedIdx >= 0 && lastCheckedIdx > firstCheckedIdx + 1) {
+        const middleUnchecked = orderedBases
+          .slice(firstCheckedIdx + 1, lastCheckedIdx)
+          .filter((m) => !m.hasSickness);
+        if (middleUnchecked.length > 0) {
+          const gapMonthsList = middleUnchecked.map((m) => m.monthKey).join(', ');
+          warnings.push({
+            id: 'monthly-bases-middle-gap-without-gap-type',
+            step: 2,
+            drawer: 'specialCases',
+            fieldId: 'gap-type-select',
+            fieldLabel: 'Przerwa w środku tabeli 12 miesięcy przy opcji „Brak przerwy”',
+            message: `W tabeli 12 miesięcy odznaczono dobrowolne chorobowe w środku okresu (${gapMonthsList}), ale w oknie „Przypadki szczególne” pozostawiono „Brak przerwy”.`,
+            hint: 'Jeśli w tym czasie wystąpiła przerwa w dobrowolnym ubezpieczeniu chorobowym, wybierz właściwy rodzaj przerwy (≤ 30 dni albo > 30 dni) w oknie „Przypadki szczególne” — wpływa to na 90-dniowe wyczekiwanie na L4 i wzór 1/12 nadwyżek (pkt 341, 357).',
+            legalBasis:
+              'art. 4 ust. 1 pkt 2 i art. 48a ust. 4 ustawy zasiłkowej (t.j. Dz.U. 2026 poz. 854)',
+          });
+        }
+      }
     }
 
     const activeFullWithZero = input.monthlyBases.filter(
@@ -1088,6 +1122,58 @@ export function validateSurveyInputDetailed(
     });
   }
 
+  if (sicknessActive && input.contributionPeriods.length > 0 && !periodsAnalysis.hasAnyError) {
+    const windowBounds = getWindowMonthBounds(refDateISO);
+    const sicknessStartMonth = sicknessValid ? sicknessISO.slice(0, 7) : '';
+    const effectiveStartMonth =
+      sicknessStartMonth && sicknessStartMonth > windowBounds.windowStart
+        ? sicknessStartMonth
+        : windowBounds.windowStart;
+
+    if (effectiveStartMonth <= windowBounds.windowEnd) {
+      const uncoveredActiveMonths: string[] = [];
+      let curYear = Number(effectiveStartMonth.slice(0, 4));
+      let curMonth = Number(effectiveStartMonth.slice(5, 7));
+      const endYear = Number(windowBounds.windowEnd.slice(0, 4));
+      const endMonth = Number(windowBounds.windowEnd.slice(5, 7));
+
+      while (curYear < endYear || (curYear === endYear && curMonth <= endMonth)) {
+        const key = `${curYear}-${String(curMonth).padStart(2, '0')}`;
+        const covered = input.contributionPeriods.some(
+          (p) => p.fromMonth <= key && key <= p.toMonth
+        );
+        if (!covered) {
+          uncoveredActiveMonths.push(key);
+        }
+        curMonth += 1;
+        if (curMonth > 12) {
+          curMonth = 1;
+          curYear += 1;
+        }
+      }
+
+      if (uncoveredActiveMonths.length > 0) {
+        const formattedMissing =
+          uncoveredActiveMonths.length <= 5
+            ? uncoveredActiveMonths.join(', ')
+            : `${uncoveredActiveMonths.slice(0, 3).join(', ')} … ${
+                uncoveredActiveMonths[uncoveredActiveMonths.length - 1]
+              } (${uncoveredActiveMonths.length} mies.)`;
+        warnings.push({
+          id: 'contribution-periods-incomplete-or-gap',
+          step: 2,
+          drawer: 'months',
+          fieldId: 'contribution-periods-section',
+          fieldLabel: 'Niepełne pokrycie lub luka w okresach opłacania składek',
+          message: `Zdefiniowane okresy opłacania składek nie obejmują wszystkich aktywnych miesięcy w oknie obliczeniowym (${effectiveStartMonth} – ${windowBounds.windowEnd}). Niepokryte miesiące: ${formattedMissing}.`,
+          hint: 'Uzupełnij brakujące miesiące w okresach opłacania składek albo zweryfikuj tabelę 12 miesięcy — niepokryte miesiące przy zastosowaniu okresów otrzymują domyślną najniższą podstawę dla aktualnego kodu.',
+          legalBasis:
+            'art. 48 ust. 1 i art. 48a ust. 1 ustawy zasiłkowej (t.j. Dz.U. 2026 poz. 854)',
+        });
+      }
+    }
+  }
+
   // KROK 3: Wariant, urlopy i podatki PIT
   if (!input.selectedVariants.flat815 && !input.selectedVariants.split100_70) {
     issues.push({
@@ -1202,7 +1288,7 @@ export function validateSurveyInputDetailed(
   if (input.leaveBasisType !== 'birth' && l4Provided) {
     warnings.push({
       id: 'l4-with-adoption',
-      step: 3,
+      step: 1,
       fieldId: 'planned-l4-date',
       fieldLabel: 'Planowane L4 w ciąży przy urlopie na warunkach macierzyńskiego (przysposobienie)',
       message:
@@ -1245,7 +1331,6 @@ export function validateSurveyInputDetailed(
     warnings.push({
       id: 'resign-parental-without-flat815',
       step: 3,
-      drawer: 'leaveTax',
       fieldId: 'variant-selection-group',
       fieldLabel: 'Rezygnacja z rodzicielskiego przy wyłączonym wariancie 81,5%',
       message:
@@ -1261,7 +1346,6 @@ export function validateSurveyInputDetailed(
     warnings.push({
       id: 'resign-parental-inactive-variant',
       step: 3,
-      drawer: 'leaveTax',
       fieldId: 'variant-selection-group',
       fieldLabel: 'Rezygnacja z rodzicielskiego przy aktywnym wariancie 100% + 70%',
       message:
@@ -1275,7 +1359,6 @@ export function validateSurveyInputDetailed(
     warnings.push({
       id: 'resign-parental-with-second-parent',
       step: 3,
-      drawer: 'leaveTax',
       fieldId: 'variant-selection-group',
       fieldLabel: 'Rezygnacja z rodzicielskiego oraz 9 tyg. drugiego rodzica',
       message:
