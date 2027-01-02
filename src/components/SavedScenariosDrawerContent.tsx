@@ -42,11 +42,15 @@ export const SavedScenariosDrawerContent: React.FC<SavedScenariosDrawerContentPr
   const [importFeedback, setImportFeedback] = useState<{ ok: boolean; message: string } | null>(
     null
   );
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
 
   const handleExportBackup = () => {
     if (savedScenarios.length === 0) return;
     const json = buildSavedScenariosBackupJson(savedScenarios);
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const now = new Date();
+    const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+      now.getDate()
+    ).padStart(2, '0')}`;
     triggerTextFileDownload(
       json,
       `kalkulator-km-sprawy-${todayIso}.json`,
@@ -217,24 +221,58 @@ export const SavedScenariosDrawerContent: React.FC<SavedScenariosDrawerContentPr
               </button>
 
               <div className="flex shrink-0 items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => onDuplicateScenario(item.id)}
-                  aria-label={`Duplikuj wariant ${item.label}`}
-                  title="Duplikuj wariant"
-                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center border border-[#E1E6EF] text-[#525B66] transition-colors hover:border-[#0141E4] hover:text-[#0141E4]"
-                >
-                  <Copy className="h-4 w-4" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onDeleteScenario(item.id)}
-                  aria-label={`Usuń wariant ${item.label}`}
-                  title="Usuń wariant"
-                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center border border-[#E1E6EF] text-[#525B66] transition-colors hover:border-red-600 hover:text-red-600"
-                >
-                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                </button>
+                {pendingDeleteId === item.id ? (
+                  <div
+                    role="group"
+                    aria-label={`Potwierdzenie usunięcia wariantu ${item.label}`}
+                    className="flex items-center gap-1.5"
+                  >
+                    <span className="text-xs font-medium text-red-700">Usunąć?</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onDeleteScenario(item.id);
+                        setPendingDeleteId(null);
+                      }}
+                      aria-label={`Potwierdź usunięcie wariantu ${item.label}`}
+                      className="inline-flex min-h-[44px] items-center justify-center border border-red-600 bg-red-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
+                    >
+                      Tak
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPendingDeleteId(null)}
+                      aria-label={`Anuluj usunięcie wariantu ${item.label}`}
+                      className="inline-flex min-h-[44px] items-center justify-center border border-[#E1E6EF] bg-white px-3 text-xs font-medium text-[#1C244B] transition-colors hover:border-[#0141E4] hover:text-[#0141E4] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0141E4]"
+                    >
+                      Anuluj
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPendingDeleteId(null);
+                        onDuplicateScenario(item.id);
+                      }}
+                      aria-label={`Duplikuj wariant ${item.label}`}
+                      title="Duplikuj wariant"
+                      className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center border border-[#E1E6EF] text-[#525B66] transition-colors hover:border-[#0141E4] hover:text-[#0141E4]"
+                    >
+                      <Copy className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPendingDeleteId(item.id)}
+                      aria-label={`Usuń wariant ${item.label}`}
+                      title="Usuń wariant"
+                      className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center border border-[#E1E6EF] text-[#525B66] transition-colors hover:border-red-600 hover:text-red-600"
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </>
+                )}
               </div>
             </div>
           ))

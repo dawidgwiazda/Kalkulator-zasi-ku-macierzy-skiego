@@ -219,8 +219,8 @@ export const SurveyStep1Dates: React.FC<SurveyStep1DatesProps> = ({
           <FileText className="mt-0.5 h-4 w-4 shrink-0 text-[#0141E4]" aria-hidden="true" />
           <p>
             <strong className="font-semibold text-[#1C244B]">Co przygotować:</strong> zgłoszenie{' '}
-            <span className="font-medium text-[#1C244B]">ZUS ZUA</span> (lub podgląd PUE ZUS →{' '}
-            <em>Ubezpieczenia i płatnicy</em>) oraz kartę ciąży. Ten krok sprawdza prawo do L4 (90
+            <span className="font-medium text-[#1C244B]">ZUS ZUA</span> (lub podgląd eZUS (PUE ZUS)
+            → <em>Ubezpieczenia i płatnicy</em>) oraz kartę ciąży. Ten krok sprawdza prawo do L4 (90
             dni wyczekiwania; na macierzyński 0 dni) i wyznacza 12-miesięczne okno podstawy ZUS.
           </p>
         </div>
@@ -383,7 +383,14 @@ export const SurveyStep1Dates: React.FC<SurveyStep1DatesProps> = ({
             {stepIssues.map((issue) => (
               <div key={issue.id} className="flex items-start gap-2">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" aria-hidden="true" />
-                <span>{issue.message}</span>
+                <div>
+                  <span>{issue.message}</span>
+                  {issue.legalBasis && (
+                    <span className="mt-0.5 block font-mono text-[11px] opacity-85">
+                      Podstawa: {issue.legalBasis}
+                    </span>
+                  )}
+                </div>
               </div>
             ))}
           </div>
@@ -400,7 +407,14 @@ export const SurveyStep1Dates: React.FC<SurveyStep1DatesProps> = ({
                   className="mt-0.5 h-4 w-4 shrink-0 text-amber-700"
                   aria-hidden="true"
                 />
-                <span>{warning.message}</span>
+                <div>
+                  <span>{warning.message}</span>
+                  {warning.legalBasis && (
+                    <span className="mt-0.5 block font-mono text-[11px] opacity-85">
+                      Podstawa: {warning.legalBasis}
+                    </span>
+                  )}
+                </div>
               </div>
             ))}
           </div>

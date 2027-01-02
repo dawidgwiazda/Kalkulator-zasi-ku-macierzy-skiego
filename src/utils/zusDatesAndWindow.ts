@@ -151,11 +151,52 @@ export function getEffectiveReferenceDate(input: SurveyCalculatorInput): string 
       return maternityStart;
     }
 
-    const effectiveStart = isValidISODate(input.sicknessStartDate)
+    let effectiveStart = isValidISODate(input.sicknessStartDate)
       ? input.sicknessStartDate.trim()
       : isValidISODate(input.jdgStartDate)
         ? input.jdgStartDate.trim()
         : plannedL4;
+
+    // M1.3: Synchronizacja z evaluateL4Eligibility (pkt 14 i 371) — przy przerwie > 30 dni lub ustaniu tytułu
+    // okres wyczekiwania 90 dni liczy się od nowa od pierwszego pełnego miesiąca po przerwie w monthlyBases.
+    if (input.gapType === 'over_30_or_title_ended' && input.monthlyBases.length > 0) {
+      const sorted = [...input.monthlyBases].sort((a, b) => a.monthKey.localeCompare(b.monthKey));
+      let gapDetected = false;
+      const continuousAfterGap: typeof sorted = [];
+      let brokeChain = false;
+      for (let i = sorted.length - 1; i >= 0; i--) {
+        const m = sorted[i];
+        if (!m) continue;
+        if (!brokeChain) {
+          if (m.hasSickness && m.monthStatus !== 'partial') {
+            continuousAfterGap.unshift(m);
+          } else {
+            brokeChain = true;
+          }
+        } else if (m.hasSickness) {
+          gapDetected = true;
+        }
+      }
+
+      if (gapDetected) {
+        if (continuousAfterGap.length > 0) {
+          const firstAfterGap = continuousAfterGap[0];
+          if (firstAfterGap && isValidISODate(`${firstAfterGap.monthKey}-01`)) {
+            effectiveStart = `${firstAfterGap.monthKey}-01`;
+          }
+        } else {
+          const lastEntry = sorted[sorted.length - 1];
+          const latestMonthKey = lastEntry?.monthKey ?? '';
+          const sicknessAfterLastGap =
+            isValidISODate(input.sicknessStartDate) &&
+            latestMonthKey !== '' &&
+            input.sicknessStartDate.trim().slice(0, 7) >= latestMonthKey;
+          if (!sicknessAfterLastGap) {
+            effectiveStart = plannedL4;
+          }
+        }
+      }
+    }
 
     if (effectiveStart > plannedL4) {
       return maternityStart;
@@ -325,6 +366,25 @@ export function syncContributionPeriods(
       });
       if (matchedOldMin) {
         nextBase = nextMin;
+      }
+    }
+
+    if (
+      period.code === '0590' &&
+      options.individualMinBase0590 &&
+      options.individualMinBase0590 > 0
+    ) {
+      const targetYear =
+        Number((nextFrom || windowEnd).slice(0, 4)) || getLatestConfiguredYear();
+      const targetMin0590 = getDefaultMinBaseForCode('0590', targetYear, {
+        declaredAtLeast60Always: options.declaredAtLeast60Always,
+        individualMinBase0590: options.individualMinBase0590,
+      });
+      const matchedOldMin0590 =
+        period.hasSickness && nextMin > 0 && Math.abs(nextBase - nextMin) < 0.01;
+      nextMin = targetMin0590;
+      if (matchedOldMin0590) {
+        nextBase = targetMin0590;
       }
     }
 
@@ -673,6 +733,9 @@ export function createDefaultSurveyInput(): SurveyCalculatorInput {
     applyTaxReduction: false,
     taxReductionAmount: 0,
     otherTitleMonthlyMaternityNet: 0,
+    useSeparateSecondParentBasis: false,
+    secondParentMonthlyBase: 0,
+    secondParentPitRate: 0.12,
     plannedL4Date,
     expectedBirthDate,
   };

@@ -179,7 +179,7 @@ export interface SurveyCalculatorInput {
   zaZyciem: boolean;
   /** Symulacja rezygnacji z pełnego urlopu rodzicielskiego w wariancie 81,5% -> jednorazowe wyrównanie do 100% (pkt 174–178, 200–203) */
   resignFullParental: boolean;
-  /** Symulacja urlopu ojcowskiego: 2 tygodnie (14 dni) w 100%, bez podwyższenia do 1.000 zł (pkt 161–164, 167–168, 186) */
+  /** Symulacja urlopu ojcowskiego: 2 tygodnie (14 dni) w 100%, bez podwyższenia do 1 000 zł (pkt 161–164, 167–168, 186) */
   includePaternity2Weeks: boolean;
   /** Indywidualna stawka PIT (pkt 194): 12%, 32% lub 0% (ulga podatkowa) */
   pitRate: PitRateOption;
@@ -187,8 +187,14 @@ export interface SurveyCalculatorInput {
   applyTaxReduction: boolean;
   /** Zachowane dla zgodności zapisanych wariantów — dla przedsiębiorców JDG zawsze 0 */
   taxReductionAmount: number;
-  /** Miesięczny zasiłek macierzyński netto z innego równoległego tytułu ubezpieczenia (pkt 193 — podwyższenie do 1.000 zł) */
+  /** Miesięczny zasiłek macierzyński netto z innego równoległego tytułu ubezpieczenia (pkt 193 — podwyższenie do 1 000 zł) */
   otherTitleMonthlyMaternityNet: number;
+  /** M3: Czy wyliczyć 9 tyg. drugiego rodzica z jego własnej podstawy składek i stawki PIT (domyślnie false) */
+  useSeparateSecondParentBasis?: boolean;
+  /** M3: Zadeklarowana miesięczna podstawa wymiaru składek drugiego rodzica przed odliczeniem 13,71% (zł) */
+  secondParentMonthlyBase?: number;
+  /** M3: Indywidualna stawka PIT drugiego rodzica dla 9 tyg. urlopu rodzicielskiego */
+  secondParentPitRate?: PitRateOption;
   // 7. Planowane L4 oraz przewidywany termin porodu
   plannedL4Date: string;
   expectedBirthDate: string;
@@ -245,6 +251,10 @@ export interface MonthlyPayoutRow {
   topUp: number;
   net: number;
   includesSecondParent: boolean;
+  /** M2: wiersz odpowiada miesiącowi zrezygnowanego urlopu rodzicielskiego (kwoty 0, days 0) */
+  isResigned?: boolean;
+  /** M2: liczba dni zrezygnowanego urlopu rodzicielskiego przypadających w tym miesiącu */
+  resignedDays?: number;
 }
 
 export interface ValidationIssue {
@@ -255,6 +265,7 @@ export interface ValidationIssue {
   fieldLabel: string;
   message: string;
   hint: string;
+  legalBasis?: string;
 }
 
 export interface DetailedValidationResult {
@@ -381,6 +392,18 @@ export interface ResignationEqualizationSummary {
   topUpReconciliationDeduction: number;
   netDifferenceAfterTopUp: number;
   hadTopUpReconciliation: boolean;
+  /** M2 / Decyzja 2A: suma wypłat 81,5% netto za sam urlop macierzyński w harmonogramie */
+  maternityPaidInScheduleNet: number;
+  /** M2 / Decyzja 2A: łączna wypłata netto po rezygnacji = round2(maternityPaidInScheduleNet + netDifferenceAfterTopUp) */
+  effectiveTotalNetAfterResignation: number;
+  /** M2 / Decyzja 2A: utracone brutto z tytułu rezygnacji z urlopu rodzicielskiego */
+  forfeitedParentalGross: number;
+  /** M2 / Decyzja 2A: utracone netto z tytułu rezygnacji z urlopu rodzicielskiego = round2(fullLeaveNet - maternityPaidInScheduleNet) */
+  forfeitedParentalNet: number;
+  /** M2 / Decyzja 2A: bilans netto względem pełnego urlopu 52 tyg. = round2(effectiveTotalNetAfterResignation - fullLeaveNet) */
+  netBalanceVsFullLeave: number;
+  /** M2 / Decyzja 2A: faktyczna data powrotu do pracy/JDG po rezygnacji = addDaysISO(maternityEnd, 1) gdy enabled */
+  effectiveReturnToWorkDate: string | null;
   note: string;
 }
 
@@ -414,7 +437,7 @@ export interface CalculationResult {
 // Stałe wynikające wprost z Komentarza ZUS (sierpień 2023 r.) — źródło: src/data/zusRatesData.json
 const BUILT_IN_STATUTORY = getBuiltInStatutoryParams();
 export const ZUS_SOCIAL_DEDUCTION_RATE = BUILT_IN_STATUTORY.socialDeductionRate; // pkt 340, 352, 365
-export const MIN_PARENTAL_BENEFIT_NET = BUILT_IN_STATUTORY.minParentalBenefitNet; // pkt 184, 191 (1.000 zł)
+export const MIN_PARENTAL_BENEFIT_NET = BUILT_IN_STATUTORY.minParentalBenefitNet; // pkt 184, 191 (1 000 zł)
 export const LONG_APPLICATION_DEADLINE_DAYS = BUILT_IN_STATUTORY.longApplicationDeadlineDays; // pkt 171, 181
 export const VOLUNTARY_WAITING_PERIOD_DAYS = BUILT_IN_STATUTORY.voluntaryWaitingPeriodDays; // pkt 13, 26
 export const PREGNANCY_MAX_L4_DAYS = BUILT_IN_STATUTORY.pregnancyMaxL4Days; // pkt 43
@@ -435,7 +458,7 @@ export const INSURANCE_CODE_META: Record<
     shortName: 'Ulga na start',
     allowsSickness: false,
     description:
-      'Przedsiębiorca korzystający z ulgi na start nie podlega ubezpieczeniom społecznym ani dobrowolnemu ubezpieczeniu chorobowemu (str. 3 (wstęp)).',
+      'Przedsiębiorca korzystający z ulgi na start nie podlega ubezpieczeniom społecznym ani dobrowolnemu ubezpieczeniu chorobowemu — art. 18 ust. 1 ustawy – Prawo przedsiębiorców (t.j. Dz.U. 2026 poz. 1484; str. 3 (wstęp)).',
   },
   '0570': {
     codeLabel: '05 70',
@@ -467,7 +490,7 @@ export const INSURANCE_CODE_META: Record<
     shortName: 'Osoba współpracująca',
     allowsSickness: true,
     description:
-      'Osoba współpracująca przy działalności gospodarczej (kod 05 11) — identyczne zasady jak JDG: druk Z-3b, najniższa podstawa 60% prognozowanego wynagrodzenia, wypłata przez ZUS (str. 3 (wstęp), pkt 365).',
+      'Osoba współpracująca przy działalności gospodarczej (kod 05 11) — identyczne zasady jak JDG: wnioski ZAM / ZAS-53 składane w eZUS (PUE ZUS), najniższa podstawa 60% prognozowanego wynagrodzenia, wypłata przez ZUS (str. 3 (wstęp), pkt 365).',
   },
 };
 

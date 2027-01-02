@@ -157,6 +157,12 @@ export function sanitizeSavedScenarios(rawParsed: unknown): SavedScenario[] {
         ? (rawInput.pitRate as PitRateOption)
         : defaults.pitRate;
 
+    const secondParentPitRate: PitRateOption =
+      typeof rawInput.secondParentPitRate === 'number' &&
+      VALID_PIT_RATES.has(rawInput.secondParentPitRate as PitRateOption)
+        ? (rawInput.secondParentPitRate as PitRateOption)
+        : (defaults.secondParentPitRate ?? 0.12);
+
     const gapType: GapType =
       typeof rawInput.gapType === 'string' && VALID_GAP_TYPES.has(rawInput.gapType as GapType)
         ? (rawInput.gapType as GapType)
@@ -300,6 +306,16 @@ export function sanitizeSavedScenarios(rawParsed: unknown): SavedScenario[] {
         defaults.otherTitleMonthlyMaternityNet,
         0
       ),
+      useSeparateSecondParentBasis: safeBool(
+        rawInput.useSeparateSecondParentBasis,
+        defaults.useSeparateSecondParentBasis ?? false
+      ),
+      secondParentMonthlyBase: safeFiniteNumber(
+        rawInput.secondParentMonthlyBase,
+        defaults.secondParentMonthlyBase ?? 0,
+        0
+      ),
+      secondParentPitRate,
       plannedL4Date: safeString(rawInput.plannedL4Date, defaults.plannedL4Date, 20),
       expectedBirthDate: safeString(rawInput.expectedBirthDate, defaults.expectedBirthDate, 20),
     };
@@ -334,6 +350,9 @@ export function sanitizeSavedScenarios(rawParsed: unknown): SavedScenario[] {
 function cloneSurveyInput(source: SurveyCalculatorInput): SurveyCalculatorInput {
   return {
     ...source,
+    useSeparateSecondParentBasis: source.useSeparateSecondParentBasis ?? false,
+    secondParentMonthlyBase: source.secondParentMonthlyBase ?? 0,
+    secondParentPitRate: source.secondParentPitRate ?? 0.12,
     selectedVariants: { ...source.selectedVariants },
     contributionPeriods: source.contributionPeriods.map((period) => ({ ...period })),
     monthlyBases: source.monthlyBases.map((entry) => ({ ...entry })),

@@ -188,3 +188,96 @@ test('slugifyFilenamePart zamienia polskie znaki i znaki specjalne na bezpieczny
   );
   assert.equal(slugifyFilenamePart('   '), '');
 });
+
+test('buildScheduleCsv dodaje 3 wiersze rozliczenia rezygnacji M2 z neutralizacją formuł i zgodnymi kwotami', () => {
+  const input = {
+    ...createDefaultSurveyInput(),
+    activeVariant: 'flat815' as const,
+    resignFullParental: true,
+    selectedVariants: {
+      flat815: true,
+      split100_70: false,
+      l4Pregnancy: false,
+      secondParent9Weeks: false,
+    },
+  };
+  const result = calculateMaternityBenefit(input);
+  const rows = result.selected.schedule;
+  const eq = result.resignationEqualization;
+  assert.equal(eq.enabled, true);
+
+  const csv = buildScheduleCsv(rows, {
+    variantLabel: '81,5% — rezygnacja z rodzicielskiego',
+    resignationEqualization: eq,
+  });
+
+  const lines = csv.slice(1).trimEnd().split('\r\n');
+  // Nagłówek + wiersze harmonogramu + Razem + 3 wiersze rezygnacji
+  assert.equal(lines.length, rows.length + 5);
+
+  // Wiersze po rezygnacji mają oznaczenie rezygnacji i 0,00 netto
+  const resignedLine = lines.find((line) => line.includes('Rodzicielski (Rezygnacja)'));
+  assert.ok(resignedLine, 'Brak wiersza z oznaczeniem Rodzicielski (Rezygnacja)');
+  assert.ok(resignedLine!.endsWith(';0,00'));
+
+  // 3 wiersze podsumowania rezygnacji
+  const eqLine = lines[lines.length - 3]!;
+  const afterResignationLine = lines[lines.length - 2]!;
+  const forfeitedLine = lines[lines.length - 1]!;
+
+  // Neutralizacja znaku '+' na początku etykiety (ochrona przed CSV formula injection)
+  assert.ok(eqLine.startsWith("'+ Jednorazowe wyrównanie do 100%;"));
+  assert.ok(eqLine.endsWith(`;${eq.netDifferenceAfterTopUp.toFixed(2).replace('.', ',')}`));
+
+  assert.ok(afterResignationLine.startsWith('Razem po rezygnacji;'));
+  assert.ok(
+    afterResignationLine.endsWith(
+      `;${eq.effectiveTotalNetAfterResignation.toFixed(2).replace('.', ',')}`
+    )
+  );
+
+  assert.ok(forfeitedLine.startsWith('Kwota utracona (rezygnacja z rodzicielskiego);'));
+  assert.ok(
+    forfeitedLine.includes(`;${(-eq.forfeitedParentalGross).toFixed(2).replace('.', ',')};`)
+  );
+  assert.ok(forfeitedLine.endsWith(`;${(-eq.forfeitedParentalNet).toFixed(2).replace('.', ',')}`));
+});
+
+test('buildZusDeadlinesIcs dla przysposobienia używa opisu „21 dni po przyjęciu dziecka” i wniosku ZAS-53', () => {
+  const input = {
+    ...createDefaultSurveyInput(),
+    leaveBasisType: 'adoption_foster' as const,
+  };
+  const result = calculateMaternityBenefit(input);
+  const ics = buildZusDeadlinesIcs(input, result);
+
+  assert.ok(ics.includes('21 dni po przyjęciu dziecka'));
+  assert.ok(!ics.includes('21 dni po porodzie'));
+  assert.ok(ics.includes('wniosku ZAS-53 przez eZUS'));
+});
+
+test('buildZusDeadlinesIcs dla rezygnacji z rodzicielskiego pomija wniosek o rodzicielski i opisuje skrócony powrót ZWUA -> ZUA', () => {
+  const input = {
+    ...createDefaultSurveyInput(),
+    activeVariant: 'flat815' as const,
+    resignFullParental: true,
+    plannedL4Date: '',
+    selectedVariants: {
+      flat815: true,
+      split100_70: false,
+      l4Pregnancy: false,
+      secondParent9Weeks: false,
+    },
+  };
+  const result = calculateMaternityBenefit(input);
+  const ics = buildZusDeadlinesIcs(input, result);
+
+  const eventStarts = ics.split('\r\n').filter((line) => line === 'BEGIN:VEVENT');
+  // Tylko termin 21 dni na 81,5% + skrócony powrót do JDG (bez wniosku o rodzicielski i bez L4)
+  assert.equal(eventStarts.length, 2);
+  assert.ok(!ics.includes('parental-application'));
+  assert.ok(ics.includes('po rezygnacji z rodzicielskiego'));
+  assert.ok(ics.includes('ZWUA'));
+  assert.ok(ics.includes('05 80 / 05 81'));
+});
+

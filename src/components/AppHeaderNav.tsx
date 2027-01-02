@@ -43,8 +43,8 @@ export const AppHeaderNav: React.FC<AppHeaderNavProps> = ({
               <span className="block truncate font-display text-sm font-semibold text-[#1C244B] sm:text-base">
                 Kalkulator Macierzyński
               </span>
-              <span className="hidden truncate text-[11px] text-[#69727D] sm:block">
-                jednazmam.pl · Komentarz ZUS 2023
+              <span className="hidden truncate text-[11px] text-[#525B66] sm:block">
+                jednazmam.pl · Stan prawny 1.01.2027 r.
               </span>
             </span>
           </button>

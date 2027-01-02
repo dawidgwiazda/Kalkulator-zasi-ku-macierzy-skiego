@@ -86,6 +86,7 @@
     width: 100% !important;
   }
 
+  thead,
   .print-report thead {
     display: table-header-group;
   }
@@ -94,6 +95,7 @@
     display: table-row-group;
   }
 
+  tr,
   .print-report tr,
   .print-avoid-break {
     break-inside: avoid;

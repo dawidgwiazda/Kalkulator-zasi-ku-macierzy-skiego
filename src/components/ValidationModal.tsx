@@ -111,7 +111,13 @@ export const ValidationModal: React.FC<ValidationModalProps> = ({
                 {issue.fieldLabel}
               </p>
               <p className="mt-1 text-xs font-medium text-red-800">{issue.message}</p>
-              <p className="mt-1.5 text-xs leading-relaxed text-[#69727D]">{issue.hint}</p>
+              <p className="mt-1.5 text-xs leading-relaxed text-[#525B66]">{issue.hint}</p>
+              {issue.legalBasis && (
+                <p className="mt-1.5 font-mono text-[11px] leading-snug text-[#525B66]">
+                  <strong className="font-semibold text-[#1C244B]">Podstawa prawna:</strong>{' '}
+                  {issue.legalBasis}
+                </p>
+              )}
             </div>
           ))}
         </div>

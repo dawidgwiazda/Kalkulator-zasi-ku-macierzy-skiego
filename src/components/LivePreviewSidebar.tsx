@@ -139,39 +139,67 @@ export const LivePreviewSidebar: React.FC<LivePreviewSidebarProps> = ({
           })()}
 
           <dl className="mt-4 space-y-2 border-t border-white/15 pt-3.5 text-xs">
-            <div className="flex justify-between gap-2">
-              <dt className="text-white/75">
-                Macierzyński ({result.selected.phaseTotals.maternity.weeks} tyg.)
-              </dt>
-              <dd className="font-mono tabular-nums text-white">
-                {formatPLN(result.selected.phaseTotals.maternity.net)}
-              </dd>
-            </div>
-            <div className="flex justify-between gap-2">
-              <dt className="text-white/75">
-                Rodzicielski ({result.selected.phaseTotals.parental.weeks} tyg.)
-              </dt>
-              <dd className="font-mono tabular-nums text-white">
-                {formatPLN(result.selected.phaseTotals.parental.net)}
-              </dd>
-            </div>
+            {result.resignationEqualization.enabled ? (
+              <>
+                <div className="flex justify-between gap-2">
+                  <dt className="font-medium text-[#A8C4FF]">
+                    Łącznie po rezygnacji ({result.durations.maternityWeeks} tyg. + wyrównanie)
+                  </dt>
+                  <dd className="shrink-0 font-mono font-semibold tabular-nums text-white">
+                    {formatPLN(result.resignationEqualization.effectiveTotalNetAfterResignation)}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-white/75">Utracony rodzicielski</dt>
+                  <dd className="shrink-0 font-mono tabular-nums text-amber-200">
+                    −{formatPLN(result.resignationEqualization.forfeitedParentalNet)}
+                  </dd>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-white/75">
+                    Macierzyński ({result.selected.phaseTotals.maternity.weeks} tyg.)
+                  </dt>
+                  <dd className="shrink-0 font-mono tabular-nums text-white">
+                    {formatPLN(result.selected.phaseTotals.maternity.net)}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-white/75">
+                    Rodzicielski ({result.selected.phaseTotals.parental.weeks} tyg.)
+                  </dt>
+                  <dd className="shrink-0 font-mono tabular-nums text-white">
+                    {formatPLN(result.selected.phaseTotals.parental.net)}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-2 border-t border-white/15 pt-2">
+                  <dt className="font-medium text-[#A8C4FF]">
+                    Łącznie za {result.durations.totalPrimaryWeeks} tyg.
+                  </dt>
+                  <dd className="shrink-0 font-mono font-semibold tabular-nums text-white">
+                    {formatPLN(result.selected.totalPrimaryNet)}
+                  </dd>
+                </div>
+              </>
+            )}
             <div className="flex justify-between gap-2 border-t border-white/15 pt-2">
-              <dt className="font-medium text-[#A8C4FF]">
-                Łącznie za {result.durations.totalPrimaryWeeks} tyg.
-              </dt>
-              <dd className="font-mono font-semibold tabular-nums text-white">
-                {formatPLN(result.selected.totalPrimaryNet)}
-              </dd>
-            </div>
-            <div className="flex justify-between gap-2 pt-1">
               <dt className="text-white/75">Podstawa ZUS (−13,71%)</dt>
-              <dd className="font-mono tabular-nums text-white">
+              <dd className="shrink-0 font-mono tabular-nums text-white">
                 {formatPLN(result.basis.allowanceBasis)}
               </dd>
             </div>
             <div className="flex justify-between gap-2">
-              <dt className="text-white/75">L4 w ciąży (30 dni netto)</dt>
-              <dd className="font-mono tabular-nums text-white">
+              <dt className="text-white/75">
+                L4 w ciąży (30 dni netto)
+                {result.l4.eligible &&
+                  result.l4.monthlyPit30 > 0 &&
+                  result.selected.phase1MonthlyPit30 === 0 && (
+                    <span className="ml-1 font-medium text-[#A8C4FF]">(PIT 12%)</span>
+                  )}
+              </dt>
+              <dd className="shrink-0 font-mono tabular-nums text-white">
                 {result.l4.eligible ? formatPLN(result.l4.monthlyNet30) : '0,00\u00A0zł'}
               </dd>
             </div>

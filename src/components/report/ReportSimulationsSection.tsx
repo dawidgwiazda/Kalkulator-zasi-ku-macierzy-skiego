@@ -1,10 +1,16 @@
 import React from 'react';
 import {
   CalculationResult,
+  INSURANCE_CODE_META,
   MonthLengthPayoutRow,
   SurveyCalculatorInput,
+  deduct1371,
   formatPLN,
+  formatPolishDate,
   formatShortPolishDate,
+  getEffectiveStatutoryParams,
+  getReferenceBasesForYear,
+  getWindowMonthBounds,
   round2,
 } from '../../utils/maternityCalculator';
 
@@ -122,6 +128,15 @@ export const ReportSimulationsSection: React.FC<ReportSimulationsSectionProps> =
     resignationEqualization.enabled ||
     paternity2Weeks.enabled;
 
+  const refYear =
+    Number(milestones.eventReferenceDate.slice(0, 4)) || new Date().getFullYear();
+  const refBases = getReferenceBasesForYear(refYear);
+  const statutory = getEffectiveStatutoryParams();
+  const windowBounds = getWindowMonthBounds(milestones.eventReferenceDate);
+  const codeLabel = INSURANCE_CODE_META[input.insuranceCode].codeLabel;
+  const max250After1371 = deduct1371(refBases.max250);
+  const pitPercentLabel = `${Math.round(input.pitRate * 100)}%`;
+
   return (
     <div className="space-y-4">
       {/* Sekcja 4: Ustalenie podstawy wymiaru ZUS i uwagi */}
@@ -209,10 +224,72 @@ export const ReportSimulationsSection: React.FC<ReportSimulationsSectionProps> =
           </tbody>
         </table>
 
+        {/* 8-krokowy ślad metodologiczny dla księgowej na liczbach bieżącej sprawy */}
+        <div className="mt-2.5 border border-[#CBD5E1] bg-white px-3 py-2 text-[9.5px] leading-snug print-avoid-break">
+          <p className="font-display text-[10.5px] font-bold text-[#1C244B]">
+            Ślad metodologiczny dla księgowej (8 kroków — dane bieżącej sprawy):
+          </p>
+          <ol className="mt-1.5 list-decimal space-y-1 pl-4 text-[#1F242E]">
+            <li>
+              <strong>Data odniesienia i okno 12 mies.:</strong> zdarzenie{' '}
+              <span className="font-mono">{formatShortPolishDate(milestones.eventReferenceDate)}</span>,
+              okno <span className="font-mono">{windowBounds.windowStart} – {windowBounds.windowEnd}</span>,
+              kod ZUS <span className="font-mono font-semibold">{codeLabel}</span>.
+            </li>
+            <li>
+              <strong>Kwalifikacja miesięcy:</strong> {basis.countedFullMonths} pełnych mies. w
+              podstawie (wyłączone &lt; 1/2 mies. z art. 50: {basis.excludedHalfMonthsCount}).
+            </li>
+            <li>
+              <strong>Limit 250% i odliczenie 13,71%:</strong> górny limit {refYear} r. ={' '}
+              <span className="font-mono">{formatPLN(refBases.max250)}</span> (po −13,71%:{' '}
+              <span className="font-mono">{formatPLN(max250After1371)}</span>).
+            </li>
+            <li>
+              <strong>Aktywna ścieżka podstawy:</strong> {basis.caseTitle} → podstawa{' '}
+              <strong className="font-mono text-[#1C244B]">{formatPLN(basis.allowanceBasis)}</strong>
+              {isExcessFormula
+                ? ` (${formatPLN(basis.averageMinPartAfter1371)} + 1/12 × ${formatPLN(basis.averageExcessAfter1371)} × ${basis.effectiveMonthsForExcess} mies.).`
+                : '.'}
+            </li>
+            <li>
+              <strong>Stawka dzienna ÷ 30 i %:</strong> 100% ={' '}
+              <span className="font-mono">{formatPLN(basis.dailyGross100)}</span>; wybrany wariant{' '}
+              {activeShortLabel}: {phase1Pct} ({formatPLN(selected.phase1DailyGross)}/dzień)
+              {selected.variant === 'split100_70'
+                ? ` / ${phase2Pct} (${formatPLN(selected.phase2DailyGross)}/dzień)`
+                : ''}
+              .
+            </li>
+            <li>
+              <strong>Zaliczka PIT / ZPZ-1 / L4:</strong> wybrana stawka {pitPercentLabel} (art. 34
+              ust. 3 PIT; możliwy formularz ZPZ-1 z art. 31b: 1/12 = 300 zł, 1/24 = 150 zł, 1/36 =
+              100 zł).{' '}
+              {input.pitRate === 0
+                ? 'Ulga 0% PIT obejmuje wyłącznie macierzyński — dla L4 naliczono 12% PIT.'
+                : 'Dla L4 w ciąży obowiązuje ta sama stawka (ulga 0% nigdy nie obejmuje L4).'}
+            </li>
+            <li>
+              <strong>Podwyższenie do 1 000 zł netto:</strong> próg{' '}
+              <span className="font-mono">{formatPLN(statutory.minParentalBenefitNet, 0)}</span> (art.
+              31 ust. 3a–3g u.z., bez PIT, część mies. w górę do 10 gr) —{' '}
+              <strong>{selected.appliedMinimumTopUp ? 'zastosowano dopłatę' : 'nie wymagane'}</strong>.
+            </li>
+            <li>
+              <strong>Składka zdrowotna i kody 05 80 / 05 81:</strong> społeczne finansuje budżet
+              państwa (art. 9 ust. 1c, art. 16 ust. 8 u.s.u.s.); pełne miesiące z zasiłkiem ≤ 1 000 zł
+              netto → <span className="font-mono">ZWUA</span> + <span className="font-mono">ZZA</span>{' '}
+              z kodem <span className="font-mono">05 80</span> / <span className="font-mono">05 81</span>{' '}
+              (Załącznik nr 24 Dz.U. 2026 poz. 518, art. 82 ust. 9a — zdrowotna 0,00 zł), pozostałe →
+              kod bazowy.
+            </li>
+          </ol>
+        </div>
+
         {basis.warnings.length > 0 && (
           <div className="mt-2.5 border border-amber-400 bg-amber-50 px-3 py-2 print-avoid-break">
             <p className="font-display text-[10.5px] font-bold text-amber-950">
-              Uwagi i ostrzeżenia z Komentarza ZUS ({basis.warnings.length})
+              Uwagi i ostrzeżenia prawne ZUS ({basis.warnings.length})
             </p>
             <ul className="mt-1 space-y-1 text-[10px] leading-snug text-amber-950">
               {basis.warnings.map((warning, idx) => (
@@ -345,10 +422,71 @@ export const ReportSimulationsSection: React.FC<ReportSimulationsSectionProps> =
               )}
             </div>
 
+            {/* Bilans rezygnacji w sekcji 5a (gdy aktywna) */}
+            {resignationEqualization.enabled && (
+              <div className="print-avoid-break border-2 border-[#1C244B] bg-[#F3F5F8] px-3 py-2 text-[10px]">
+                <p className="font-display text-[10.5px] font-bold text-[#1C244B]">
+                  Bilans rezygnacji z urlopu rodzicielskiego (wariant 81,5% → wyrównanie do 100%)
+                </p>
+                <div className="mt-1.5 grid grid-cols-2 gap-x-4 gap-y-1">
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[#525B66]">Macierzyński z harmonogramu (81,5%):</span>
+                    <strong className="font-mono tabular-nums text-[#1C244B]">
+                      {formatPLN(resignationEqualization.maternityPaidInScheduleNet)}
+                    </strong>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[#525B66]">Kwota utracona z rodzicielskiego:</span>
+                    <strong className="font-mono tabular-nums text-red-700">
+                      −{formatPLN(resignationEqualization.forfeitedParentalNet)} netto
+                    </strong>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[#525B66]">+ Jednorazowe wyrównanie do 100%:</span>
+                    <strong className="font-mono tabular-nums text-emerald-800">
+                      +{formatPLN(resignationEqualization.netDifferenceAfterTopUp)}
+                    </strong>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[#525B66]">Utracony rodzicielski (brutto):</span>
+                    <span className="font-mono tabular-nums text-[#1C244B]">
+                      {formatPLN(resignationEqualization.forfeitedParentalGross)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-2 border-t border-[#CBD5E1] pt-1">
+                    <strong className="text-[#1C244B]">= Łącznie na rękę po rezygnacji:</strong>
+                    <strong className="font-mono tabular-nums text-[#0141E4]">
+                      {formatPLN(resignationEqualization.effectiveTotalNetAfterResignation)}
+                    </strong>
+                  </div>
+                  <div className="flex justify-between gap-2 border-t border-[#CBD5E1] pt-1">
+                    <span className="text-[#525B66]">
+                      Bilans netto vs pełny urlop ({durations.totalPrimaryWeeks} tyg.):
+                    </span>
+                    <strong className="font-mono tabular-nums text-[#1C244B]">
+                      {resignationEqualization.netBalanceVsFullLeave < 0
+                        ? `−${formatPLN(Math.abs(resignationEqualization.netBalanceVsFullLeave))}`
+                        : formatPLN(resignationEqualization.netBalanceVsFullLeave)}
+                    </strong>
+                  </div>
+                </div>
+                <p className="mt-1 text-[9.5px] text-[#525B66]">
+                  Skrócona data powrotu do JDG:{' '}
+                  <strong className="font-mono text-[#1C244B]">
+                    {formatPolishDate(milestones.returnToWorkDate)}
+                  </strong>
+                  {resignationEqualization.hadTopUpReconciliation
+                    ? ` · Potrącono nadpłatę podwyższenia 1 000 zł: −${formatPLN(resignationEqualization.topUpReconciliationDeduction)}.`
+                    : '.'}
+                </p>
+              </div>
+            )}
+
             {/* Suma za cały okres urlopu */}
             <div className="print-avoid-break">
-              <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[#69727D]">
+              <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[#525B66]">
                 Podsumowanie sum za cały okres urlopu — wariant {activeShortLabel}
+                {resignationEqualization.enabled ? ' (po rezygnacji + wyrównanie do 100%)' : ''}
               </p>
               <table className="w-full border-collapse border border-[#CBD5E1] text-[10px]">
                 <thead>
@@ -379,15 +517,17 @@ export const ReportSimulationsSection: React.FC<ReportSimulationsSectionProps> =
                   <tr>
                     <td className="px-2.5 py-1.5">
                       <span className="font-semibold text-[#1C244B]">{maternityLabel}</span>{' '}
-                      <span className="text-[#69727D]">({phase1Pct})</span>
+                      <span className="text-[#525B66]">
+                        ({resignationEqualization.enabled ? '81,5% → 100%' : phase1Pct})
+                      </span>
                     </td>
-                    <td className="px-2 py-1.5 text-right font-mono tabular-nums whitespace-nowrap text-[#69727D]">
+                    <td className="px-2 py-1.5 text-right font-mono tabular-nums whitespace-nowrap text-[#525B66]">
                       {maternity.weeks} tyg. ({maternity.days} dni)
                     </td>
                     <td className="px-2 py-1.5 text-right font-mono tabular-nums whitespace-nowrap">
                       {formatPLN(maternity.gross)}
                     </td>
-                    <td className="px-2 py-1.5 text-right font-mono tabular-nums whitespace-nowrap text-[#69727D]">
+                    <td className="px-2 py-1.5 text-right font-mono tabular-nums whitespace-nowrap text-[#525B66]">
                       {maternity.pit > 0 ? `−${formatPLN(maternity.pit)}` : formatPLN(0)}
                     </td>
                     {hasAnyPhaseTopUp && (
@@ -403,15 +543,17 @@ export const ReportSimulationsSection: React.FC<ReportSimulationsSectionProps> =
                   <tr>
                     <td className="px-2.5 py-1.5">
                       <span className="font-semibold text-[#1C244B]">Urlop rodzicielski</span>{' '}
-                      <span className="text-[#69727D]">({phase2Pct})</span>
+                      <span className="text-[#525B66]">
+                        ({resignationEqualization.enabled ? 'rezygnacja' : phase2Pct})
+                      </span>
                     </td>
-                    <td className="px-2 py-1.5 text-right font-mono tabular-nums whitespace-nowrap text-[#69727D]">
+                    <td className="px-2 py-1.5 text-right font-mono tabular-nums whitespace-nowrap text-[#525B66]">
                       {parental.weeks} tyg. ({parental.days} dni)
                     </td>
                     <td className="px-2 py-1.5 text-right font-mono tabular-nums whitespace-nowrap">
                       {formatPLN(parental.gross)}
                     </td>
-                    <td className="px-2 py-1.5 text-right font-mono tabular-nums whitespace-nowrap text-[#69727D]">
+                    <td className="px-2 py-1.5 text-right font-mono tabular-nums whitespace-nowrap text-[#525B66]">
                       {parental.pit > 0 ? `−${formatPLN(parental.pit)}` : formatPLN(0)}
                     </td>
                     {hasAnyPhaseTopUp && (
@@ -425,7 +567,11 @@ export const ReportSimulationsSection: React.FC<ReportSimulationsSectionProps> =
                   </tr>
 
                   <tr className="bg-[#F3F5F8] font-semibold">
-                    <td className="px-2.5 py-1.5 text-[#1C244B]">Razem cały urlop</td>
+                    <td className="px-2.5 py-1.5 text-[#1C244B]">
+                      {resignationEqualization.enabled
+                        ? 'Razem po rezygnacji (+ wyrównanie)'
+                        : 'Razem cały urlop'}
+                    </td>
                     <td className="px-2 py-1.5 text-right font-mono tabular-nums whitespace-nowrap text-[#1C244B]">
                       {totalPrimary.weeks} tyg. ({totalPrimary.days} dni)
                     </td>
@@ -452,15 +598,18 @@ export const ReportSimulationsSection: React.FC<ReportSimulationsSectionProps> =
                           <span className="font-semibold text-[#1C244B]">
                             9 tyg. drugiego rodzica
                           </span>{' '}
-                          <span className="text-[#69727D]">(70%, pkt 170)</span>
+                          <span className="text-[#525B66]">
+                            (70%
+                            {input.useSeparateSecondParentBasis ? ', własna podstawa M3' : ''})
+                          </span>
                         </td>
-                        <td className="px-2 py-1.5 text-right font-mono tabular-nums whitespace-nowrap text-[#69727D]">
+                        <td className="px-2 py-1.5 text-right font-mono tabular-nums whitespace-nowrap text-[#525B66]">
                           {secondParent.weeks} tyg. ({secondParent.days} dni)
                         </td>
                         <td className="px-2 py-1.5 text-right font-mono tabular-nums whitespace-nowrap">
                           {formatPLN(secondParent.gross)}
                         </td>
-                        <td className="px-2 py-1.5 text-right font-mono tabular-nums whitespace-nowrap text-[#69727D]">
+                        <td className="px-2 py-1.5 text-right font-mono tabular-nums whitespace-nowrap text-[#525B66]">
                           {secondParent.pit > 0 ? `−${formatPLN(secondParent.pit)}` : formatPLN(0)}
                         </td>
                         {hasAnyPhaseTopUp && (
@@ -472,10 +621,11 @@ export const ReportSimulationsSection: React.FC<ReportSimulationsSectionProps> =
                           {formatPLN(secondParent.net)}
                         </td>
                       </tr>
-                      <tr className="bg-[#1C244B] font-semibold text-white">
+                      <tr className="border-t-2 border-[#1C244B] bg-[#F3F5F8] font-bold text-[#1C244B]">
                         <td className="px-2.5 py-1.5">Łącznie rodzina (cały urlop + 9 tyg.)</td>
                         <td className="px-2 py-1.5 text-right font-mono tabular-nums whitespace-nowrap">
-                          {durations.totalFamilyWeeks} tyg. ({durations.totalFamilyDays} dni)
+                          {totalPrimary.weeks + secondParent.weeks} tyg. (
+                          {totalPrimary.days + secondParent.days} dni)
                         </td>
                         <td className="px-2 py-1.5 text-right font-mono tabular-nums whitespace-nowrap">
                           {formatPLN(familyGross)}
@@ -488,7 +638,7 @@ export const ReportSimulationsSection: React.FC<ReportSimulationsSectionProps> =
                             {familyTopUp > 0 ? `+${formatPLN(familyTopUp)}` : '—'}
                           </td>
                         )}
-                        <td className="px-2.5 py-1.5 text-right font-mono font-bold tabular-nums whitespace-nowrap">
+                        <td className="px-2.5 py-1.5 text-right font-mono font-bold tabular-nums whitespace-nowrap text-[#0141E4]">
                           {formatPLN(selected.totalWithSecondParentNet)}
                         </td>
                       </tr>
@@ -559,6 +709,16 @@ export const ReportSimulationsSection: React.FC<ReportSimulationsSectionProps> =
                   .
                 </>
               )}
+              {input.pitRate === 0 && (
+                <>
+                  {' '}
+                  <strong className="text-[#1C244B]">
+                    Zaliczka PIT od L4: 12% — zwolnienie 0% PIT (art. 21 ust. 1 pkt 148, 152–154
+                    u.p.d.o.f.) obejmuje wyłącznie zasiłek macierzyński i nie dotyczy zasiłku
+                    chorobowego L4.
+                  </strong>
+                </>
+              )}
             </p>
           </div>
         )}
@@ -570,7 +730,7 @@ export const ReportSimulationsSection: React.FC<ReportSimulationsSectionProps> =
               <div className="print-avoid-break border border-[#CBD5E1] bg-white px-3 py-2 text-[10px]">
                 <div className="flex items-baseline justify-between gap-2">
                   <strong className="font-display text-[11px] text-[#1C244B]">
-                    9 tygodni drugiego rodzica (70%, pkt 170)
+                    9 tygodni drugiego rodzica (70%, art. 182¹a § 4 KP)
                   </strong>
                   <span className="font-mono text-[11px] font-bold tabular-nums text-[#0141E4]">
                     {formatPLN(selected.secondParentMonthlyNet30)} netto / 30 dni
@@ -584,7 +744,21 @@ export const ReportSimulationsSection: React.FC<ReportSimulationsSectionProps> =
                     ? `Łącznie dla drugiego rodzica: ${formatPLN(secondParent.net)} netto (brutto ${formatPLN(secondParent.gross)}, PIT −${formatPLN(secondParent.pit)}). `
                     : ''}
                   Łącznie rodzina: <strong>{formatPLN(selected.totalWithSecondParentNet)}</strong> netto (
-                  {durations.totalFamilyWeeks} tyg.).
+                  {totalPrimary.weeks + durations.secondParentWeeks} tyg.).
+                  {input.useSeparateSecondParentBasis && (
+                    <>
+                      {' '}
+                      Własna podstawa 2. rodzica:{' '}
+                      <strong className="font-mono">
+                        {formatPLN(input.secondParentMonthlyBase ?? 0, 0)}
+                      </strong>{' '}
+                      (przed −13,71%), stawka PIT{' '}
+                      <strong className="font-mono">
+                        {Math.round((input.secondParentPitRate ?? 0.12) * 100)}%
+                      </strong>
+                      , niezależny próg 1 000 zł netto.
+                    </>
+                  )}
                 </p>
               </div>
             )}
@@ -593,41 +767,45 @@ export const ReportSimulationsSection: React.FC<ReportSimulationsSectionProps> =
               <div className="print-avoid-break border border-[#CBD5E1] bg-white px-3 py-2 text-[10px]">
                 <div className="flex items-baseline justify-between gap-2">
                   <strong className="font-display text-[11px] text-[#1C244B]">
-                    {resignationEqualization.hadTopUpReconciliation
-                      ? 'Rezygnacja z pełnego rodzicielskiego na 81,5% — wyrównanie do 100% (pkt 174–178, 200–203)'
-                      : 'Rezygnacja z pełnego rodzicielskiego na 81,5% — wyrównanie do 100% (pkt 174–178)'}
+                    Rezygnacja z pełnego rodzicielskiego na 81,5% — wyrównanie do 100% (art. 31 ust. 4 u.z.)
                   </strong>
                   <span className="font-mono text-[11px] font-bold tabular-nums text-[#0141E4]">
-                    +
-                    {formatPLN(
-                      resignationEqualization.hadTopUpReconciliation
-                        ? resignationEqualization.netDifferenceAfterTopUp
-                        : resignationEqualization.netDifferenceBeforeTopUpCheck
-                    )}{' '}
-                    netto
+                    +{formatPLN(resignationEqualization.netDifferenceAfterTopUp)} netto
                   </span>
                 </div>
                 <p className="mt-1 text-[#1F242E]">
-                  Za {resignationEqualization.maternityDays} dni urlopu macierzyńskiego: różnica brutto{' '}
+                  Wypłaty z harmonogramu za macierzyński (81,5%):{' '}
                   <strong className="font-mono tabular-nums">
-                    {formatPLN(resignationEqualization.grossDifference)}
+                    {formatPLN(resignationEqualization.maternityPaidInScheduleNet)}
                   </strong>{' '}
-                  (100%: {formatPLN(resignationEqualization.maternityGross100)} vs 81,5%:{' '}
-                  {formatPLN(resignationEqualization.maternityGross815)}), szacowany PIT −
-                  {formatPLN(resignationEqualization.estimatedPitOnDifference)}
+                  + wyrównanie do 100%:{' '}
+                  <strong className="font-mono tabular-nums">
+                    +{formatPLN(resignationEqualization.netDifferenceAfterTopUp)}
+                  </strong>{' '}
+                  = łącznie po rezygnacji:{' '}
+                  <strong className="font-mono tabular-nums text-[#0141E4]">
+                    {formatPLN(resignationEqualization.effectiveTotalNetAfterResignation)}
+                  </strong>
+                  . Kwota utracona z rodzicielskiego:{' '}
+                  <strong className="font-mono tabular-nums text-red-700">
+                    −{formatPLN(resignationEqualization.forfeitedParentalNet)} netto
+                  </strong>{' '}
+                  (brutto {formatPLN(resignationEqualization.forfeitedParentalGross)}); bilans netto
+                  vs pełny urlop:{' '}
+                  <strong className="font-mono tabular-nums">
+                    {resignationEqualization.netBalanceVsFullLeave < 0
+                      ? `−${formatPLN(Math.abs(resignationEqualization.netBalanceVsFullLeave))}`
+                      : formatPLN(resignationEqualization.netBalanceVsFullLeave)}
+                  </strong>
+                  .{' '}
                   {resignationEqualization.hadTopUpReconciliation && (
                     <>
-                      , dopłata netto przed weryfikacją{' '}
-                      <strong className="font-mono tabular-nums">
-                        {formatPLN(resignationEqualization.netDifferenceBeforeTopUpCheck)}
-                      </strong>
-                      , potrącona nadpłata podwyższenia do 1 000 zł{' '}
-                      <strong className="font-mono tabular-nums">
-                        −{formatPLN(resignationEqualization.topUpReconciliationDeduction)}
-                      </strong>
+                      Przed weryfikacją dopłaty 1 000 zł:{' '}
+                      {formatPLN(resignationEqualization.netDifferenceBeforeTopUpCheck)}, potrącona
+                      nadpłata: −{formatPLN(resignationEqualization.topUpReconciliationDeduction)}.{' '}
                     </>
                   )}
-                  . {resignationEqualization.note}
+                  {resignationEqualization.note}
                 </p>
               </div>
             )}

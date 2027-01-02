@@ -175,6 +175,15 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
       entry.hasSickness ? { ...entry, baseAmount: rounded } : entry
     );
     onChangeEntries(next);
+    if (contributionPeriods.length === 1 && contributionPeriods[0]) {
+      const single = contributionPeriods[0];
+      onChangePeriods([
+        {
+          ...single,
+          baseAmount: single.hasSickness ? rounded : 0,
+        },
+      ]);
+    }
   };
 
   const handleResetToMinimum = () => {
@@ -196,6 +205,21 @@ export const TwelveMonthsTable: React.FC<TwelveMonthsTableProps> = ({
     });
     setBulkAmount(String(defaultMin));
     onChangeEntries(next);
+    if (contributionPeriods.length === 1 && contributionPeriods[0]) {
+      const single = contributionPeriods[0];
+      const periodYear = Number(single.fromMonth.slice(0, 4)) || defaultYear;
+      const periodMin = getDefaultMinBaseForCode(single.code, periodYear, {
+        declaredAtLeast60Always,
+        individualMinBase0590,
+      });
+      onChangePeriods([
+        {
+          ...single,
+          minStatutoryBase: periodMin,
+          baseAmount: single.hasSickness ? periodMin : 0,
+        },
+      ]);
+    }
   };
 
   const handleToggleAllSickness = (active: boolean) => {

@@ -3,9 +3,18 @@ import { AlertCircle, AlertTriangle, ArrowLeft, ArrowRight, Calendar, FileText }
 import {
   BenefitVariant,
   ChildrenCount,
+  PitRateOption,
   SurveyCalculatorInput,
   ValidationIssue,
+  addDaysISO,
+  deduct1371,
   formatPLN,
+  getLatestConfiguredYear,
+  getLeaveDurations,
+  getReferenceBasesForYear,
+  isValidISODate,
+  round2,
+  sanitizeMoneyInput,
 } from '../../utils/maternityCalculator';
 import {
   countActiveDrawerExceptions,
@@ -51,6 +60,38 @@ export const SurveyStep3VariantAndLeave: React.FC<SurveyStep3VariantAndLeaveProp
   onOpenDrawer,
 }) => {
   const { leaveTax: leaveTaxCount } = countActiveDrawerExceptions(input);
+  const stepIssues = issues.filter((i) => i.step === 3);
+  const hasPlannedL4 = Boolean(input.plannedL4Date && input.plannedL4Date.trim().length > 0);
+
+  const spPreview = (() => {
+    const fallbackYear =
+      (isValidISODate(input.expectedBirthDate)
+        ? Number(input.expectedBirthDate.slice(0, 4))
+        : getLatestConfiguredYear()) || getLatestConfiguredYear();
+    let spYear = fallbackYear;
+    if (isValidISODate(input.expectedBirthDate)) {
+      const durations = getLeaveDurations(
+        input.childrenCount,
+        input.zaZyciem,
+        input.leaveBasisType
+      );
+      const preBirthWeeks =
+        input.leaveBasisType === 'birth'
+          ? Math.max(0, Math.min(6, Math.floor(Number(input.maternityWeeksBeforeBirth) || 0)))
+          : 0;
+      const maternityStartISO = addDaysISO(input.expectedBirthDate.trim(), -preBirthWeeks * 7);
+      const spStartISO = addDaysISO(maternityStartISO, durations.totalPrimaryDays);
+      spYear = Number(spStartISO.slice(0, 4)) || fallbackYear;
+    }
+    const max250 = getReferenceBasesForYear(spYear).max250;
+    const rawBase = Number.isFinite(input.secondParentMonthlyBase)
+      ? Math.max(0, input.secondParentMonthlyBase ?? 0)
+      : 0;
+    const capped = Math.min(rawBase, max250);
+    const basisAfter1371 = deduct1371(capped);
+    const daily70 = round2(round2(basisAfter1371 / 30) * 0.7);
+    return { spYear, max250, basisAfter1371, daily70 };
+  })();
 
   const leaveTaxSummary = (() => {
     const parts: string[] = [];
@@ -72,7 +113,11 @@ export const SurveyStep3VariantAndLeave: React.FC<SurveyStep3VariantAndLeaveProp
     }
     if (input.resignFullParental) parts.push('rezygnacja z rodzicielskiego');
     if (input.includePaternity2Weeks) parts.push('ojcowski 2 tyg.');
-    parts.push(`PIT ${Math.round(input.pitRate * 100)}% (JDG)`);
+    if (input.pitRate === 0 && hasPlannedL4) {
+      parts.push('PIT 0% macierzyński (L4: 12%)');
+    } else {
+      parts.push(`PIT ${Math.round(input.pitRate * 100)}% (JDG)`);
+    }
     if (input.otherTitleMonthlyMaternityNet > 0) {
       parts.push(`inny tytuł ${formatPLN(input.otherTitleMonthlyMaternityNet, 0)}`);
     }
@@ -263,7 +308,135 @@ export const SurveyStep3VariantAndLeave: React.FC<SurveyStep3VariantAndLeaveProp
               <FieldInfoButton helpKey="secondParent9Weeks" />
             </div>
           </div>
+
+          {input.selectedVariants.secondParent9Weeks && (
+            <div className="mt-3 border border-[#E1E6EF] border-l-4 border-l-[#0141E4] bg-[#F3F5F8] p-4">
+              <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm font-medium text-[#1C244B]">
+                <input
+                  type="checkbox"
+                  checked={Boolean(input.useSeparateSecondParentBasis)}
+                  onChange={(e) =>
+                    onUpdate({
+                      useSeparateSecondParentBasis: e.target.checked,
+                      secondParentPitRate: input.secondParentPitRate ?? 0.12,
+                    })
+                  }
+                  className="h-4 w-4 shrink-0 accent-[#0141E4]"
+                />
+                <span>Inna podstawa wymiaru i stawka PIT drugiego rodzica (opcjonalnie)</span>
+              </label>
+
+              {input.useSeparateSecondParentBasis && (
+                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="second-parent-monthly-base"
+                      className="block font-display text-xs font-semibold text-[#1C244B]"
+                    >
+                      Miesięczna podstawa składek drugiego rodzica przed −13,71% (zł)
+                    </label>
+                    <input
+                      id="second-parent-monthly-base"
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      step="0.01"
+                      value={input.secondParentMonthlyBase ?? 0}
+                      aria-invalid={
+                        issues.some((i) => i.fieldId === 'second-parent-monthly-base')
+                          ? 'true'
+                          : undefined
+                      }
+                      onWheel={(e) => e.currentTarget.blur()}
+                      onChange={(e) =>
+                        onUpdate({
+                          secondParentMonthlyBase: sanitizeMoneyInput(e.target.value),
+                        })
+                      }
+                      className={`mt-1.5 min-h-[44px] w-full border bg-white px-3.5 text-right font-mono text-base tabular-nums text-[#1F242E] focus:border-[#0141E4] focus:outline-none sm:text-sm ${
+                        issues.some((i) => i.fieldId === 'second-parent-monthly-base')
+                          ? 'border-red-500'
+                          : 'border-[#E1E6EF]'
+                      }`}
+                    />
+                    <p className="mt-1.5 text-[11px] leading-snug text-[#525B66]">
+                      Po limicie 250% ({spPreview.spYear} r.:{' '}
+                      <span className="font-mono tabular-nums">
+                        {formatPLN(spPreview.max250)}
+                      </span>
+                      ) i −13,71%:{' '}
+                      <strong className="font-mono tabular-nums text-[#1C244B]">
+                        {formatPLN(spPreview.basisAfter1371)}
+                      </strong>{' '}
+                      · stawka dzienna 70%:{' '}
+                      <strong className="font-mono tabular-nums text-[#1C244B]">
+                        {formatPLN(spPreview.daily70)}
+                      </strong>
+                    </p>
+                  </div>
+
+                  <div>
+                    <span className="block font-display text-xs font-semibold text-[#1C244B]">
+                      Stawka PIT drugiego rodzica
+                    </span>
+                    <div className="mt-1.5 grid grid-cols-3 gap-1.5">
+                      {(
+                        [
+                          { value: 0.12 as PitRateOption, label: '12%' },
+                          { value: 0.32 as PitRateOption, label: '32%' },
+                          { value: 0 as PitRateOption, label: '0% (ulga)' },
+                        ] as const
+                      ).map((opt) => {
+                        const active = (input.secondParentPitRate ?? 0.12) === opt.value;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => onUpdate({ secondParentPitRate: opt.value })}
+                            aria-pressed={active}
+                            className={`min-h-[44px] border px-2 py-2 text-center text-xs font-medium transition-colors ${
+                              active
+                                ? 'border-[#0141E4] bg-[#0141E4] text-white'
+                                : 'border-[#E1E6EF] bg-white text-[#1C244B] hover:border-[#0141E4]'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <p className="mt-2.5 text-xs leading-relaxed text-[#525B66]">
+                Podwyższenie do 1 000 zł netto dla 9 tyg. drugiego rodzica liczone jest niezależnie
+                od zasiłków matki (art. 31 ust. 3f ustawy zasiłkowej, pkt 190 Komentarza ZUS).
+              </p>
+            </div>
+          )}
         </fieldset>
+
+        {stepIssues.length > 0 && (
+          <div
+            role="alert"
+            className="space-y-2 border border-red-300 bg-red-50 p-3.5 text-xs text-red-900"
+          >
+            {stepIssues.map((issue) => (
+              <div key={issue.id} className="flex items-start gap-2">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" aria-hidden="true" />
+                <div>
+                  <span>{issue.message}</span>
+                  {issue.legalBasis && (
+                    <span className="mt-0.5 block font-mono text-[11px] opacity-85">
+                      Podstawa: {issue.legalBasis}
+                    </span>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
 
         {issues.length > 0 && (
           <div
@@ -289,7 +462,23 @@ export const SurveyStep3VariantAndLeave: React.FC<SurveyStep3VariantAndLeaveProp
                   className="mt-0.5 h-4 w-4 shrink-0 text-amber-700"
                   aria-hidden="true"
                 />
-                <span>{warning.message}</span>
+                <div className="flex-1">
+                  <span>{warning.message}</span>
+                  {warning.legalBasis && (
+                    <span className="mt-0.5 block font-mono text-[11px] opacity-85">
+                      Podstawa: {warning.legalBasis}
+                    </span>
+                  )}
+                  {warning.id === 'l4-with-adoption' && (
+                    <button
+                      type="button"
+                      onClick={() => onUpdate({ plannedL4Date: '' })}
+                      className="mt-2 inline-flex min-h-[36px] items-center border border-amber-700 bg-white px-3 py-1 text-xs font-medium text-amber-950 transition-colors hover:bg-amber-900 hover:text-white"
+                    >
+                      Wyczyść datę L4
+                    </button>
+                  )}
+                </div>
               </div>
             ))}
           </div>

@@ -117,6 +117,9 @@ export function calculateProRatedParentalFloorPkt192(
   daysCovered: number,
   daysInMonth: number
 ): number {
+  if (daysCovered <= 0 || daysInMonth <= 0) {
+    return 0;
+  }
   const minParentalBenefitNet = getEffectiveStatutoryParams().minParentalBenefitNet;
   if (daysCovered >= daysInMonth) {
     return minParentalBenefitNet;
@@ -873,8 +876,12 @@ export function evaluateL4Eligibility(
   const effectiveL4DailyGross100 = round2(effectiveL4Basis / 30);
 
   const monthlyGross30 = round2(effectiveL4DailyGross100 * 30);
+  // Art. 21 ust. 1 pkt 148 lit. e, 152 lit. d, 153 lit. d, 154 oraz art. 34 ust. 3 ustawy o PIT (Dz.U. 2026 poz. 592):
+  // Zwolnienia 0% PIT obejmują wyłącznie zasiłek macierzyński (i ojcowski) — NIE obejmują zasiłku chorobowego (L4).
+  // Przy wyborze 0% PIT dla zasiłku macierzyńskiego ZUS pobiera od L4 domyślną zaliczkę 12%.
+  const l4PitRate: PitRateOption = input.pitRate === 0 ? 0.12 : input.pitRate;
   const net30 = calculateMonthlyNetFromGross(monthlyGross30, {
-    pitRate: input.pitRate,
+    pitRate: l4PitRate,
     applyTaxReduction: false,
     taxReductionAmount: 0,
     applyMinimumFloor: false, // Pkt 184–186: podwyższenie do 1 000 zł dotyczy WYŁĄCZNIE zasiłku macierzyńskiego!
@@ -939,6 +946,54 @@ interface DaySegment {
   startISO: string;
   days: number;
   applyMinimumFloor: boolean;
+  /** M3: Opcjonalna odrębna stawka dzienna 100% brutto dla segmentu (np. drugi rodzic) */
+  dailyGross100Override?: number;
+  /** M3: Opcjonalna odrębna stawka PIT dla segmentu */
+  pitRateOverride?: PitRateOption;
+  /** M3: Opcjonalna odrębna kwota zasiłku z innego tytułu netto dla segmentu (0 dla drugiego rodzica — pkt 190) */
+  otherTitleMonthlyNetOverride?: number;
+}
+
+interface ResolvedSecondParentParams {
+  dailyGross100: number;
+  pitRate: PitRateOption;
+  otherTitleMonthlyNet: number;
+  isSeparate: boolean;
+}
+
+function resolveSecondParentParams(
+  input: SurveyCalculatorInput,
+  milestones: DateMilestones,
+  eligibleZus: boolean,
+  defaultDailyGross100: number
+): ResolvedSecondParentParams {
+  if (!input.useSeparateSecondParentBasis) {
+    return {
+      dailyGross100: defaultDailyGross100,
+      pitRate: input.pitRate,
+      otherTitleMonthlyNet: input.otherTitleMonthlyMaternityNet,
+      isSeparate: false,
+    };
+  }
+
+  const refISO = milestones.secondParentStart ?? milestones.maternityStart;
+  const spYear = Number(refISO.slice(0, 4)) || getLatestConfiguredYear();
+  const max250 = getReferenceBasesForYear(spYear).max250;
+  const rawSpBase = Number(input.secondParentMonthlyBase);
+  const cappedSpBase = Math.min(
+    Math.max(0, Number.isFinite(rawSpBase) ? rawSpBase : 0),
+    max250
+  );
+  const spBasisAfter1371 = deduct1371(cappedSpBase);
+  const spDailyGross100 = eligibleZus ? round2(spBasisAfter1371 / 30) : 0;
+  const spPitRate: PitRateOption = input.secondParentPitRate ?? 0.12;
+
+  return {
+    dailyGross100: spDailyGross100,
+    pitRate: spPitRate,
+    otherTitleMonthlyNet: 0, // Pkt 190: odrębny świadczeniobiorca — pełne odcięcie od równoległego tytułu matki
+    isSeparate: true,
+  };
 }
 
 const MONTH_LENGTH_META: { days: MonthLengthDays; label: string; monthsNote: string }[] = [
@@ -1015,6 +1070,8 @@ function buildMonthlySchedule(
     applyMinimumFloor: boolean;
     primaryApplyMinimumFloor: boolean;
     secondParentApplyMinimumFloor: boolean;
+    secondParentPitRate?: PitRateOption;
+    secondParentOtherTitleNet?: number;
   }
 
   const buckets = new Map<string, MonthBucket>();
@@ -1023,7 +1080,9 @@ function buildMonthlySchedule(
     if (seg.days <= 0) continue;
     const cursor = parseISODateUTC(seg.startISO);
     // Pkt 182 (str. 48) i pkt 198 (str. 56): najpierw dzienna stawka dla danego procentu zaokrąglona do 1 gr!
-    const dailyRateGross = eligibleZus ? round2(dailyGross100 * seg.rate) : 0;
+    const segDaily100 =
+      seg.dailyGross100Override !== undefined ? seg.dailyGross100Override : dailyGross100;
+    const dailyRateGross = eligibleZus ? round2(segDaily100 * seg.rate) : 0;
 
     for (let i = 0; i < seg.days; i++) {
       const year = cursor.getUTCFullYear();
@@ -1069,6 +1128,12 @@ function buildMonthlySchedule(
         bucket.secondParentGross = round2(bucket.secondParentGross + dailyRateGross);
         bucket.includesSecondParent = true;
         if (seg.applyMinimumFloor) bucket.secondParentApplyMinimumFloor = true;
+        if (seg.pitRateOverride !== undefined) {
+          bucket.secondParentPitRate = seg.pitRateOverride;
+        }
+        if (seg.otherTitleMonthlyNetOverride !== undefined) {
+          bucket.secondParentOtherTitleNet = seg.otherTitleMonthlyNetOverride;
+        }
       }
       bucket.phases.add(seg.phase);
       bucket.rates.add(seg.rate);
@@ -1103,6 +1168,7 @@ function buildMonthlySchedule(
     const primaryDays = bucket.maternityDays + bucket.parentalDays;
     const secondDays = bucket.secondParentDays;
     const isParentTransitionMonth = primaryDays > 0 && secondDays > 0;
+    const isSecondParentOnlyMonth = bucket.includesSecondParent && primaryDays === 0;
 
     let gross = round2(bucket.gross);
     let pit = 0;
@@ -1127,13 +1193,14 @@ function buildMonthlySchedule(
         });
 
         const secondCalc = calculateMonthlyNetFromGross(secondGross, {
-          pitRate: input.pitRate,
+          pitRate: bucket.secondParentPitRate ?? input.pitRate,
           applyTaxReduction: false,
           taxReductionAmount: 0,
           applyMinimumFloor: bucket.secondParentApplyMinimumFloor,
           daysCovered: secondDays,
           daysInMonth: bucket.daysInMonth,
-          otherTitleMonthlyNet: input.otherTitleMonthlyMaternityNet,
+          otherTitleMonthlyNet:
+            bucket.secondParentOtherTitleNet ?? input.otherTitleMonthlyMaternityNet,
         });
 
         gross = round2(primaryGross + secondGross);
@@ -1142,13 +1209,17 @@ function buildMonthlySchedule(
         net = round2(primaryCalc.net + secondCalc.net);
       } else {
         const calc = calculateMonthlyNetFromGross(gross, {
-          pitRate: input.pitRate,
+          pitRate: isSecondParentOnlyMonth
+            ? (bucket.secondParentPitRate ?? input.pitRate)
+            : input.pitRate,
           applyTaxReduction: false,
           taxReductionAmount: 0,
           applyMinimumFloor: bucket.applyMinimumFloor,
           daysCovered: bucket.days,
           daysInMonth: bucket.daysInMonth,
-          otherTitleMonthlyNet: input.otherTitleMonthlyMaternityNet,
+          otherTitleMonthlyNet: isSecondParentOnlyMonth
+            ? (bucket.secondParentOtherTitleNet ?? input.otherTitleMonthlyMaternityNet)
+            : input.otherTitleMonthlyMaternityNet,
         });
         pit = calc.pit;
         topUp = calc.topUp;
@@ -1239,7 +1310,7 @@ function buildVariantSummary(
   durations: LeaveDurations,
   milestones: DateMilestones,
   input: SurveyCalculatorInput
-): VariantSummary {
+): { summary: VariantSummary; primarySchedule: MonthlyPayoutRow[] } {
   const { flat815Rate, splitParentalRate, secondParentRate: configuredSecondParentRate } =
     getEffectiveStatutoryParams();
   const phase1Rate = variant === 'flat815' ? flat815Rate : 1.0; // pkt 168–169, 171
@@ -1249,10 +1320,12 @@ function buildVariantSummary(
   const eligibleZus = basis.eligibleForMaternityZus && !basis.blockedByDebt;
   const dailyGross100 = eligibleZus ? basis.dailyGross100 : 0;
 
+  const spParams = resolveSecondParentParams(input, milestones, eligibleZus, dailyGross100);
+
   // Pkt 182 (str. 48) i pkt 198 (str. 56): dzienna stawka po przemnożeniu przez stawkę % i zaokrągleniu do 1 gr
   const phase1DailyGross = round2(dailyGross100 * phase1Rate);
   const phase2DailyGross = round2(dailyGross100 * phase2Rate);
-  const secondParentDailyGross = round2(dailyGross100 * secondParentRate);
+  const secondParentDailyGross = round2(spParams.dailyGross100 * secondParentRate);
 
   const phase1MonthlyGross30 = round2(phase1DailyGross * 30);
   const phase2MonthlyGross30 = round2(phase2DailyGross * 30);
@@ -1280,11 +1353,11 @@ function buildVariantSummary(
 
   const spCalc = eligibleZus
     ? calculateMonthlyNetFromGross(secondParentMonthlyGross30, {
-        pitRate: input.pitRate,
+        pitRate: spParams.pitRate,
         applyTaxReduction: false,
         taxReductionAmount: 0,
         applyMinimumFloor: true,
-        otherTitleMonthlyNet: input.otherTitleMonthlyMaternityNet,
+        otherTitleMonthlyNet: spParams.otherTitleMonthlyNet,
       })
     : { pit: 0, topUp: 0, net: 0 };
 
@@ -1338,6 +1411,13 @@ function buildVariantSummary(
         startISO: milestones.secondParentStart,
         days: durations.secondParentDays,
         applyMinimumFloor: true,
+        ...(spParams.isSeparate
+          ? {
+              dailyGross100Override: spParams.dailyGross100,
+              pitRateOverride: spParams.pitRate,
+              otherTitleMonthlyNetOverride: spParams.otherTitleMonthlyNet,
+            }
+          : {}),
       },
     ];
     fullSchedule = buildMonthlySchedule(dailyGross100, allSegments, input, true).rows;
@@ -1388,31 +1468,34 @@ function buildVariantSummary(
   const averageMonthlyPrimaryNet = approxMonths > 0 ? round2(totalPrimaryNet / approxMonths) : 0;
 
   return {
-    variant,
-    phase1Rate,
-    phase2Rate,
-    phase1DailyGross,
-    phase2DailyGross,
-    phase1MonthlyGross30,
-    phase1MonthlyPit30: p1Calc.pit,
-    phase1MonthlyTopUp30: p1Calc.topUp,
-    phase1MonthlyNet30: p1Calc.net,
-    phase2MonthlyGross30,
-    phase2MonthlyPit30: p2Calc.pit,
-    phase2MonthlyTopUp30: p2Calc.topUp,
-    phase2MonthlyNet30: p2Calc.net,
-    phase1MonthLengths,
-    phase2MonthLengths,
-    secondParentMonthlyNet30: spCalc.net,
-    totalPrimaryGross,
-    totalPrimaryPit,
-    totalPrimaryTopUp,
-    totalPrimaryNet,
-    totalWithSecondParentNet,
-    phaseTotals,
-    averageMonthlyPrimaryNet,
-    appliedMinimumTopUp: totalPrimaryTopUp > 0 || p1Calc.topUp > 0 || p2Calc.topUp > 0,
-    schedule: fullSchedule,
+    summary: {
+      variant,
+      phase1Rate,
+      phase2Rate,
+      phase1DailyGross,
+      phase2DailyGross,
+      phase1MonthlyGross30,
+      phase1MonthlyPit30: p1Calc.pit,
+      phase1MonthlyTopUp30: p1Calc.topUp,
+      phase1MonthlyNet30: p1Calc.net,
+      phase2MonthlyGross30,
+      phase2MonthlyPit30: p2Calc.pit,
+      phase2MonthlyTopUp30: p2Calc.topUp,
+      phase2MonthlyNet30: p2Calc.net,
+      phase1MonthLengths,
+      phase2MonthLengths,
+      secondParentMonthlyNet30: spCalc.net,
+      totalPrimaryGross,
+      totalPrimaryPit,
+      totalPrimaryTopUp,
+      totalPrimaryNet,
+      totalWithSecondParentNet,
+      phaseTotals,
+      averageMonthlyPrimaryNet,
+      appliedMinimumTopUp: totalPrimaryTopUp > 0 || p1Calc.topUp > 0 || p2Calc.topUp > 0,
+      schedule: fullSchedule,
+    },
+    primarySchedule,
   };
 }
 
@@ -1461,7 +1544,8 @@ export function calculateMaternityBenefit(input: SurveyCalculatorInput): Calcula
     l4 = evaluateL4Eligibility(input, l4Basis, maternityStart);
   }
 
-  const { longApplicationDeadlineDays, flat815Rate, paternityDays } = getEffectiveStatutoryParams();
+  const { longApplicationDeadlineDays, flat815Rate, secondParentRate, paternityDays } =
+    getEffectiveStatutoryParams();
   const maternityEnd = addDaysISO(maternityStart, durations.maternityDays - 1);
   // Pkt 171, 172, 181: termin 21 dni liczy się po porodzie / przyjęciu dziecka na wychowanie!
   const longApplicationDeadline = addDaysISO(safeBirthDate, longApplicationDeadlineDays);
@@ -1492,24 +1576,29 @@ export function calculateMaternityBenefit(input: SurveyCalculatorInput): Calcula
     l4EligibleDate: l4.l4EligibleDate,
   };
 
-  const flat815 = buildVariantSummary('flat815', basis, durations, milestones, input);
-  const split100_70 = buildVariantSummary('split100_70', basis, durations, milestones, input);
+  // Pełne, bazowe warianty 52-tygodniowe do uczciwego porównania 81,5% vs 100%/70%
+  const { summary: flat815Base, primarySchedule: flat815PrimarySchedule } = buildVariantSummary(
+    'flat815',
+    basis,
+    durations,
+    milestones,
+    input
+  );
+  const { summary: split100_70, primarySchedule: split100_70PrimarySchedule } = buildVariantSummary(
+    'split100_70',
+    basis,
+    durations,
+    milestones,
+    input
+  );
 
-  const diff = round2(split100_70.totalPrimaryNet - flat815.totalPrimaryNet);
+  const diff = round2(split100_70.totalPrimaryNet - flat815Base.totalPrimaryNet);
   let betterVariant: BenefitVariant | 'equal' = 'equal';
   if (Math.abs(diff) >= 1) {
     betterVariant = diff > 0 ? 'split100_70' : 'flat815';
   }
 
-  const selected = input.activeVariant === 'flat815' ? flat815 : split100_70;
-  const selectedMonthlyNet = selected.averageMonthlyPrimaryNet;
-  const replacementRatioPercent =
-    input.averageMonthlyIncome > 0
-      ? round2((selectedMonthlyNet / input.averageMonthlyIncome) * 100)
-      : 0;
-  const monthlyDeltaVsIncome = round2(selectedMonthlyNet - input.averageMonthlyIncome);
-
-  // Pkt 174–178, 200–203: jednorazowe wyrównanie z 81,5% do 100% za urlop macierzyński przy rezygnacji z pełnego rodzicielskiego
+  // Pkt 174–178, 200–203 (M2 + Decyzja 2A): jednorazowe wyrównanie z 81,5% do 100% za urlop macierzyński przy rezygnacji z pełnego rodzicielskiego
   const daily100 = eligibleZus ? basis.dailyGross100 : 0;
   const daily815 = eligibleZus ? round2(daily100 * flat815Rate) : 0;
   const maternityGross815 = round2(daily815 * durations.maternityDays);
@@ -1528,13 +1617,269 @@ export function calculateMaternityBenefit(input: SurveyCalculatorInput): Calcula
   const topUpReconciliationDeduction = resignationEnabled
     ? Math.max(
         0,
-        round2(flat815.phaseTotals.maternity.topUp - split100_70.phaseTotals.maternity.topUp)
+        round2(flat815Base.phaseTotals.maternity.topUp - split100_70.phaseTotals.maternity.topUp)
       )
     : 0;
   const hadTopUpReconciliation = resignationEnabled && topUpReconciliationDeduction > 0;
   const netDifferenceAfterTopUp = resignationEnabled
     ? Math.max(0, round2(netDifferenceBeforeTopUpCheck - topUpReconciliationDeduction))
     : 0;
+
+  let selected: VariantSummary = input.activeVariant === 'flat815' ? flat815Base : split100_70;
+  let motherOnlySchedule: MonthlyPayoutRow[] =
+    input.activeVariant === 'flat815' ? flat815PrimarySchedule : split100_70PrimarySchedule;
+  let maternityPaidInScheduleNet = 0;
+  let effectiveTotalNetAfterResignation = 0;
+  let forfeitedParentalGross = 0;
+  let forfeitedParentalNet = 0;
+  let netBalanceVsFullLeave = 0;
+  let effectiveReturnToWorkDate: string | null = null;
+
+  if (resignationEnabled) {
+    // Harmonogram samego urlopu macierzyńskiego (81,5%) — miesiąc przejściowy ma WYŁĄCZNIE dni macierzyńskiego i właściwy proporcjonalny próg 1 000 zł
+    const maternityOnlySchedule815 = buildMonthlySchedule(
+      daily100,
+      [
+        {
+          phase: 'maternity',
+          rate: flat815Rate,
+          startISO: milestones.maternityStart,
+          days: durations.maternityDays,
+          applyMinimumFloor: true,
+        },
+      ],
+      input,
+      true
+    ).rows;
+    motherOnlySchedule = maternityOnlySchedule815;
+
+    // Zliczenie utraconych dni zrezygnowanego urlopu rodzicielskiego w układzie miesięcznym
+    const parentalDaysByMonth = new Map<
+      string,
+      { monthKey: string; year: number; monthIndex: number; daysInMonth: number; days: number }
+    >();
+    const parentalCursor = parseISODateUTC(milestones.parentalStart);
+    for (let i = 0; i < durations.primaryParentalDays; i++) {
+      const year = parentalCursor.getUTCFullYear();
+      const monthIndex = parentalCursor.getUTCMonth();
+      const key = `${year}-${String(monthIndex + 1).padStart(2, '0')}`;
+      let pBucket = parentalDaysByMonth.get(key);
+      if (!pBucket) {
+        pBucket = {
+          monthKey: key,
+          year,
+          monthIndex,
+          daysInMonth: new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate(),
+          days: 0,
+        };
+        parentalDaysByMonth.set(key, pBucket);
+      }
+      pBucket.days += 1;
+      parentalCursor.setUTCDate(parentalCursor.getUTCDate() + 1);
+    }
+
+    const resignedSchedule: MonthlyPayoutRow[] = maternityOnlySchedule815.map((row) => ({ ...row }));
+    const rowByMonth = new Map<string, MonthlyPayoutRow>();
+    for (const row of resignedSchedule) {
+      rowByMonth.set(row.monthKey, row);
+    }
+
+    for (const pBucket of parentalDaysByMonth.values()) {
+      const existing = rowByMonth.get(pBucket.monthKey);
+      if (existing) {
+        // Miesiąc przejściowy: zachowaj dni i kwoty samego macierzyńskiego, dopisz utracone dni rodzicielskiego
+        existing.resignedDays = pBucket.days;
+        existing.phaseLabel = 'Macierzyński + rezygnacja';
+      } else {
+        const resignedRow: MonthlyPayoutRow = {
+          monthKey: pBucket.monthKey,
+          monthLabel: `${POLISH_MONTHS[pBucket.monthIndex]} ${pBucket.year}`,
+          phase: 'parental',
+          phases: ['parental'],
+          phaseLabel: 'Urlop rodzicielski (rezygnacja)',
+          rateLabel: 'Rezygnacja',
+          days: 0,
+          daysInMonth: pBucket.daysInMonth,
+          gross: 0,
+          pit: 0,
+          topUp: 0,
+          net: 0,
+          includesSecondParent: false,
+          isResigned: true,
+          resignedDays: pBucket.days,
+        };
+        resignedSchedule.push(resignedRow);
+        rowByMonth.set(pBucket.monthKey, resignedRow);
+      }
+    }
+
+    // Jeśli aktywne jest także 9 tyg. drugiego rodzica, zachowaj jego segment na końcu harmonogramu
+    let resignedSecondParentTotals: PhaseTotalSummary | null = null;
+    if (input.selectedVariants.secondParent9Weeks && milestones.secondParentStart) {
+      const spParams = resolveSecondParentParams(input, milestones, true, daily100);
+      const secondParentOnlyRows = buildMonthlySchedule(
+        daily100,
+        [
+          {
+            phase: 'secondParent',
+            rate: secondParentRate,
+            startISO: milestones.secondParentStart,
+            days: durations.secondParentDays,
+            applyMinimumFloor: true,
+            ...(spParams.isSeparate
+              ? {
+                  dailyGross100Override: spParams.dailyGross100,
+                  pitRateOverride: spParams.pitRate,
+                  otherTitleMonthlyNetOverride: spParams.otherTitleMonthlyNet,
+                }
+              : {}),
+          },
+        ],
+        input,
+        true
+      ).rows;
+
+      const spGross = round2(secondParentOnlyRows.reduce((sum, r) => sum + r.gross, 0));
+      const spPit = round2(secondParentOnlyRows.reduce((sum, r) => sum + r.pit, 0));
+      const spTopUp = round2(secondParentOnlyRows.reduce((sum, r) => sum + r.topUp, 0));
+      const spNet = round2(secondParentOnlyRows.reduce((sum, r) => sum + r.net, 0));
+      resignedSecondParentTotals = {
+        weeks: durations.secondParentWeeks,
+        days: durations.secondParentDays,
+        gross: spGross,
+        pit: spPit,
+        topUp: spTopUp,
+        net: spNet,
+      };
+
+      for (const spRow of secondParentOnlyRows) {
+        const existing = rowByMonth.get(spRow.monthKey);
+        if (existing) {
+          existing.phase = 'secondParent';
+          existing.phases = ['secondParent'];
+          existing.phaseLabel = 'Rezygnacja + 9 tyg. drugiego rodzica';
+          existing.rateLabel = spRow.rateLabel;
+          existing.days = spRow.days;
+          existing.gross = spRow.gross;
+          existing.pit = spRow.pit;
+          existing.topUp = spRow.topUp;
+          existing.net = spRow.net;
+          existing.includesSecondParent = true;
+          existing.isResigned = false;
+        } else {
+          resignedSchedule.push({ ...spRow });
+          rowByMonth.set(spRow.monthKey, spRow);
+        }
+      }
+    }
+
+    const nonSecondParentRows = resignedSchedule.filter((r) => !r.includesSecondParent);
+    const maternityPaidInScheduleGross = round2(
+      nonSecondParentRows.reduce((sum, r) => sum + r.gross, 0)
+    );
+    const maternityPaidInSchedulePit = round2(
+      nonSecondParentRows.reduce((sum, r) => sum + r.pit, 0)
+    );
+    const maternityPaidInScheduleTopUp = round2(
+      nonSecondParentRows.reduce((sum, r) => sum + r.topUp, 0)
+    );
+    maternityPaidInScheduleNet = round2(nonSecondParentRows.reduce((sum, r) => sum + r.net, 0));
+
+    effectiveTotalNetAfterResignation = round2(
+      maternityPaidInScheduleNet + netDifferenceAfterTopUp
+    );
+    forfeitedParentalGross = round2(flat815Base.totalPrimaryGross - maternityPaidInScheduleGross);
+    forfeitedParentalNet = round2(flat815Base.totalPrimaryNet - maternityPaidInScheduleNet);
+    netBalanceVsFullLeave = round2(effectiveTotalNetAfterResignation - flat815Base.totalPrimaryNet);
+    effectiveReturnToWorkDate = addDaysISO(maternityEnd, 1);
+    milestones.returnToWorkDate = effectiveReturnToWorkDate;
+
+    const effectiveTotalGross = round2(maternityPaidInScheduleGross + grossDifference);
+    const effectiveTotalPit = round2(maternityPaidInSchedulePit + estimatedPitOnDifference);
+    const effectiveTotalTopUp = Math.max(
+      0,
+      round2(maternityPaidInScheduleTopUp - topUpReconciliationDeduction)
+    );
+    const approxMaternityMonths = durations.maternityDays / 30;
+    const effectiveAvgMonthlyNet =
+      approxMaternityMonths > 0
+        ? round2(effectiveTotalNetAfterResignation / approxMaternityMonths)
+        : 0;
+
+    selected = {
+      ...flat815Base,
+      schedule: resignedSchedule,
+      totalPrimaryGross: effectiveTotalGross,
+      totalPrimaryPit: effectiveTotalPit,
+      totalPrimaryTopUp: effectiveTotalTopUp,
+      totalPrimaryNet: effectiveTotalNetAfterResignation,
+      totalWithSecondParentNet: round2(
+        effectiveTotalNetAfterResignation + (resignedSecondParentTotals?.net ?? 0)
+      ),
+      averageMonthlyPrimaryNet: effectiveAvgMonthlyNet,
+      phaseTotals: {
+        maternity: {
+          weeks: durations.maternityWeeks,
+          days: durations.maternityDays,
+          gross: effectiveTotalGross,
+          pit: effectiveTotalPit,
+          topUp: effectiveTotalTopUp,
+          net: effectiveTotalNetAfterResignation,
+        },
+        parental: {
+          weeks: 0,
+          days: 0,
+          gross: 0,
+          pit: 0,
+          topUp: 0,
+          net: 0,
+        },
+        totalPrimary: {
+          weeks: durations.maternityWeeks,
+          days: durations.maternityDays,
+          gross: effectiveTotalGross,
+          pit: effectiveTotalPit,
+          topUp: effectiveTotalTopUp,
+          net: effectiveTotalNetAfterResignation,
+        },
+        secondParent: resignedSecondParentTotals,
+      },
+    };
+  }
+
+  const selectedMonthlyNet = selected.averageMonthlyPrimaryNet;
+  const replacementRatioPercent =
+    input.averageMonthlyIncome > 0
+      ? round2((selectedMonthlyNet / input.averageMonthlyIncome) * 100)
+      : 0;
+  const monthlyDeltaVsIncome = round2(selectedMonthlyNet - input.averageMonthlyIncome);
+
+  // M1.4: Precyzyjna weryfikacja rocznego limitu 85 528 zł brutto dla zwolnień 0% PIT matki (art. 21 ust. 44 i art. 27 ustawy o PIT)
+  // Każdy z rodziców jest odrębnym podatnikiem z własnym rocznym limitem — sumujemy wyłącznie harmonogram matki (z pełnym jej brutto w miesiącu przejściowym, bez segmentu 2. rodzica)
+  if (input.pitRate === 0 && eligibleZus) {
+    const PIT_ZERO_ANNUAL_LIMIT = 85528;
+    const grossByYear = new Map<string, number>();
+    for (const row of motherOnlySchedule) {
+      const year = row.monthKey.slice(0, 4);
+      grossByYear.set(year, round2((grossByYear.get(year) ?? 0) + row.gross));
+    }
+    const exceededYears = [...grossByYear.entries()]
+      .filter(([, gross]) => gross > PIT_ZERO_ANNUAL_LIMIT)
+      .sort(([a], [b]) => a.localeCompare(b));
+
+    if (exceededYears.length > 0) {
+      const yearSummary = exceededYears
+        .map(([year, gross]) => `${year} r.: ${formatPLN(gross)}`)
+        .join(', ');
+      basis.warnings.push(
+        `Ulga 0% PIT — przekroczenie rocznego limitu 85 528 zł brutto w harmonogramie (${yearSummary}): nadwyżka ponad 85 528 zł w danym roku podatkowym podlega opodatkowaniu wg skali podatkowej 12%/32% (art. 21 ust. 44 i art. 27 ustawy o PIT). Limit jest łączny dla wszystkich przychodów objętych ulgą 0% PIT w danym roku. Zwolnienie 0% PIT nie obejmuje zasiłku chorobowego (dla L4 przyjęto zaliczkę 12%).`
+      );
+    } else if (selected.totalPrimaryGross > PIT_ZERO_ANNUAL_LIMIT) {
+      basis.warnings.push(
+        `Ulga 0% PIT — przypomnienie o rocznym limicie 85 528 zł brutto (art. 21 ust. 44 ustawy o PIT): łączna kwota zasiłku w wybranym wariancie (${formatPLN(selected.totalPrimaryGross)}) rozkłada się na kolejne lata podatkowe i nie przekracza 85 528 zł w żadnym pojedynczym roku, jednak limit dotyczy każdego roku osobno i łączy się z innymi przychodami objętymi ulgą 0% PIT (nadwyżka podlega skali 12%/32%). Zwolnienie 0% PIT nie obejmuje zasiłku chorobowego (dla L4 przyjęto zaliczkę 12%).`
+      );
+    }
+  }
 
   const resignationEqualization: ResignationEqualizationSummary = {
     enabled: resignationEnabled,
@@ -1547,6 +1892,12 @@ export function calculateMaternityBenefit(input: SurveyCalculatorInput): Calcula
     topUpReconciliationDeduction,
     netDifferenceAfterTopUp,
     hadTopUpReconciliation,
+    maternityPaidInScheduleNet,
+    effectiveTotalNetAfterResignation,
+    forfeitedParentalGross,
+    forfeitedParentalNet,
+    netBalanceVsFullLeave,
+    effectiveReturnToWorkDate,
     note: hadTopUpReconciliation
       ? `Pkt 174–176 i 200–203: Przy rezygnacji z pełnego urlopu rodzicielskiego (0 dni wykorzystanych w 1. roku i brak pobrania przez ojca na 81,5%) ZUS wyrówna zasiłek za urlop macierzyński do 100%, lecz z dopłaty netto przed weryfikacją (${formatPLN(netDifferenceBeforeTopUpCheck)}) potrącono nadpłatę podwyższenia do 1 000 zł (${formatPLN(topUpReconciliationDeduction)}). Faktyczna dopłata na rękę wynosi ${formatPLN(netDifferenceAfterTopUp)}.`
       : 'Pkt 174–176: Przy rezygnacji z pełnego urlopu rodzicielskiego (0 dni wykorzystanych w 1. roku i brak pobrania przez ojca na 81,5%) przysługuje jednorazowe wyrównanie za urlop macierzyński z 81,5% do 100% podstawy na pisemny wniosek z oświadczeniem.',
@@ -1582,7 +1933,7 @@ export function calculateMaternityBenefit(input: SurveyCalculatorInput): Calcula
     milestones,
     selected,
     comparison: {
-      flat815,
+      flat815: flat815Base,
       split100_70,
       differencePrimaryNet: Math.abs(diff),
       betterVariant,

@@ -114,8 +114,11 @@ export const SurveyStep2CodeAndBases: React.FC<SurveyStep2CodeAndBasesProps> = (
             <strong className="font-semibold text-[#1C244B]">Co przygotować:</strong> deklaracje{' '}
             <span className="font-medium text-[#1C244B]">ZUS DRA</span> z ostatnich 12 miesięcy.
             Wpisuj <strong className="font-semibold text-[#1C244B]">podstawę wymiaru składek</strong>{' '}
-            (blok IV/V, np. 5 652 zł), a <strong className="font-semibold text-[#1C244B]">nie</strong>{' '}
-            kwotę miesięcznej składki do zapłaty przelewem.
+            (blok IV/V, np. 6 019,80 zł w 2027 r.), a{' '}
+            <strong className="font-semibold text-[#1C244B]">nie</strong> kwotę miesięcznej składki
+            do zapłaty przelewem. Za miesiąc „wakacji składkowych” (art. 17a, 18d u.s.u.s.) ZUS
+            wlicza najniższą podstawę dla kodu; raz zadeklarowanej wyższej podstawy nie można wstecz
+            obniżyć po złożeniu deklaracji za dany miesiąc (art. 18 ust. 8a u.s.u.s.).
           </p>
         </div>
       </div>
@@ -342,7 +345,14 @@ export const SurveyStep2CodeAndBases: React.FC<SurveyStep2CodeAndBasesProps> = (
             {stepIssues.map((issue) => (
               <div key={issue.id} className="flex items-start gap-2">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" aria-hidden="true" />
-                <span>{issue.message}</span>
+                <div>
+                  <span>{issue.message}</span>
+                  {issue.legalBasis && (
+                    <span className="mt-0.5 block font-mono text-[11px] opacity-85">
+                      Podstawa: {issue.legalBasis}
+                    </span>
+                  )}
+                </div>
               </div>
             ))}
           </div>
@@ -359,7 +369,14 @@ export const SurveyStep2CodeAndBases: React.FC<SurveyStep2CodeAndBasesProps> = (
                   className="mt-0.5 h-4 w-4 shrink-0 text-amber-700"
                   aria-hidden="true"
                 />
-                <span>{warning.message}</span>
+                <div>
+                  <span>{warning.message}</span>
+                  {warning.legalBasis && (
+                    <span className="mt-0.5 block font-mono text-[11px] opacity-85">
+                      Podstawa: {warning.legalBasis}
+                    </span>
+                  )}
+                </div>
               </div>
             ))}
           </div>

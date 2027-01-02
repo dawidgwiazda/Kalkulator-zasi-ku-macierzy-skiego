@@ -1,20 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  addDaysISO,
   buildTextReport,
   calculateMaternityBenefit,
   calculateMonthlyNetFromGross,
   calculateProRatedParentalFloorPkt192,
   createDefaultSurveyInput,
+  deduct1371,
   generateLast12Months,
   getEarliestPeriodMonth,
   getEffectiveReferenceDate,
+  round2,
   sanitizeMoneyInput,
   syncContributionPeriods,
   validateSurveyInput,
   validateSurveyInputDetailed,
   type MonthlyBaseEntry,
 } from './maternityCalculator';
+import { sumScheduleRows } from './scheduleSummary';
 import { ZUS_LATEST_CONFIGURED_YEAR, getReferenceBasesForYear } from './zusAnnualRates';
 
 test('PDF Przykład 1 z pkt 354 (str. 127–128): 10 pełnych mies., kod 0570, podstawa 1013 zł -> dokładnie 850,18 zł', () => {
@@ -1837,6 +1841,489 @@ test('JDG przełom roku pkt 26 + 365: poród w 2025 r. przed upływem 90 dni wyc
   assert.equal(res.basis.dailyGross100, 40.26);
 });
 
+test('Proces 1 / M1.2: calculateProRatedParentalFloorPkt192(0, 31) zwraca dodatnie 0 (bez -0)', () => {
+  const resZero = calculateProRatedParentalFloorPkt192(0, 31);
+  assert.equal(Object.is(resZero, 0), true);
+  assert.equal(Object.is(resZero, -0), false);
 
+  const resNeg = calculateProRatedParentalFloorPkt192(-5, 30);
+  assert.equal(Object.is(resNeg, 0), true);
+});
 
+test('Proces 1 / Decyzja 1A: przy pitRate = 0% L4 w ciąży ma zaliczkę 12% PIT, a zasiłek macierzyński i ojcowski 0 zł PIT', () => {
+  const input = createDefaultSurveyInput();
+  input.insuranceCode = '0510';
+  input.hasVoluntarySickness = true;
+  input.jdgStartDate = '2024-01-01';
+  input.sicknessStartDate = '2024-01-01';
+  input.plannedL4Date = '2026-07-01';
+  input.expectedBirthDate = '2026-09-01';
+  input.selectedVariants.l4Pregnancy = true;
+  input.gapBetweenL4AndBirth = 'none_or_under_month';
+  input.includePaternity2Weeks = true;
+  input.pitRate = 0;
+  input.contributionPeriods = [];
+  input.monthlyBases = generateLast12Months('2026-07-01', {
+    hasVoluntarySickness: true,
+    sicknessStartDate: '2024-01-01',
+    insuranceCode: '0510',
+  }).map((m) => ({
+    ...m,
+    hasSickness: true,
+    monthStatus: 'full',
+    baseAmount: 12000,
+  }));
 
+  const res = calculateMaternityBenefit(input);
+  assert.equal(res.l4.eligible, true);
+  assert.equal(res.l4.monthlyGross30, 10354.8);
+  assert.equal(res.l4.monthlyPit30, 1243);
+  assert.equal(res.l4.monthlyNet30, 9111.8);
+
+  // Macierzyński i ojcowski korzystają ze zwolnienia 0% PIT
+  assert.equal(res.comparison.flat815.totalPrimaryPit, 0);
+  assert.equal(res.comparison.split100_70.totalPrimaryPit, 0);
+  assert.equal(res.paternity2Weeks.enabled, true);
+  assert.equal(res.paternity2Weeks.pit14Days, 0);
+  assert.equal(res.paternity2Weeks.net14Days, res.paternity2Weeks.gross14Days);
+});
+
+test('Proces 1 / M1.4: ostrzeżenie o rocznym limicie 85 528 zł brutto przy 0% PIT (przekroczenie w jednym roku vs rozbicie na 2 lata)', () => {
+  // Przypadek A: poród 2026-01-10, podstawa 15 000 zł -> w samym 2026 r. przekracza 85 528 zł
+  const inputSingleYear = createDefaultSurveyInput();
+  inputSingleYear.insuranceCode = '0510';
+  inputSingleYear.hasVoluntarySickness = true;
+  inputSingleYear.jdgStartDate = '2024-01-01';
+  inputSingleYear.sicknessStartDate = '2024-01-01';
+  inputSingleYear.plannedL4Date = '';
+  inputSingleYear.selectedVariants.l4Pregnancy = false;
+  inputSingleYear.expectedBirthDate = '2026-01-10';
+  inputSingleYear.pitRate = 0;
+  inputSingleYear.contributionPeriods = [];
+  inputSingleYear.monthlyBases = generateLast12Months('2026-01-10', {
+    hasVoluntarySickness: true,
+    sicknessStartDate: '2024-01-01',
+    insuranceCode: '0510',
+  }).map((m) => ({
+    ...m,
+    hasSickness: true,
+    monthStatus: 'full',
+    baseAmount: 15000,
+  }));
+
+  const resSingleYear = calculateMaternityBenefit(inputSingleYear);
+  const exceedWarning = resSingleYear.basis.warnings.find((w) =>
+    w.includes('przekroczenie rocznego limitu 85 528 zł')
+  );
+  assert.ok(exceedWarning, 'Powinno pojawić się ostrzeżenie o przekroczeniu limitu 85 528 zł w roku kalendarzowym');
+  assert.ok(exceedWarning.includes('2026 r.'), 'Ostrzeżenie powinno wskazać konkretny rok przekroczenia (2026 r.)');
+  assert.ok(exceedWarning.includes('12%/32%'), 'Ostrzeżenie powinno wspomnieć o skali 12%/32%');
+  assert.ok(exceedWarning.includes('12%'), 'Ostrzeżenie powinno wskazać brak 0% PIT dla L4');
+
+  // Przypadek B: poród 2026-09-01, podstawa 12 000 zł -> suma > 85 528 zł, ale żaden pojedynczy rok > 85 528 zł
+  const inputTwoYears = createDefaultSurveyInput();
+  inputTwoYears.insuranceCode = '0510';
+  inputTwoYears.hasVoluntarySickness = true;
+  inputTwoYears.jdgStartDate = '2024-01-01';
+  inputTwoYears.sicknessStartDate = '2024-01-01';
+  inputTwoYears.plannedL4Date = '2026-07-01';
+  inputTwoYears.selectedVariants.l4Pregnancy = true;
+  inputTwoYears.expectedBirthDate = '2026-09-01';
+  inputTwoYears.pitRate = 0;
+  inputTwoYears.contributionPeriods = [];
+  inputTwoYears.monthlyBases = generateLast12Months('2026-07-01', {
+    hasVoluntarySickness: true,
+    sicknessStartDate: '2024-01-01',
+    insuranceCode: '0510',
+  }).map((m) => ({
+    ...m,
+    hasSickness: true,
+    monthStatus: 'full',
+    baseAmount: 12000,
+  }));
+
+  const resTwoYears = calculateMaternityBenefit(inputTwoYears);
+  const reminderWarning = resTwoYears.basis.warnings.find((w) =>
+    w.includes('przypomnienie o rocznym limicie 85 528 zł')
+  );
+  assert.ok(reminderWarning, 'Dla sumy > 85 528 zł rozłożonej na 2 lata powinno pojawić się łagodniejsze przypomnienie');
+  assert.ok(reminderWarning.includes('art. 21 ust. 44'), 'Przypomnienie powinno powoływać art. 21 ust. 44 ustawy o PIT');
+  assert.equal(
+    resTwoYears.basis.warnings.some((w) => w.includes('przekroczenie rocznego limitu 85 528 zł')),
+    false
+  );
+});
+
+test('Proces 1 / M1.3: getEffectiveReferenceDate uwzględnia przerwę > 30 dni (gapType over_30_or_title_ended) w monthlyBases', () => {
+  // Przypadek A: przerwa w ostatnim miesiącu przed L4 (2026-05 bez chorobowego -> 0 pełnych mies. po przerwie)
+  // L4 2026-06-15 + 90 dni = 2026-09-13 >= poród 2026-08-15 -> datą referencyjną musi być poród (2026-08-15)
+  const inputZeroStreak = createDefaultSurveyInput();
+  inputZeroStreak.insuranceCode = '0510';
+  inputZeroStreak.hasVoluntarySickness = true;
+  inputZeroStreak.jdgStartDate = '2024-01-01';
+  inputZeroStreak.sicknessStartDate = '2024-01-01';
+  inputZeroStreak.plannedL4Date = '2026-06-15';
+  inputZeroStreak.expectedBirthDate = '2026-08-15';
+  inputZeroStreak.selectedVariants.l4Pregnancy = true;
+  inputZeroStreak.gapBetweenL4AndBirth = 'none_or_under_month';
+  inputZeroStreak.gapType = 'over_30_or_title_ended';
+  inputZeroStreak.monthlyBases = generateLast12Months('2026-06-15', {
+    hasVoluntarySickness: true,
+    sicknessStartDate: '2024-01-01',
+    insuranceCode: '0510',
+  }).map((m) =>
+    m.monthKey === '2026-05'
+      ? { ...m, hasSickness: false, monthStatus: 'partial', baseAmount: 0 }
+      : { ...m, hasSickness: true, monthStatus: 'full', baseAmount: 10000 }
+  );
+
+  assert.equal(getEffectiveReferenceDate(inputZeroStreak), '2026-08-15');
+
+  // Przypadek B: 1 pełny miesiąc po przerwie (2026-04 przerwa, 2026-05 pełny -> effectiveStart = 2026-05-01)
+  // 2026-05-01 + 90 dni = 2026-07-30 >= poród 2026-07-20 -> datą referencyjną jest poród (2026-07-20)
+  const inputShortPostGap = {
+    ...inputZeroStreak,
+    expectedBirthDate: '2026-07-20',
+    monthlyBases: generateLast12Months('2026-06-15', {
+      hasVoluntarySickness: true,
+      sicknessStartDate: '2024-01-01',
+      insuranceCode: '0510',
+    }).map(
+      (m): MonthlyBaseEntry =>
+        m.monthKey === '2026-04'
+          ? { ...m, hasSickness: false, monthStatus: 'partial', baseAmount: 0 }
+          : { ...m, hasSickness: true, monthStatus: 'full', baseAmount: 10000 }
+    ),
+  };
+  assert.equal(getEffectiveReferenceDate(inputShortPostGap), '2026-07-20');
+
+  // Przypadek C: 1 pełny miesiąc po przerwie (effectiveStart = 2026-05-01, 91. dzień = 2026-07-30 < poród 2026-09-01)
+  // Prawo do L4 powstaje przed porodem -> datą referencyjną pozostaje plannedL4Date (2026-06-15)
+  const inputEligibleBeforeBirth = {
+    ...inputShortPostGap,
+    expectedBirthDate: '2026-09-01',
+  };
+  assert.equal(getEffectiveReferenceDate(inputEligibleBeforeBirth), '2026-06-15');
+});
+
+test('Proces 2 / M2 + Decyzja 2A: rezygnacja z rodzicielskiego na 81,5% domyka rachunek co do 0,00 zł (standard + dopłata 1 000 zł)', () => {
+  // 1. Przypadek standardowy (0510) z miesiącem przejściowym (poród 2026-10-15 -> macierzyński kończy się 2027-03-03)
+  const stdInput = createDefaultSurveyInput();
+  stdInput.activeVariant = 'flat815';
+  stdInput.resignFullParental = true;
+  stdInput.selectedVariants.secondParent9Weeks = false;
+
+  const stdRes = calculateMaternityBenefit(stdInput);
+  const eq = stdRes.resignationEqualization;
+
+  assert.equal(eq.enabled, true);
+  assert.equal(eq.maternityDays, 140);
+  assert.equal(
+    round2(eq.maternityPaidInScheduleNet + eq.netDifferenceAfterTopUp),
+    eq.effectiveTotalNetAfterResignation
+  );
+  assert.equal(
+    round2(eq.maternityPaidInScheduleNet + eq.forfeitedParentalNet),
+    stdRes.comparison.flat815.totalPrimaryNet
+  );
+  assert.equal(
+    round2(eq.netDifferenceAfterTopUp - eq.forfeitedParentalNet),
+    eq.netBalanceVsFullLeave
+  );
+  assert.equal(stdRes.selected.totalPrimaryNet, eq.effectiveTotalNetAfterResignation);
+  assert.equal(stdRes.selected.phaseTotals.parental.net, 0);
+  assert.equal(stdRes.selected.phaseTotals.parental.gross, 0);
+
+  // Data powrotu po rezygnacji = dzień po końcu macierzyńskiego
+  const expectedReturn = addDaysISO(stdRes.milestones.maternityEnd, 1);
+  assert.equal(stdRes.milestones.returnToWorkDate, expectedReturn);
+  assert.equal(eq.effectiveReturnToWorkDate, expectedReturn);
+
+  // Miesiąc przejściowy (2027-03): 3 dni macierzyńskiego + 28 dni rezygnacji; kolejne miesiące isResigned: true i days: 0
+  const transitionRow = stdRes.selected.schedule.find((r) => r.monthKey === '2027-03');
+  assert.ok(transitionRow);
+  assert.equal(transitionRow.days, 3);
+  assert.equal(transitionRow.resignedDays, 28);
+  assert.equal(transitionRow.phaseLabel, 'Macierzyński + rezygnacja');
+  assert.equal(Boolean(transitionRow.isResigned), false);
+
+  const resignedRows = stdRes.selected.schedule.filter((r) => r.isResigned);
+  assert.ok(resignedRows.length >= 6);
+  for (const row of resignedRows) {
+    assert.equal(row.days, 0);
+    assert.ok((row.resignedDays ?? 0) > 0);
+    assert.equal(row.gross, 0);
+    assert.equal(row.pit, 0);
+    assert.equal(row.topUp, 0);
+    assert.equal(row.net, 0);
+  }
+
+  // sumScheduleRows nie zawyża dni wypłaty i sumuje resignedDays
+  const totals = sumScheduleRows(stdRes.selected.schedule);
+  assert.equal(totals.days, 140);
+  assert.equal(totals.resignedDays, 224);
+  assert.equal(totals.net, eq.maternityPaidInScheduleNet);
+
+  // Wskaźnik zastąpienia liczony od maternityDays (140 / 30), nie od 52 tygodni
+  const expectedAvgMonthly = round2(eq.effectiveTotalNetAfterResignation / (140 / 30));
+  assert.equal(stdRes.selected.averageMonthlyPrimaryNet, expectedAvgMonthly);
+  assert.equal(
+    stdRes.incomeComparison.replacementRatioPercent,
+    round2((expectedAvgMonthly / stdInput.averageMonthlyIncome) * 100)
+  );
+
+  // 2. Przypadek z niską podstawą 0570 (1 441,80 zł) — dopłata do 1 000 zł i potrącenie nadpłaty
+  const lowInput = createDefaultSurveyInput();
+  lowInput.insuranceCode = '0570';
+  lowInput.expectedBirthDate = '2026-10-15';
+  lowInput.plannedL4Date = '';
+  lowInput.selectedVariants.l4Pregnancy = false;
+  lowInput.activeVariant = 'flat815';
+  lowInput.resignFullParental = true;
+  lowInput.contributionPeriods = [];
+  lowInput.monthlyBases = generateLast12Months('2026-10-15', {
+    hasVoluntarySickness: true,
+    sicknessStartDate: '2025-01-01',
+    insuranceCode: '0570',
+  }).map((m) => ({
+    ...m,
+    hasSickness: true,
+    monthStatus: 'full',
+    baseAmount: 1441.8,
+    minStatutoryBase: 1441.8,
+  }));
+
+  const lowRes = calculateMaternityBenefit(lowInput);
+  const lowEq = lowRes.resignationEqualization;
+  assert.equal(lowEq.enabled, true);
+  assert.equal(lowEq.hadTopUpReconciliation, true);
+  assert.ok(lowEq.topUpReconciliationDeduction > 0);
+  assert.match(lowEq.note, /potrącono nadpłatę podwyższenia do 1 000 zł/);
+  assert.equal(
+    round2(lowEq.maternityPaidInScheduleNet + lowEq.netDifferenceAfterTopUp),
+    lowEq.effectiveTotalNetAfterResignation
+  );
+  assert.equal(
+    round2(lowEq.maternityPaidInScheduleNet + lowEq.forfeitedParentalNet),
+    lowRes.comparison.flat815.totalPrimaryNet
+  );
+  assert.equal(
+    round2(lowEq.netDifferenceAfterTopUp - lowEq.forfeitedParentalNet),
+    lowEq.netBalanceVsFullLeave
+  );
+});
+
+test('Proces 2 / M3: odrębna podstawa (z limitem 250%) i PIT drugiego rodzica oraz odcięcie od innego tytułu matki w obu gałęziach harmonogramu', () => {
+  const buildBaseM3Input = () => {
+    const input = createDefaultSurveyInput();
+    input.insuranceCode = '0570';
+    input.jdgStartDate = '2024-01-01';
+    input.sicknessStartDate = '2024-01-01';
+    input.expectedBirthDate = '2026-08-15'; // parentalEnd 2027-08-13, secondParentStart 2027-08-14 -> 2027-08 przejściowy, 2027-09 czysty 2. rodzic
+    input.plannedL4Date = '';
+    input.selectedVariants.l4Pregnancy = false;
+    input.selectedVariants.secondParent9Weeks = true;
+    input.activeVariant = 'flat815';
+    input.pitRate = 0.12;
+    input.otherTitleMonthlyMaternityNet = 400;
+    input.contributionPeriods = [];
+    input.monthlyBases = generateLast12Months('2026-08-15', {
+      hasVoluntarySickness: true,
+      sicknessStartDate: '2024-01-01',
+      insuranceCode: '0570',
+    }).map((m) => ({
+      ...m,
+      hasSickness: true,
+      monthStatus: 'full',
+      baseAmount: 1441.8,
+      minStatutoryBase: 1441.8,
+    }));
+    return input;
+  };
+
+  // 1. Gdy useSeparateSecondParentBasis = false, pola secondParent* nie mogą mieć żadnego wpływu
+  const offDefault = calculateMaternityBenefit(buildBaseM3Input());
+  const offWithUnusedFieldsInput = buildBaseM3Input();
+  offWithUnusedFieldsInput.useSeparateSecondParentBasis = false;
+  offWithUnusedFieldsInput.secondParentMonthlyBase = 25000;
+  offWithUnusedFieldsInput.secondParentPitRate = 0.32;
+  const offWithUnusedFields = calculateMaternityBenefit(offWithUnusedFieldsInput);
+  assert.deepEqual(
+    offWithUnusedFields.comparison.flat815.schedule,
+    offDefault.comparison.flat815.schedule
+  );
+  assert.equal(
+    offWithUnusedFields.comparison.flat815.secondParentMonthlyNet30,
+    offDefault.comparison.flat815.secondParentMonthlyNet30
+  );
+
+  // 2. Odrębna niska podstawa 2. rodzica (1 485 zł, PIT 12%) przy otherTitleMonthlyMaternityNet = 400 matki:
+  //    2. rodzic musi dostać pełne podwyższenie do 1 000 zł (nie obcięte o 400 zł matki!)
+  //    zarówno w miesiącu przejściowym (2027-08), jak i w czystym miesiącu 2. rodzica (2027-09).
+  const lowSpInput = buildBaseM3Input();
+  lowSpInput.useSeparateSecondParentBasis = true;
+  lowSpInput.secondParentMonthlyBase = 1485;
+  lowSpInput.secondParentPitRate = 0.12;
+  const lowSpRes = calculateMaternityBenefit(lowSpInput);
+
+  assert.equal(lowSpRes.comparison.flat815.secondParentMonthlyNet30, 1000);
+  const pureSpMonth = lowSpRes.comparison.flat815.schedule.find((r) => r.monthKey === '2027-09');
+  assert.ok(pureSpMonth, 'Czysty miesiąc 2. rodzica (2027-09) musi istnieć');
+  assert.equal(pureSpMonth.days, 30);
+  assert.equal(pureSpMonth.net, 1000);
+  assert.ok(pureSpMonth.topUp > 200);
+
+  // W miesiącu przejściowym (2027-08: 13 dni matki + 18 dni 2. rodzica) część 2. rodzica ma próg 18/31 z 1 000 zł (bez -400 zł matki!)
+  const transitionMonth = lowSpRes.comparison.flat815.schedule.find((r) => r.monthKey === '2027-08');
+  assert.ok(transitionMonth);
+  const spDaily100 = round2(deduct1371(1485) / 30);
+  const spDaily70 = round2(spDaily100 * 0.7);
+  const expectedSp18Calc = calculateMonthlyNetFromGross(round2(spDaily70 * 18), {
+    pitRate: 0.12,
+    applyTaxReduction: false,
+    taxReductionAmount: 0,
+    applyMinimumFloor: true,
+    daysCovered: 18,
+    daysInMonth: 31,
+    otherTitleMonthlyNet: 0,
+  });
+  const mother13Gross = round2(lowSpRes.comparison.flat815.phase1DailyGross * 13);
+  const expectedMother13Calc = calculateMonthlyNetFromGross(mother13Gross, {
+    pitRate: 0.12,
+    applyTaxReduction: false,
+    taxReductionAmount: 0,
+    applyMinimumFloor: true,
+    daysCovered: 13,
+    daysInMonth: 31,
+    otherTitleMonthlyNet: 400,
+  });
+  assert.equal(transitionMonth.net, round2(expectedMother13Calc.net + expectedSp18Calc.net));
+  assert.equal(transitionMonth.topUp, round2(expectedMother13Calc.topUp + expectedSp18Calc.topUp));
+
+  // 3. Odrębna wysoka podstawa powyżej limitu 250% oraz własny PIT (32% vs 0%)
+  const highSp32Input = buildBaseM3Input();
+  highSp32Input.useSeparateSecondParentBasis = true;
+  highSp32Input.secondParentMonthlyBase = 50000; // znacznie powyżej limitu 250%
+  highSp32Input.secondParentPitRate = 0.32;
+  const highSp32Res = calculateMaternityBenefit(highSp32Input);
+
+  const spYear = Number(highSp32Res.milestones.secondParentStart!.slice(0, 4));
+  const max250 = getReferenceBasesForYear(spYear).max250;
+  const cappedDaily70 = round2(round2(deduct1371(max250) / 30) * 0.7);
+  const expected30Gross = round2(cappedDaily70 * 30);
+  const expected32Calc = calculateMonthlyNetFromGross(expected30Gross, {
+    pitRate: 0.32,
+    applyTaxReduction: false,
+    taxReductionAmount: 0,
+    applyMinimumFloor: true,
+    otherTitleMonthlyNet: 0,
+  });
+  assert.equal(highSp32Res.comparison.flat815.secondParentMonthlyNet30, expected32Calc.net);
+
+  const highSp0Input = buildBaseM3Input();
+  highSp0Input.useSeparateSecondParentBasis = true;
+  highSp0Input.secondParentMonthlyBase = 50000;
+  highSp0Input.secondParentPitRate = 0;
+  const highSp0Res = calculateMaternityBenefit(highSp0Input);
+  const pureSp0Month = highSp0Res.comparison.flat815.schedule.find((r) => r.monthKey === '2027-09');
+  assert.ok(pureSp0Month);
+  assert.equal(pureSp0Month.pit, 0);
+  assert.equal(pureSp0Month.net, expected30Gross);
+  assert.equal(highSp0Res.comparison.flat815.secondParentMonthlyNet30, expected30Gross);
+});
+
+test('Proces 2 / M3: syncContributionPeriods aktualizuje minStatutoryBase (i dopasowane baseAmount) dla okresów 0590', () => {
+  const periods = [
+    {
+      id: 'p-min',
+      fromMonth: '2026-01',
+      toMonth: '2026-06',
+      code: '0590' as const,
+      hasSickness: true,
+      baseAmount: 2500,
+      minStatutoryBase: 2500,
+    },
+    {
+      id: 'p-custom',
+      fromMonth: '2026-07',
+      toMonth: '2026-09',
+      code: '0590' as const,
+      hasSickness: true,
+      baseAmount: 6000,
+      minStatutoryBase: 2500,
+    },
+  ];
+  const synced = syncContributionPeriods(periods, {
+    jdgStartDate: '2025-01-01',
+    sicknessStartDate: '2025-01-01',
+    hasVoluntarySickness: true,
+    insuranceCode: '0590',
+    individualMinBase0590: 3200,
+    referenceDateISO: '2026-10-15',
+  });
+
+  assert.equal(synced[0]?.minStatutoryBase, 3200);
+  assert.equal(synced[0]?.baseAmount, 3200);
+  assert.equal(synced[1]?.minStatutoryBase, 3200);
+  assert.equal(synced[1]?.baseAmount, 6000);
+});
+
+test('M1.4: roczny limit 85 528 zł (0% PIT) matki wyłącza 9 tyg. drugiego rodzica i zachowuje brutto matki w miesiącu przejściowym', () => {
+  const buildInputWithBase = (monthlyBase: number) => {
+    const base = createDefaultSurveyInput();
+    base.jdgStartDate = '2024-01-01';
+    base.sicknessStartDate = '2024-01-01';
+    base.hasVoluntarySickness = true;
+    base.insuranceCode = '0510';
+    base.expectedBirthDate = '2025-11-15';
+    base.plannedL4Date = '';
+    base.childrenCount = 1;
+    base.activeVariant = 'flat815';
+    base.pitRate = 0;
+    base.selectedVariants = {
+      ...base.selectedVariants,
+      l4Pregnancy: false,
+      secondParent9Weeks: true,
+    };
+    base.useSeparateSecondParentBasis = false;
+    base.contributionPeriods = [];
+    base.monthlyBases = generateLast12Months('2025-11-15', {
+      hasVoluntarySickness: true,
+      sicknessStartDate: '2024-01-01',
+      insuranceCode: '0510',
+    }).map((m) => ({
+      ...m,
+      hasSickness: true,
+      monthStatus: 'full',
+      baseAmount: monthlyBase,
+    }));
+    return base;
+  };
+
+  // 1. Brutto samej matki w 2026 r. ≈ 80 255 zł (< 85 528 zł), ale z 9 tyg. 2. rodzica (od 2026-11-14) łącznie w 2026 r. > 85 528 zł
+  const resUnderCap = calculateMaternityBenefit(buildInputWithBase(10800));
+  const combined2026Gross = round2(
+    resUnderCap.selected.schedule
+      .filter((r) => r.monthKey.startsWith('2026-'))
+      .reduce((sum, r) => sum + r.gross, 0)
+  );
+  const transitionNov2026 = resUnderCap.selected.schedule.find((r) => r.monthKey === '2026-11');
+  assert.ok(transitionNov2026 && transitionNov2026.includesSecondParent);
+  assert.ok(
+    combined2026Gross > 85528,
+    `Oczekiwano łącznego brutto 2026 > 85 528 zł (z 2. rodzicem), otrzymano ${combined2026Gross}`
+  );
+  assert.ok(
+    !resUnderCap.basis.warnings.some((w) => w.includes('przekroczenie rocznego limitu 85 528 zł')),
+    'Wypłata 9 tyg. drugiego rodzica nie może wywoływać ostrzeżenia o przekroczeniu rocznego limitu 85 528 zł u matki'
+  );
+
+  // 2. Miesiąc przejściowy (2026-11): bez niego matka ma w 2026 r. ≈ 82 664 zł (< 85 528 zł), a z własnymi 13 dniami w 2026-11 ≈ 86 199 zł (> 85 528 zł)
+  const resOverCapWithTransition = calculateMaternityBenefit(buildInputWithBase(11600));
+  assert.ok(
+    resOverCapWithTransition.basis.warnings.some(
+      (w) => w.includes('przekroczenie rocznego limitu 85 528 zł') && w.includes('2026 r.')
+    ),
+    'Brutto matki z miesiąca przejściowego (z 2. rodzicem) musi pozostać wliczone do jej rocznego limitu 85 528 zł'
+  );
+});

@@ -397,4 +397,67 @@ test('parseAndMergeSavedScenariosBackup odrzuca uszkodzony JSON i respektuje lim
   }
 });
 
+test('Proces 2 / M3: sanitizeSavedScenarios i duplicateSavedScenario zachowują kompatybilność wsteczną oraz sanitację pól 2. rodzica', () => {
+  const parsed = sanitizeSavedScenarios([
+    {
+      id: 'legacy-no-m3',
+      label: 'Stary zapis bez pól M3',
+      input: {
+        insuranceCode: '0510',
+      },
+      summary: { phase1MonthlyNet30: 4000, totalPrimaryNet: 48000 },
+    },
+    {
+      id: 'valid-m3',
+      label: 'Nowy zapis z polami M3',
+      input: {
+        insuranceCode: '0570',
+        useSeparateSecondParentBasis: true,
+        secondParentMonthlyBase: 7500,
+        secondParentPitRate: 0.32,
+      },
+      summary: { phase1MonthlyNet30: 1000, totalPrimaryNet: 12000 },
+    },
+    {
+      id: 'corrupted-m3',
+      label: 'Uszkodzone pola M3',
+      input: {
+        insuranceCode: '0510',
+        useSeparateSecondParentBasis: 'tak',
+        secondParentMonthlyBase: -500,
+        secondParentPitRate: 0.55,
+      },
+      summary: { phase1MonthlyNet30: 4000, totalPrimaryNet: 48000 },
+    },
+  ]);
+
+  assert.equal(parsed.length, 3);
+
+  // Stary zapis -> bezpieczne domyślne
+  assert.equal(parsed[0]?.input.useSeparateSecondParentBasis, false);
+  assert.equal(parsed[0]?.input.secondParentMonthlyBase, 0);
+  assert.equal(parsed[0]?.input.secondParentPitRate, 0.12);
+
+  // Nowy zapis -> zachowane wartości
+  assert.equal(parsed[1]?.input.useSeparateSecondParentBasis, true);
+  assert.equal(parsed[1]?.input.secondParentMonthlyBase, 7500);
+  assert.equal(parsed[1]?.input.secondParentPitRate, 0.32);
+
+  // Uszkodzone wartości -> bezpieczne domyślne
+  assert.equal(parsed[2]?.input.useSeparateSecondParentBasis, false);
+  assert.equal(parsed[2]?.input.secondParentMonthlyBase, 0);
+  assert.equal(parsed[2]?.input.secondParentPitRate, 0.12);
+
+  // Duplikacja zachowuje pola M3 bez współdzielenia referencji
+  const { duplicated } = duplicateSavedScenario(parsed, 'valid-m3', {
+    id: 'valid-m3-copy',
+    createdAt: '2026-05-01T10:00:00.000Z',
+  });
+  assert.ok(duplicated);
+  assert.equal(duplicated.input.useSeparateSecondParentBasis, true);
+  assert.equal(duplicated.input.secondParentMonthlyBase, 7500);
+  assert.equal(duplicated.input.secondParentPitRate, 0.32);
+});
+
+
 

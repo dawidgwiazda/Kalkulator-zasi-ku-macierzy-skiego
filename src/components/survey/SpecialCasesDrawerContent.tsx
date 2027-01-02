@@ -18,9 +18,10 @@ export const SpecialCasesDrawerContent: React.FC<SpecialCasesDrawerContentProps>
 }) => {
   return (
     <div className="space-y-6 text-sm">
-      <p className="text-xs leading-relaxed text-[#69727D]">
-        Wszystkie opcje poniżej pochodzą bezpośrednio z Komentarza ZUS (sierpień 2023 r.). Zaznacz
-        tylko te okoliczności, które rzeczywiście dotyczą Twojej sytuacji.
+      <p className="text-xs leading-relaxed text-[#525B66]">
+        Opcje poniżej wynikają z ustawy zasiłkowej (t.j. Dz.U. 2026 poz. 854, stan prawny
+        1.01.2027 r.) oraz pomocniczo z Komentarza ZUS. Zaznacz tylko te okoliczności, które
+        rzeczywiście dotyczą Twojej sytuacji.
       </p>
 
       {/* Ciągłość z poprzedniego tytułu lub poprzedniej JDG */}
@@ -46,9 +47,10 @@ export const SpecialCasesDrawerContent: React.FC<SpecialCasesDrawerContentProps>
             dni wyczekiwania i mnożnika 1/12 nadwyżek (pkt 16, 356, 361).{' '}
             <span className="text-[#525B66]">
               Uwaga przy zawieszeniu tej samej JDG (≤ 30 dni): doliczenie do 90 dni wyczekiwania
-              jest bezsporne (pkt 16), natomiast zaliczenie miesięcy sprzed zawieszenia do mnożnika
-              1/12 nadwyżek (pkt 356) warto potwierdzić w oddziale ZUS, ponieważ pkt 356 literalnie
-              dotyczy innego tytułu, a pkt 357 wyłącza zawieszenie.
+              jest bezsporne (art. 4 ust. 2 ustawy zasiłkowej), natomiast zaliczenie miesięcy sprzed
+              zawieszenia do mnożnika 1/12 nadwyżek (art. 48a ust. 2 i 4 ustawy zasiłkowej) warto
+              potwierdzić w oddziale ZUS — przepis literalnie dotyczy innego wcześniejszego tytułu
+              (pomocniczo pkt 356 vs pkt 357 Komentarza ZUS).
             </span>
           </span>
         </label>
@@ -104,7 +106,7 @@ export const SpecialCasesDrawerContent: React.FC<SpecialCasesDrawerContentProps>
                 }
                 className="mt-1 min-h-[44px] w-full border border-[#E1E6EF] bg-white px-3 text-right font-mono text-base tabular-nums text-[#1F242E] focus:border-[#0141E4] focus:outline-none sm:text-sm"
               />
-              <p className="mt-1 text-[11px] leading-relaxed text-[#69727D]">
+              <p className="mt-1 text-[11px] leading-relaxed text-[#525B66]">
                 Wypełnij tylko wtedy, gdy L4 lub poród przypada przed upływem 1. pełnego miesiąca
                 JDG.
               </p>
@@ -139,7 +141,7 @@ export const SpecialCasesDrawerContent: React.FC<SpecialCasesDrawerContentProps>
             Przerwa &gt; 30 dni w analizowanym okresie (w tym zawieszenie lub zamknięcie JDG z przerwą &gt; 30 dni — okres liczy się od nowa)
           </option>
         </select>
-        <p className="text-xs leading-relaxed text-[#69727D]">
+        <p className="text-xs leading-relaxed text-[#525B66]">
           <strong>Zawieszenie JDG na maks. 30 dni</strong> (w tym pełny luty 28/29 dni) lub{' '}
           <strong>zamknięcie i ponowne otwarcie JDG w ciągu 0–30 dni:</strong> w Kroku 1 wpisz datę
           wznowienia / nowej JDG, tutaj zostaw <em>„Brak przerwy”</em>, a pełne miesiące sprzed
@@ -172,7 +174,7 @@ export const SpecialCasesDrawerContent: React.FC<SpecialCasesDrawerContentProps>
             Przerwa równa co najmniej pełnemu miesiącowi kalendarzowemu (nowa podstawa — pkt 368)
           </option>
         </select>
-        <p className="text-xs leading-relaxed text-[#69727D]">
+        <p className="text-xs leading-relaxed text-[#525B66]">
           <strong>Pełny miesiąc kalendarzowy ≠ 30 dni:</strong> np. koniec L4 15 marca i poród 20
           kwietnia to 35 dni przerwy, ale bez pełnego miesiąca kalendarzowego pomiędzy nimi —
           podstawa <strong>nie jest przeliczana na nowo</strong> (o ile nie było przerwy w
@@ -196,11 +198,15 @@ export const SpecialCasesDrawerContent: React.FC<SpecialCasesDrawerContentProps>
               className="mt-1 h-4 w-4 accent-[#0141E4]"
             />
             <span className="text-xs leading-relaxed text-[#1F242E]">
-              <strong>Zadłużenie składek ZUS &gt; 1% minimalnego wynagrodzenia</strong> w dniu
-              powstania prawa (bez układu ratalnego / odroczenia) — brak prawa do zasiłku do czasu
-              spłaty; przedawnienie po 6 mies. (pkt 25–30). Od 2022 r. samo spóźnienie w opłaceniu
-              składki nie wyłącza już automatycznie z dobrowolnego chorobowego — decyduje wyłącznie
-              saldo zadłużenia &gt; 1%.
+              <strong>
+                Zadłużenie składek ZUS &gt; 1% minimalnego wynagrodzenia (48,06 zł w 2026 r. /
+                49,50 zł w 2027 r.)
+              </strong>{' '}
+              w dniu powstania prawa (bez układu ratalnego / odroczenia) — brak prawa do zasiłku do
+              czasu spłaty; przedawnienie po 6 mies. (art. 2a ustawy zasiłkowej; rozp. Dz.U. 2025
+              poz. 1242 i Dz.U. 2026 poz. 1213). Od 2022 r. samo spóźnienie w opłaceniu składki nie
+              wyłącza już automatycznie z dobrowolnego chorobowego — decyduje wyłącznie saldo
+              zadłużenia &gt; 1%.
             </span>
           </label>
           <div className="pt-0.5">
@@ -280,9 +286,9 @@ export const SpecialCasesDrawerContent: React.FC<SpecialCasesDrawerContentProps>
           />
           <span className="text-xs leading-relaxed text-[#1F242E]">
             Wypłata zasiłku za okres po ustaniu tytułu JDG (np. zamknięcie lub zawieszenie firmy) —
-            dla L4 limit podstawy 100% przeciętnego wynagrodzenia (pkt 348); na JDG prawo do
-            macierzyńskiego musi powstać w trakcie ubezpieczenia, a jego kontynuacja po ustaniu JDG
-            nie ma limitu 100% (pkt 366). Wymagany druk Z-10 (str. 4).
+            dla L4 limit podstawy 100% przeciętnego wynagrodzenia (art. 46 ustawy zasiłkowej); na
+            JDG prawo do macierzyńskiego musi powstać w trakcie ubezpieczenia, a jego kontynuacja
+            po ustaniu JDG nie ma limitu 100%. Wymagane oświadczenie Z-10.
           </span>
         </label>
       </section>

@@ -7,6 +7,7 @@ import {
   LeaveTaxDrawerContent,
   SpecialCasesDrawerContent,
 } from './components/ClientSurveyPanel';
+import { LegalBasisDrawerContent } from './components/LegalBasisDrawerContent';
 import { LivePreviewSidebar } from './components/LivePreviewSidebar';
 import { MonthlyScheduleTable } from './components/MonthlyScheduleTable';
 import { PinLockScreen } from './components/PinLockScreen';
@@ -20,6 +21,7 @@ import { ValidationModal } from './components/ValidationModal';
 import { ZusDocumentsDrawer } from './components/ZusDocumentsDrawer';
 import { ZusRatesAdminDrawerContent } from './components/ZusRatesAdminDrawerContent';
 import { PrintableReport } from './components/report/PrintableReport';
+import { LEGAL_BASIS_SHORT_FOOTER } from './utils/legalBasisData';
 import {
   InsuranceCode,
   INSURANCE_CODE_META,
@@ -67,7 +69,8 @@ type DrawerKind =
   | 'schedule'
   | 'documents'
   | 'saved'
-  | 'ratesAdmin';
+  | 'ratesAdmin'
+  | 'legalBasis';
 
 function getInitialStepFromURL(): WizardStep {
   if (typeof window === 'undefined') return 1;
@@ -194,6 +197,13 @@ function App() {
       patch.sicknessStartDate < (patch.jdgStartDate ?? input.jdgStartDate)
     ) {
       feedbackToast = `Dobrowolne chorobowe na JDG nie może zacząć się przed rozpoczęciem działalności (${formatShortPolishDate(patch.jdgStartDate ?? input.jdgStartDate)}).`;
+    } else if (
+      patch.leaveBasisType !== undefined &&
+      patch.leaveBasisType !== 'birth' &&
+      input.maternityWeeksBeforeBirth > 0
+    ) {
+      feedbackToast =
+        'Urlop przed porodem (do 6 tyg.) dotyczy wyłącznie urodzenia dziecka — wyzerowano tygodnie przed porodem.';
     }
 
     setInput((prev) => {
@@ -204,6 +214,14 @@ function App() {
 
       if (switchedFrom0540) {
         next.insuranceCode = '0570';
+      }
+
+      if (
+        patch.leaveBasisType !== undefined &&
+        patch.leaveBasisType !== 'birth' &&
+        prev.maternityWeeksBeforeBirth > 0
+      ) {
+        next.maternityWeeksBeforeBirth = 0;
       }
 
       // Dobrowolne chorobowe z tytułu JDG nie może rozpocząć się wcześniej niż sama działalność gospodarcza
@@ -458,6 +476,7 @@ function App() {
         0
       )}/mies.`;
     const trimmedCaseRef = caseReference.trim().slice(0, MAX_PERSONALIZATION_LENGTH);
+    const resigned = result.resignationEqualization.enabled;
     const newScenario: SavedScenario = {
       id: `sc-${Date.now()}`,
       label,
@@ -468,8 +487,12 @@ function App() {
         caseTitle: result.basis.caseTitle,
         phase1MonthlyNet30: result.selected.phase1MonthlyNet30,
         phase2MonthlyNet30: result.selected.phase2MonthlyNet30,
-        totalPrimaryNet: result.selected.totalPrimaryNet,
-        totalPrimaryWeeks: result.durations.totalPrimaryWeeks,
+        totalPrimaryNet: resigned
+          ? result.resignationEqualization.effectiveTotalNetAfterResignation
+          : result.selected.totalPrimaryNet,
+        totalPrimaryWeeks: resigned
+          ? result.durations.maternityWeeks
+          : result.durations.totalPrimaryWeeks,
         returnToWorkDate: result.milestones.returnToWorkDate,
       },
     };
@@ -486,6 +509,14 @@ function App() {
     setCaseReference(scenario.caseReference ?? '');
     setCheckedDocumentIds([]);
     setActiveDrawer(null);
+    const loadedVal = validateSurveyInputDetailed(scenario.input);
+    if (!loadedVal.isValid && loadedVal.issues[0]) {
+      setStep(loadedVal.issues[0].step);
+      setValidationModalIssues(loadedVal.issues);
+      showToast(`Wczytano wariant: ${scenario.label} (wymaga poprawy danych)`);
+      return;
+    }
+    setValidationModalIssues([]);
     setStep(4);
     showToast(`Wczytano wariant: ${scenario.label}`);
   };
@@ -670,8 +701,7 @@ function App() {
               Kalkulator Macierzyński · Jedna z Mam (jednazmam.pl)
             </p>
             <p className="text-xs leading-relaxed text-[#525B66]">
-              Wyliczenia oparte wyłącznie na oficjalnym Komentarzu ZUS do ustawy zasiłkowej
-              (sierpień 2023 r., Załącznik Nr 994800/0200/16/2023).
+              {LEGAL_BASIS_SHORT_FOOTER}
             </p>
             <p
               data-testid="footer-trust-bar"
@@ -695,8 +725,15 @@ function App() {
           <div className="flex shrink-0 flex-wrap items-center gap-2.5 border-t border-[#E1E6EF] pt-4 sm:border-t-0 sm:border-l sm:pl-6 sm:pt-0">
             <button
               type="button"
+              onClick={() => setActiveDrawer('legalBasis')}
+              className="no-print inline-flex min-h-[44px] items-center whitespace-nowrap px-2 py-2 text-xs text-[#525B66] transition-colors hover:text-[#1C244B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0141E4]"
+            >
+              Podstawy prawne (2027)
+            </button>
+            <button
+              type="button"
               onClick={() => setActiveDrawer('ratesAdmin')}
-              className="no-print inline-flex min-h-[44px] items-center px-2 py-2 text-xs text-[#525B66] transition-colors hover:text-[#1C244B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0141E4]"
+              className="no-print inline-flex min-h-[44px] items-center whitespace-nowrap px-2 py-2 text-xs text-[#525B66] transition-colors hover:text-[#1C244B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0141E4]"
             >
               Stawki ZUS / GUS{hasLocalRates ? ' (lokalne)' : ''}
             </button>
@@ -745,7 +782,7 @@ function App() {
         open={activeDrawer === 'specialCases'}
         onClose={() => setActiveDrawer(null)}
         title="Przerwy, ciągłość, zadłużenie ZUS i przypadki szczególne"
-        subtitle="Wszystkie wyjątkowe sytuacje z Komentarza ZUS (pkt 13–52, 341–373)."
+        subtitle="Stan prawny na 1 stycznia 2027 r. (ustawa zasiłkowa t.j. Dz.U. 2026 poz. 854; pomocniczo Komentarz ZUS)."
       >
         {activeDrawer === 'specialCases' && (
           <SpecialCasesDrawerContent input={input} onUpdate={handleUpdateInput} />
@@ -767,8 +804,8 @@ function App() {
         open={activeDrawer === 'formula'}
         onClose={() => setActiveDrawer(null)}
         width="lg"
-        title="Wzór i szczegółowe wyliczenie podstawy ZUS"
-        subtitle="Krok po kroku: odliczenie 13,71%, 1/12 nadwyżek, stawka dzienna, PIT i dopłata do 1 000 zł."
+        title="Wzór i 8-krokowa metodologia wyliczenia (ZUS JDG)"
+        subtitle="Ścieżka obliczeń na konkretnych liczbach z bieżącej sprawy: okno 12 mies., 250%, −13,71%, PIT, 1 000 zł i kody 05 80 / 05 81."
       >
         {activeDrawer === 'formula' && <BasisFormulaDrawer input={input} result={result} />}
       </SideDrawer>
@@ -786,6 +823,7 @@ function App() {
             variantLabel={activeVariantLabel}
             appliedMinimumTopUp={result.selected.appliedMinimumTopUp}
             caseReference={caseReference}
+            resignationEqualization={result.resignationEqualization}
           />
         )}
       </SideDrawer>
@@ -794,7 +832,7 @@ function App() {
         open={activeDrawer === 'documents'}
         onClose={() => setActiveDrawer(null)}
         title="Dokumenty i terminy ZUS dla Twojej sytuacji"
-        subtitle="Lista druków i terminów wynikająca wprost z Komentarza ZUS (sierpień 2023 r.)."
+        subtitle="Lista druków i terminów dla JDG wg stanu prawnego na 1 stycznia 2027 r. (Dz.U. 2026 poz. 1316, komunikat eZUS 13.11.2026 r., pomocniczo Komentarz ZUS)."
       >
         {activeDrawer === 'documents' && (
           <ZusDocumentsDrawer
@@ -850,6 +888,17 @@ function App() {
             onRatesChanged={() => setRatesVersion((v) => v + 1)}
           />
         )}
+      </SideDrawer>
+
+      <SideDrawer
+        open={activeDrawer === 'legalBasis'}
+        onClose={() => setActiveDrawer(null)}
+        width="lg"
+        title="Podstawy prawne kalkulatora (2027)"
+        subtitle="Stan prawny na 1 stycznia 2027 r. — obowiązujące ustawy, rozporządzenia, wskaźniki i dokumenty ZUS."
+        footerNote="Akty prawne z lat 2024–2026 mają pierwszeństwo przed pomocniczym Komentarzem ZUS z 2023 r."
+      >
+        {activeDrawer === 'legalBasis' && <LegalBasisDrawerContent />}
       </SideDrawer>
 
       <ValidationModal

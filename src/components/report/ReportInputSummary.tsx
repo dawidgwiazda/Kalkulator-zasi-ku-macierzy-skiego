@@ -55,8 +55,8 @@ export const ReportInputSummary: React.FC<ReportInputSummaryProps> = ({
   const codeInfo = INSURANCE_CODE_META[input.insuranceCode];
   const pitLabel =
     input.pitRate === 0
-      ? '0% (ulga podatkowa — np. dla młodych lub 4+)'
-      : `${Math.round(input.pitRate * 100)}% (bez 1/12 kwoty zmniejszającej podatek — JDG)`;
+      ? '0% (ulga podatkowa art. 21 ust. 1 pkt 148, 152–154 PIT — wyłącznie zasiłek macierzyński; L4 w ciąży podlega zaliczce 12% PIT)'
+      : `${Math.round(input.pitRate * 100)}% (domyślnie bez kwoty zmniejszającej z art. 34 ust. 3 PIT; możliwy wniosek ZPZ-1 z art. 31b PIT)`;
 
   const leaveBasisDisplay =
     input.leaveBasisType === 'birth' && input.maternityWeeksBeforeBirth > 0
@@ -104,14 +104,22 @@ export const ReportInputSummary: React.FC<ReportInputSummaryProps> = ({
       value: input.averageMonthlyIncome > 0 ? formatPLN(input.averageMonthlyIncome, 0) : 'Nie podano',
     },
     {
-      label: 'Stawka zaliczki PIT (pkt 194)',
+      label: 'Stawka zaliczki PIT (art. 34 ust. 3 / art. 31b PIT — ZPZ-1)',
       value: pitLabel,
     },
+    ...(input.selectedVariants.secondParent9Weeks && input.useSeparateSecondParentBasis
+      ? [
+          {
+            label: 'Odrębne parametry 2. rodzica (9 tyg., M3)',
+            value: `Podstawa ${formatPLN(input.secondParentMonthlyBase ?? 0, 0)} (przed −13,71%) · PIT ${Math.round((input.secondParentPitRate ?? 0.12) * 100)}% · niezależny próg 1 000 zł`,
+          },
+        ]
+      : []),
     {
       label: 'Zbieg tytułów / inny zasiłek macierzyński netto',
       value:
         input.otherTitleMonthlyMaternityNet > 0
-          ? `${formatPLN(input.otherTitleMonthlyMaternityNet)} / mies. netto (pkt 193)`
+          ? `${formatPLN(input.otherTitleMonthlyMaternityNet)} / mies. netto (art. 31 ust. 3e u.z.)`
           : 'Brak równoległego zasiłku z innego tytułu',
     },
   ];
@@ -180,27 +188,29 @@ export const ReportInputSummary: React.FC<ReportInputSummaryProps> = ({
   }
   if (input.zaZyciem) {
     activeSpecialCases.push({
-      title: 'Zaświadczenie z ustawy „Za życiem” (pkt 130, 133)',
+      title: 'Zaświadczenie z ustawy „Za życiem” (art. 183 § 4³ pkt 3 i § 4⁵ KP, art. 4 ust. 3 u.z.ż.)',
       detail:
-        'Wydłużony wymiar urlopu rodzicielskiego (65 tyg. na 1 dziecko, 67 tyg. przy porodzie mnogim lub 62 tyg. przy przyjęciu dziecka przed granicą wieku).',
+        'Wydłużony wymiar urlopu rodzicielskiego (65 tyg. na 1 dziecko, 67 tyg. przy porodzie mnogim lub 62 tyg. przy przyjęciu dziecka przed granicą wieku; t.j. Dz.U. 2024 poz. 1829).',
     });
   }
   if (input.resignFullParental) {
     activeSpecialCases.push({
-      title: 'Symulacja rezygnacji z całego urlopu rodzicielskiego (pkt 174–178)',
-      detail: 'W wariancie 81,5% wyliczenie jednorazowego wyrównania zasiłku macierzyńskiego do 100%.',
+      title: 'Symulacja rezygnacji z całego urlopu rodzicielskiego (art. 31 ust. 4 u.z.)',
+      detail: 'W wariancie 81,5% wyliczenie jednorazowego wyrównania zasiłku macierzyńskiego do 100% oraz kwoty utraconej z rodzicielskiego.',
     });
   }
   if (input.includePaternity2Weeks) {
     activeSpecialCases.push({
-      title: 'Urlop ojcowski 2 tygodnie (pkt 161–164, 167–168, 186)',
+      title: 'Urlop ojcowski 2 tygodnie (art. 182³ KP)',
       detail: '14 dni w wysokości 100% podstawy, bez podwyższenia do 1 000 zł netto.',
     });
   }
   if (input.selectedVariants.secondParent9Weeks) {
     activeSpecialCases.push({
-      title: 'Nieprzenoszalna część 9 tygodni dla drugiego rodzica (pkt 170)',
-      detail: 'Wypłata w stawce 70% podstawy, rozliczana odrębnie podatkowo i w limicie 1 000 zł netto (pkt 192).',
+      title: 'Nieprzenoszalna część 9 tygodni dla drugiego rodzica (art. 182¹a § 4 KP)',
+      detail: input.useSeparateSecondParentBasis
+        ? `Wypłata w stawce 70% od odrębnej podstawy 2. rodzica (${formatPLN(input.secondParentMonthlyBase ?? 0, 0)} przed −13,71%, PIT ${Math.round((input.secondParentPitRate ?? 0.12) * 100)}%) i z niezależnym progiem 1 000 zł netto.`
+        : 'Wypłata w stawce 70% podstawy, rozliczana odrębnie podatkowo i w limicie 1 000 zł netto.',
     });
   }
 

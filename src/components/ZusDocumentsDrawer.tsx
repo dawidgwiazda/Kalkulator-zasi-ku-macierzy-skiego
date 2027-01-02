@@ -141,7 +141,7 @@ export const ZusDocumentsDrawer: React.FC<ZusDocumentsDrawerProps> = ({
                 rel="noopener noreferrer"
                 className="inline-flex min-h-[44px] items-center gap-1.5 border border-[#1C244B] bg-white px-3.5 py-2 text-xs font-medium text-[#1C244B] transition-colors hover:border-[#0141E4] hover:text-[#0141E4] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0141E4]"
               >
-                Otwórz PUE ZUS
+                Otwórz eZUS (PUE ZUS)
                 <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               </a>
             </div>
@@ -270,7 +270,7 @@ export const ZusDocumentsDrawer: React.FC<ZusDocumentsDrawerProps> = ({
           <div className="mb-3 flex items-center gap-2">
             <FileText className="h-4 w-4 text-[#525B66]" aria-hidden="true" />
             <h3 id="other-docs-heading" className="font-display text-sm font-semibold text-[#525B66]">
-              Pozostałe sytuacje z Komentarza ZUS ({optionalItems.length})
+              Pozostałe sytuacje i dokumenty ZUS ({optionalItems.length})
             </h3>
           </div>
 
@@ -305,12 +305,18 @@ export const ZusDocumentsDrawer: React.FC<ZusDocumentsDrawerProps> = ({
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#1C244B]" aria-hidden="true" />
           <p>
             <strong className="text-[#1C244B]">
-              Ważne dla działalności gospodarczej (pkt 148, 374 ppkt 2b):
+              Ważne dla działalności pozarolniczej (stan prawny 1.01.2027 r.):
             </strong>{' '}
-            Dla osób prowadzących działalność pozarolniczą (JDG) zasiłki ustala i wypłaca wyłącznie
-            ZUS, a zgodnie z pkt 148 nie stosuje się proporcjonalnego zmniejszania zasiłku ani
-            zmiany wymiaru rodzicielskiego. Wszystkie wnioski i oświadczenia można złożyć papierowo
-            albo elektronicznie przez PUE ZUS (str. 4).
+            Dla osób prowadzących JDG zasiłki ustala i wypłaca wyłącznie ZUS, a aktywność w firmie
+            nie zmniejsza proporcjonalnie zasiłku macierzyńskiego ani nie wydłuża urlopu
+            rodzicielskiego. Wnioski (w tym elektroniczne formularze{' '}
+            <strong className="font-mono text-[#1C244B]">ZAM</strong>,{' '}
+            <strong className="font-mono text-[#1C244B]">Z-15</strong>,{' '}
+            <strong className="font-mono text-[#1C244B]">ZAS-53</strong>) składa się przez{' '}
+            <strong>eZUS (PUE ZUS)</strong> zgodnie z rozp.{' '}
+            <strong className="text-[#1C244B]">Dz.U. 2026 poz. 1316</strong> oraz komunikatem ZUS z{' '}
+            <strong className="text-[#1C244B]">13.11.2026 r.</strong> (likwidacja odrębnego
+            zaświadczenia Z-3b przy wnioskach składanych przez ubezpieczonego na eZUS).
           </p>
         </div>
       </div>

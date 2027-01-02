@@ -1,9 +1,11 @@
 import {
   CalculationResult,
   MonthlyPayoutRow,
+  ResignationEqualizationSummary,
   SurveyCalculatorInput,
   addDaysISO,
   isValidISODate,
+  round2,
 } from './maternityCalculator';
 import { sumScheduleRows } from './scheduleSummary';
 
@@ -38,6 +40,7 @@ function escapeCsvText(raw: string): string {
 export interface BuildScheduleCsvOptions {
   variantLabel: string;
   includeTopUpColumn?: boolean;
+  resignationEqualization?: ResignationEqualizationSummary;
 }
 
 /**
@@ -48,10 +51,14 @@ export function buildScheduleCsv(
   rows: MonthlyPayoutRow[],
   options: BuildScheduleCsvOptions
 ): string {
+  const eq = options.resignationEqualization?.enabled
+    ? options.resignationEqualization
+    : undefined;
+
   const includeTopUp =
     options.includeTopUpColumn !== undefined
       ? options.includeTopUpColumn
-      : rows.some((row) => row.topUp > 0);
+      : rows.some((row) => row.topUp > 0) || Boolean(eq?.hadTopUpReconciliation);
 
   const headerCells = [
     'Miesiąc',
@@ -68,10 +75,12 @@ export function buildScheduleCsv(
   const lines: string[] = [headerCells.map(escapeCsvText).join(CSV_SEPARATOR)];
 
   for (const row of rows) {
+    const phaseText = row.isResigned ? 'Rodzicielski (Rezygnacja)' : row.phaseLabel;
+    const rateText = row.isResigned ? 'Rezygnacja (0%)' : row.rateLabel;
     const cells = [
       escapeCsvText(row.monthLabel),
-      escapeCsvText(row.phaseLabel),
-      escapeCsvText(row.rateLabel),
+      escapeCsvText(phaseText),
+      escapeCsvText(rateText),
       String(row.days),
       String(row.daysInMonth),
       formatCsvDecimal(row.gross),
@@ -99,6 +108,66 @@ export function buildScheduleCsv(
     formatCsvDecimal(totals.net),
   ];
   lines.push(totalCells.join(CSV_SEPARATOR));
+
+  if (eq) {
+    const hasSecondParent = rows.some((row) => row.includesSecondParent);
+    const effectiveGross = round2(totals.gross + eq.grossDifference);
+    const effectivePit = round2(totals.pit + eq.estimatedPitOnDifference);
+    const effectiveTopUp = Math.max(
+      0,
+      round2(totals.topUp - eq.topUpReconciliationDeduction)
+    );
+    const effectiveNet = hasSecondParent
+      ? round2(totals.net + eq.netDifferenceAfterTopUp)
+      : eq.effectiveTotalNetAfterResignation;
+
+    const eqCells = [
+      escapeCsvText('+ Jednorazowe wyrównanie do 100%'),
+      escapeCsvText(
+        eq.hadTopUpReconciliation
+          ? 'Po potrąceniu nadpłaty dopłaty 1 000 zł'
+          : 'Wyrównanie za urlop macierzyński'
+      ),
+      escapeCsvText('100% - 81,5%'),
+      '',
+      '',
+      formatCsvDecimal(eq.grossDifference),
+      formatCsvDecimal(eq.estimatedPitOnDifference),
+      ...(includeTopUp ? [formatCsvDecimal(-eq.topUpReconciliationDeduction)] : []),
+      formatCsvDecimal(eq.netDifferenceAfterTopUp),
+    ];
+    lines.push(eqCells.join(CSV_SEPARATOR));
+
+    const afterResignationCells = [
+      escapeCsvText('Razem po rezygnacji'),
+      escapeCsvText(
+        hasSecondParent
+          ? 'Łącznie po rezygnacji (w tym 9 tyg. 2. rodzica)'
+          : 'Łącznie do otrzymania po rezygnacji'
+      ),
+      '',
+      String(totals.days),
+      '',
+      formatCsvDecimal(effectiveGross),
+      formatCsvDecimal(effectivePit),
+      ...(includeTopUp ? [formatCsvDecimal(effectiveTopUp)] : []),
+      formatCsvDecimal(effectiveNet),
+    ];
+    lines.push(afterResignationCells.join(CSV_SEPARATOR));
+
+    const forfeitedCells = [
+      escapeCsvText('Kwota utracona (rezygnacja z rodzicielskiego)'),
+      escapeCsvText('Informacyjnie — nie sumować z wypłatą'),
+      '',
+      '',
+      '',
+      formatCsvDecimal(-eq.forfeitedParentalGross),
+      '',
+      ...(includeTopUp ? [''] : []),
+      formatCsvDecimal(-eq.forfeitedParentalNet),
+    ];
+    lines.push(forfeitedCells.join(CSV_SEPARATOR));
+  }
 
   return `${UTF8_BOM}${lines.join(CRLF)}${CRLF}`;
 }
@@ -153,6 +222,7 @@ export function buildZusDeadlinesIcs(
   const dtStamp = formatIcsUtcStamp(options?.nowDate ?? new Date());
   const caseSuffix = cleanCaseRef ? ` [Sprawa: ${cleanCaseRef}]` : '';
   const caseDescPrefix = cleanCaseRef ? `Sprawa: ${cleanCaseRef}\n` : '';
+  const isResigned = input.resignFullParental && input.activeVariant === 'flat815';
 
   const events: IcsAllDayEvent[] = [];
 
@@ -166,20 +236,17 @@ export function buildZusDeadlinesIcs(
       uidKey: 'deadline-815',
       dateISO: result.milestones.longApplicationDeadline,
       summary: `Termin złożenia wniosku o 81,5% (${deadlineBasisLabel})${caseSuffix}`,
-      description: `${caseDescPrefix}Ostateczny termin złożenia wniosku o pełny zasiłek macierzyński i rodzicielski ze stawką 81,5% (21 dni po porodzie/przyjęciu dziecka, pkt 171 Komentarza ZUS). Po tym terminie ZUS stosuje wariant 100% + 70%.`,
+      description: `${caseDescPrefix}Ostateczny termin złożenia wniosku ZAM przez eZUS (PUE ZUS) o pełny zasiłek macierzyński i rodzicielski ze stawką 81,5% (${deadlineBasisLabel}, art. 30a ust. 1 ustawy zasiłkowej). Po tym terminie ZUS stosuje wariant 100% + 70%.`,
     });
   }
 
-  if (
-    isValidISODate(result.milestones.parentalStart) &&
-    !(input.resignFullParental && input.activeVariant === 'flat815')
-  ) {
+  if (isValidISODate(result.milestones.parentalStart) && !isResigned) {
     const parentalDeadline = addDaysISO(result.milestones.parentalStart, -1);
     events.push({
       uidKey: 'parental-application',
       dateISO: parentalDeadline,
       summary: `Złożenie wniosku o urlop rodzicielski w ZUS (przed startem)${caseSuffix}`,
-      description: `${caseDescPrefix}Wniosek przedsiębiorcy (JDG) o urlop rodzicielski wraz z oświadczeniem o drugim rodzicu należy złożyć w ZUS najpóźniej przed dniem rozpoczęcia urlopu rodzicielskiego (${result.milestones.parentalStart}, pkt 140 i 229 Komentarza ZUS).`,
+      description: `${caseDescPrefix}Wniosek przedsiębiorcy (JDG) o urlop rodzicielski (ZAM przez eZUS / PUE ZUS) wraz z oświadczeniem o drugim rodzicu należy złożyć najpóźniej przed dniem rozpoczęcia urlopu rodzicielskiego (${result.milestones.parentalStart}, art. 29a i art. 61b ustawy zasiłkowej).`,
     });
   }
 
@@ -188,7 +255,7 @@ export function buildZusDeadlinesIcs(
       uidKey: 'planned-l4-b',
       dateISO: input.plannedL4Date.trim(),
       summary: `Planowane rozpoczęcie L4 w ciąży (e-ZLA z kodem B)${caseSuffix}`,
-      description: `${caseDescPrefix}Planowany początek zwolnienia lekarskiego w ciąży (e-ZLA z kodem literowym B — 100% zasiłku chorobowego, limit 270 dni). Pamiętaj o złożeniu druku Z-3b przez PUE ZUS.`,
+      description: `${caseDescPrefix}Planowany początek zwolnienia lekarskiego w ciąży (e-ZLA z kodem literowym B — 100% zasiłku chorobowego, limit 270 dni). Pamiętaj o złożeniu wniosku ZAS-53 przez eZUS (PUE ZUS) — bez wycofanego druku Z-3b.`,
     });
   }
 
@@ -196,8 +263,12 @@ export function buildZusDeadlinesIcs(
     events.push({
       uidKey: 'return-to-jdg',
       dateISO: result.milestones.returnToWorkDate,
-      summary: `Zakończenie urlopu / powrót do JDG${caseSuffix}`,
-      description: `${caseDescPrefix}Planowana data zakończenia urlopu rodzicielskiego i powrotu do rozliczania składek społecznych z tytułu prowadzenia JDG (zweryfikuj zgłoszenie ZUS ZUA / deklarację DRA).`,
+      summary: isResigned
+        ? `Zakończenie urlopu macierzyńskiego (po rezygnacji z rodzicielskiego) / powrót do JDG${caseSuffix}`
+        : `Zakończenie urlopu / powrót do JDG${caseSuffix}`,
+      description: isResigned
+        ? `${caseDescPrefix}Planowana data zakończenia urlopu macierzyńskiego (po rezygnacji z urlopu rodzicielskiego) i powrotu do rozliczania składek społecznych z JDG — złóż wyrejestrowanie ZWUA i ponowne zgłoszenie ZUA (w tym ew. powrót z kodu 05 80 / 05 81) oraz zweryfikuj deklarację DRA.`
+        : `${caseDescPrefix}Planowana data zakończenia urlopu rodzicielskiego i powrotu do rozliczania składek społecznych z tytułu prowadzenia JDG — złóż wyrejestrowanie ZWUA i ponowne zgłoszenie ZUA (w tym ew. powrót z kodu 05 80 / 05 81) oraz zweryfikuj deklarację DRA.`,
     });
   }
 

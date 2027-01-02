@@ -828,7 +828,7 @@ test('buildTextReport dołącza metadane personalizacji wyłącznie gdy są niep
   assert.doesNotMatch(withoutMeta, /Sporządził\(a\):/);
 });
 
-test('ostrzeżenia miękkie Kroku 1 dla daty chorobowego: po terminie porodu (pkt 104) oraz po starcie urlopu przed porodem (pkt 104, 108)', () => {
+test('Krok 1 dla daty chorobowego: po terminie porodu (ostrzeżenie pkt 104) oraz po starcie urlopu przed porodem (blokada pkt 104, 108)', () => {
   const base = createDefaultSurveyInput();
 
   // 1) Chorobowe dopiero po dacie porodu -> ostrzeżenie miękkie sickness-after-birth (step 1, fieldId sickness-start-date)
@@ -851,12 +851,14 @@ test('ostrzeżenia miękkie Kroku 1 dla daty chorobowego: po terminie porodu (pk
   assert.equal(afterBirthWarn?.fieldId, 'sickness-start-date');
   assert.match(afterBirthWarn?.message ?? '', /0,00 zł/);
   assert.match(afterBirthWarn?.message ?? '', /pkt 104/);
+  assert.ok(afterBirthWarn?.legalBasis && afterBirthWarn.legalBasis.length > 0);
   assert.equal(
-    afterBirth.warnings.some((w) => w.id === 'sickness-after-prebirth-start'),
+    afterBirth.issues.some((i) => i.id === 'sickness-after-prebirth-start'),
     false
   );
 
   // 2) Urlop 4 tyg. przed porodem (start 2026-09-17), chorobowe od 2026-10-01 (między startem urlopu a porodem 2026-10-15)
+  //    -> twarda blokada w issues (nie w warnings!)
   const afterPreBirthStart = validateSurveyInputDetailed({
     ...base,
     leaveBasisType: 'birth',
@@ -872,15 +874,222 @@ test('ostrzeżenia miękkie Kroku 1 dla daty chorobowego: po terminie porodu (pk
       insuranceCode: '0510',
     }),
   });
-  const preBirthWarn = afterPreBirthStart.warnings.find(
-    (w) => w.id === 'sickness-after-prebirth-start'
+  assert.equal(afterPreBirthStart.isValid, false);
+  const preBirthIssue = afterPreBirthStart.issues.find(
+    (i) => i.id === 'sickness-after-prebirth-start'
   );
-  assert.ok(preBirthWarn, 'Oczekiwano ostrzeżenia sickness-after-prebirth-start');
-  assert.equal(preBirthWarn?.step, 1);
-  assert.equal(preBirthWarn?.fieldId, 'sickness-start-date');
-  assert.match(preBirthWarn?.message ?? '', /pkt 104, 108/);
+  assert.ok(preBirthIssue, 'Oczekiwano twardej blokady sickness-after-prebirth-start');
+  assert.equal(preBirthIssue?.step, 1);
+  assert.equal(preBirthIssue?.fieldId, 'sickness-start-date');
+  assert.match(preBirthIssue?.message ?? '', /pkt 104, 108/);
+  assert.ok(preBirthIssue?.legalBasis && preBirthIssue.legalBasis.length > 0);
+  assert.equal(
+    afterPreBirthStart.warnings.some((w) => w.id === 'sickness-after-prebirth-start'),
+    false
+  );
   assert.equal(
     afterPreBirthStart.warnings.some((w) => w.id === 'sickness-after-birth'),
     false
   );
 });
+
+test('Proces 3: nowe blokady twarde (all-months-unchecked-with-long-tenure, second-parent-base-zero) i brak fałszywych blokad', () => {
+  const base = createDefaultSurveyInput();
+
+  // 1) Odznaczone wszystkie 12 miesięcy mimo długiego stażu chorobowego (>= 2 pełne mies.) -> twardy błąd
+  const allUncheckedLong = validateSurveyInputDetailed({
+    ...base,
+    jdgStartDate: '2025-01-01',
+    sicknessStartDate: '2025-01-01',
+    expectedBirthDate: '2026-08-15',
+    monthlyBases: base.monthlyBases.map((m) => ({
+      ...m,
+      hasSickness: false,
+      monthStatus: 'partial',
+      baseAmount: 0,
+    })),
+  });
+  assert.equal(allUncheckedLong.isValid, false);
+  const uncheckedIssue = allUncheckedLong.issues.find(
+    (i) => i.id === 'all-months-unchecked-with-long-tenure'
+  );
+  assert.ok(uncheckedIssue);
+  assert.equal(uncheckedIssue?.step, 2);
+  assert.equal(uncheckedIssue?.drawer, 'months');
+  assert.ok(uncheckedIssue?.legalBasis && uncheckedIssue.legalBasis.length > 0);
+
+  // 2) Zdarzenie w 1. miesiącu (0 pełnych mies. przed porodem) z odznaczoną tabelą -> NIE blokuje!
+  const firstMonthEvent = validateSurveyInputDetailed({
+    ...base,
+    jdgStartDate: '2026-08-05',
+    sicknessStartDate: '2026-08-05',
+    expectedBirthDate: '2026-08-15',
+    plannedL4Date: '',
+    contributionPeriods: [],
+    monthlyBases: generateLast12Months('2026-08-15', {
+      hasVoluntarySickness: true,
+      sicknessStartDate: '2026-08-05',
+      insuranceCode: '0510',
+    }),
+  });
+  assert.equal(firstMonthEvent.isValid, true);
+  assert.equal(
+    firstMonthEvent.issues.some((i) => i.id === 'all-months-unchecked-with-long-tenure'),
+    false
+  );
+
+  // 3) Kod 05 40 bez dobrowolnego chorobowego (0/12 mies.) -> NIE blokuje!
+  const code0540NoSickness = validateSurveyInputDetailed({
+    ...base,
+    insuranceCode: '0540',
+    hasVoluntarySickness: false,
+    contributionPeriods: [],
+    monthlyBases: base.monthlyBases.map((m) => ({
+      ...m,
+      hasSickness: false,
+      monthStatus: 'partial',
+      baseAmount: 0,
+    })),
+  });
+  assert.equal(code0540NoSickness.isValid, true);
+
+  // 4) M3: Odrębna podstawa drugiego rodzica = 0 zł -> twarda blokada w Kroku 3
+  const spZero = validateSurveyInputDetailed({
+    ...base,
+    selectedVariants: { ...base.selectedVariants, secondParent9Weeks: true },
+    useSeparateSecondParentBasis: true,
+    secondParentMonthlyBase: 0,
+  });
+  assert.equal(spZero.isValid, false);
+  const spZeroIssue = spZero.issues.find((i) => i.id === 'second-parent-base-zero');
+  assert.ok(spZeroIssue);
+  assert.equal(spZeroIssue?.step, 3);
+  assert.equal(spZeroIssue?.fieldId, 'second-parent-monthly-base');
+  assert.ok(spZeroIssue?.legalBasis && spZeroIssue.legalBasis.length > 0);
+
+  // 5) M3: Gdy useSeparateSecondParentBasis === false, zerowe secondParentMonthlyBase NIE blokuje
+  const spDisabled = validateSurveyInputDetailed({
+    ...base,
+    selectedVariants: { ...base.selectedVariants, secondParent9Weeks: true },
+    useSeparateSecondParentBasis: false,
+    secondParentMonthlyBase: 0,
+  });
+  assert.equal(spDisabled.isValid, true);
+});
+
+test('Proces 3: nowe ostrzeżenia miękkie z podstawami prawnymi oraz brak fałszywego alarmu dla GM #6', () => {
+  const base = createDefaultSurveyInput();
+
+  // 1) gap-selected-but-12-full-months (sicknessStartDate === jdgStartDate <= windowStart-01 + 12/12 pełnych)
+  const gapWith12Full = validateSurveyInputDetailed({
+    ...base,
+    jdgStartDate: '2025-01-01',
+    sicknessStartDate: '2025-01-01',
+    expectedBirthDate: '2026-08-15',
+    gapType: 'over_30_or_title_ended',
+  });
+  assert.equal(gapWith12Full.isValid, true);
+  const gapWarn = gapWith12Full.warnings.find((w) => w.id === 'gap-selected-but-12-full-months');
+  assert.ok(gapWarn);
+  assert.equal(gapWarn?.step, 2);
+  assert.ok(gapWarn?.legalBasis && gapWarn.legalBasis.length > 0);
+
+  // 1b) Scenariusz jak GM #6: sicknessStartDate > jdgStartDate + over_30_or_title_ended + 12/12 pełnych -> brak fałszywego ostrzeżenia i brak blokady
+  const gm6Like = validateSurveyInputDetailed({
+    ...base,
+    jdgStartDate: '2024-01-01',
+    sicknessStartDate: '2025-01-01',
+    expectedBirthDate: '2026-08-15',
+    gapType: 'over_30_or_title_ended',
+  });
+  assert.equal(gm6Like.isValid, true);
+  assert.equal(
+    gm6Like.warnings.some((w) => w.id === 'gap-selected-but-12-full-months'),
+    false
+  );
+
+  // 2) l4-with-adoption + pit-zero-with-planned-l4 + post-title-without-l4 + resign-parental-inactive-variant + second-parent-base-above-max250 + reference-year-outside-rates
+  const adoptionL4 = validateSurveyInputDetailed({
+    ...base,
+    leaveBasisType: 'adoption_foster',
+    plannedL4Date: '2026-07-01',
+    pitRate: 0,
+    selectedVariants: {
+      flat815: true,
+      split100_70: true,
+      l4Pregnancy: true,
+      secondParent9Weeks: true,
+    },
+    activeVariant: 'split100_70',
+    resignFullParental: true,
+    useSeparateSecondParentBasis: true,
+    secondParentMonthlyBase: 40000,
+  });
+  assert.equal(adoptionL4.isValid, true);
+  for (const expectedId of [
+    'l4-with-adoption',
+    'pit-zero-with-planned-l4',
+    'resign-parental-inactive-variant',
+    'second-parent-base-above-max250',
+  ]) {
+    const found = adoptionL4.warnings.find((w) => w.id === expectedId);
+    assert.ok(found, `Oczekiwano ostrzeżenia ${expectedId}`);
+    assert.ok(found?.legalBasis && found.legalBasis.length > 0, `Brak legalBasis dla ${expectedId}`);
+  }
+
+  // post-title-without-l4
+  const postTitleNoL4 = validateSurveyInputDetailed({
+    ...base,
+    l4TitleEndedBeforeEvent: true,
+    plannedL4Date: '',
+  });
+  assert.equal(postTitleNoL4.isValid, true);
+  const postTitleWarn = postTitleNoL4.warnings.find((w) => w.id === 'post-title-without-l4');
+  assert.ok(postTitleWarn);
+  assert.ok(postTitleWarn?.legalBasis && postTitleWarn.legalBasis.length > 0);
+
+  // reference-year-outside-rates (np. 2028)
+  const year2028 = validateSurveyInputDetailed({
+    ...base,
+    jdgStartDate: '2026-01-01',
+    sicknessStartDate: '2026-01-01',
+    expectedBirthDate: '2028-05-10',
+    plannedL4Date: '',
+    contributionPeriods: [],
+    monthlyBases: generateLast12Months('2028-05-10', {
+      hasVoluntarySickness: true,
+      sicknessStartDate: '2026-01-01',
+      insuranceCode: '0510',
+    }),
+  });
+  assert.equal(year2028.isValid, true);
+  const outOfRatesWarn = year2028.warnings.find((w) => w.id === 'reference-year-outside-rates');
+  assert.ok(outOfRatesWarn);
+  assert.equal(outOfRatesWarn?.step, 1);
+  assert.ok(outOfRatesWarn?.legalBasis && outOfRatesWarn.legalBasis.length > 0);
+
+  // Proporcjonalna podstawa ZUS DRA poniżej najniższej w miesiącu -> wyłącznie miękkie ostrzeżenie, NIE blokada
+  const proportionalBase = validateSurveyInputDetailed({
+    ...base,
+    monthlyBases: base.monthlyBases.map((m, idx) =>
+      idx === 0 ? { ...m, baseAmount: 3000 } : m
+    ),
+  });
+  assert.equal(proportionalBase.isValid, true);
+  const belowMinWarn = proportionalBase.warnings.find((w) => w.id === 'monthly-base-below-min');
+  assert.ok(belowMinWarn?.legalBasis && belowMinWarn.legalBasis.length > 0);
+
+  // Kontrola zakazanych cytowań we wszystkich wygenerowanych komunikatach
+  const allReturned = [
+    ...gapWith12Full.warnings,
+    ...adoptionL4.warnings,
+    ...postTitleNoL4.warnings,
+    ...year2028.warnings,
+    ...proportionalBase.warnings,
+  ];
+  for (const item of allReturned) {
+    const joined = `${item.fieldLabel} ${item.message} ${item.hint} ${item.legalBasis ?? ''}`;
+    assert.doesNotMatch(joined, /20\.11\.2026|poz\.\s*(1803|1804|503)|1\.000\s*zł/);
+  }
+});
+

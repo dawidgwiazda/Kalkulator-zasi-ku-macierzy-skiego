@@ -77,7 +77,16 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
     };
   }, []);
 
-  const { basis, l4, durations, milestones, selected, comparison, incomeComparison } = result;
+  const {
+    basis,
+    l4,
+    durations,
+    milestones,
+    selected,
+    comparison,
+    incomeComparison,
+    resignationEqualization,
+  } = result;
   const activeShortLabel = selected.variant === 'flat815' ? '81,5%' : '100% + 70%';
   const drawerCounts = countActiveDrawerExceptions(input);
   const caseReference = personalization?.caseReference ?? '';
@@ -212,18 +221,31 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
 
           <div className="border border-white/15 bg-white/5 p-4">
             <p className="text-xs text-white/75">
-              Łącznie netto za cały urlop ({durations.totalPrimaryWeeks} tyg.)
+              {resignationEqualization.enabled
+                ? `Łącznie netto po rezygnacji (${durations.maternityWeeks} tyg. + wyrównanie)`
+                : `Łącznie netto za cały urlop (${durations.totalPrimaryWeeks} tyg.)`}
             </p>
             <p
               data-testid="result-total-net"
               className="mt-2 whitespace-nowrap font-mono text-2xl font-semibold tabular-nums text-white xl:text-[26px]"
             >
-              {formatPLN(selected.totalPrimaryNet)}
+              {formatPLN(
+                resignationEqualization.enabled
+                  ? resignationEqualization.effectiveTotalNetAfterResignation
+                  : selected.totalPrimaryNet
+              )}
             </p>
             <p className="mt-1 text-xs text-white/70">
-              Brutto {formatPLN(selected.totalPrimaryGross)} · PIT −
-              {formatPLN(selected.totalPrimaryPit)}
-              {selected.totalPrimaryTopUp > 0 && ` · dopłata +${formatPLN(selected.totalPrimaryTopUp)}`}
+              {resignationEqualization.enabled ? (
+                'Macierzyński 81,5% + wyrównanie netto'
+              ) : (
+                <>
+                  Brutto {formatPLN(selected.totalPrimaryGross)} · PIT −
+                  {formatPLN(selected.totalPrimaryPit)}
+                  {selected.totalPrimaryTopUp > 0 &&
+                    ` · dopłata +${formatPLN(selected.totalPrimaryTopUp)}`}
+                </>
+              )}
             </p>
           </div>
 
@@ -247,6 +269,12 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
                         ? 'Data L4 przypada przed objęciem chorobowym'
                         : 'Brak aktywnego chorobowego'}
             </p>
+            {input.pitRate === 0 && l4.eligible && (
+              <p className="mt-1.5 text-[11px] leading-snug text-[#A8C4FF]">
+                Zaliczka PIT 12% — ulga 0% obejmuje tylko macierzyński (art. 21 ust. 1 pkt
+                148/152–154 PIT)
+              </p>
+            )}
           </div>
 
           <div className="border border-white/15 bg-white/5 p-4">
@@ -426,7 +454,7 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
                 Dokumenty i terminy ZUS
               </span>
               <span className="mt-0.5 block text-xs text-[#525B66]">
-                Z-3b, ZAM{input.l4TitleEndedBeforeEvent ? ', Z-10' : ''}, termin 21 dni (
+                ZAM, ZAS-53{input.l4TitleEndedBeforeEvent ? ', Z-10' : ''}, termin 21 dni (
                 {formatShortPolishDate(milestones.longApplicationDeadline)})
               </span>
             </div>
@@ -439,7 +467,7 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
         <section className="border border-amber-300 bg-amber-50 p-4 sm:p-5">
           <h2 className="flex items-center gap-2 font-display text-sm font-semibold text-amber-950">
             <AlertTriangle className="h-4 w-4 text-amber-700" aria-hidden="true" />
-            Istotne uwagi z Komentarza ZUS dla Twojego przypadku
+            Istotne uwagi prawne ZUS dla Twojego przypadku
           </h2>
           <ul className="mt-2.5 space-y-1.5 text-xs leading-relaxed text-amber-950">
             {basis.warnings.map((warning, idx) => (
@@ -680,6 +708,104 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
         })()}
       </section>
 
+      {/* Baner: Bilans rezygnacji z urlopu rodzicielskiego (wariant 81,5% -> 100%) */}
+      {resignationEqualization.enabled && (
+        <section
+          data-testid="resignation-balance-banner"
+          className="border border-[#0141E4]/40 border-l-4 border-l-[#0141E4] bg-white p-5 sm:p-6"
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[#E1E6EF] pb-3.5">
+            <div>
+              <h2 className="font-display text-base font-semibold text-[#1C244B] sm:text-lg">
+                Bilans rezygnacji z urlopu rodzicielskiego (wariant 81,5% → wyrównanie do 100%)
+              </h2>
+              <p className="mt-0.5 text-xs text-[#525B66]">
+                Rezygnacja z całej części rodzicielskiej powoduje jednorazową dopłatę ZUS za okres
+                macierzyńskiego do 100% oraz utratę zasiłku za urlop rodzicielski.
+              </p>
+            </div>
+            <p className="text-xs font-medium text-[#1C244B]">
+              Skrócona data powrotu do JDG:{' '}
+              <span className="font-mono font-semibold text-[#0141E4]">
+                {formatPolishDate(milestones.returnToWorkDate)}
+              </span>
+            </p>
+          </div>
+
+          <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <dl className="space-y-2 border border-[#E1E6EF] bg-[#F3F5F8] p-4 text-xs">
+              <div className="flex items-baseline justify-between gap-3">
+                <dt className="text-[#525B66]">
+                  Wypłaty z harmonogramu za macierzyński (81,5%)
+                </dt>
+                <dd className="shrink-0 font-mono font-medium tabular-nums text-[#1C244B]">
+                  {formatPLN(resignationEqualization.maternityPaidInScheduleNet)}
+                </dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-3">
+                <dt className="text-[#525B66]">+ Jednorazowe wyrównanie netto do 100%</dt>
+                <dd className="shrink-0 font-mono font-semibold tabular-nums text-emerald-700">
+                  +{formatPLN(resignationEqualization.netDifferenceAfterTopUp)}
+                </dd>
+              </div>
+              {resignationEqualization.hadTopUpReconciliation && (
+                <p className="border-t border-[#E1E6EF] pt-1.5 text-[11px] leading-relaxed text-[#525B66]">
+                  Przed weryfikacją dopłaty 1&nbsp;000&nbsp;zł:{' '}
+                  <span className="font-mono tabular-nums text-[#1C244B]">
+                    {formatPLN(resignationEqualization.netDifferenceBeforeTopUpCheck)}
+                  </span>{' '}
+                  · potrącenie nadpłaty dopłaty 1&nbsp;000&nbsp;zł:{' '}
+                  <span className="font-mono tabular-nums text-red-700">
+                    −{formatPLN(resignationEqualization.topUpReconciliationDeduction)}
+                  </span>
+                </p>
+              )}
+              <div className="flex items-baseline justify-between gap-3 border-t border-[#1C244B]/20 pt-2">
+                <dt className="font-display font-semibold text-[#1C244B]">
+                  = Łącznie na rękę po rezygnacji
+                </dt>
+                <dd className="shrink-0 font-mono text-sm font-semibold tabular-nums text-[#0141E4]">
+                  {formatPLN(resignationEqualization.effectiveTotalNetAfterResignation)}
+                </dd>
+              </div>
+            </dl>
+
+            <dl className="space-y-2 border border-[#E1E6EF] bg-[#F3E8ED]/55 p-4 text-xs">
+              <div className="flex items-baseline justify-between gap-3">
+                <dt className="font-semibold text-[#1C244B]">
+                  Kwota utracona przez rezygnację z urlopu rodzicielskiego
+                </dt>
+                <dd className="shrink-0 font-mono text-sm font-semibold tabular-nums text-red-700">
+                  −{formatPLN(resignationEqualization.forfeitedParentalNet)} netto
+                </dd>
+              </div>
+              <p className="text-[11px] text-[#525B66]">
+                Brutto utraconego urlopu rodzicielskiego:{' '}
+                <span className="font-mono tabular-nums text-[#1C244B]">
+                  {formatPLN(resignationEqualization.forfeitedParentalGross)}
+                </span>
+              </p>
+              <div className="flex items-baseline justify-between gap-3 border-t border-[#1C244B]/15 pt-2">
+                <dt className="font-medium text-[#1C244B]">
+                  Bilans netto względem pobrania pełnego urlopu ({durations.totalPrimaryWeeks} tyg.)
+                </dt>
+                <dd className="shrink-0 font-mono font-semibold tabular-nums text-[#1C244B]">
+                  {resignationEqualization.netBalanceVsFullLeave < 0
+                    ? `−${formatPLN(Math.abs(resignationEqualization.netBalanceVsFullLeave))}`
+                    : formatPLN(resignationEqualization.netBalanceVsFullLeave)}
+                </dd>
+              </div>
+              <p className="text-[11px] text-[#525B66]">
+                Skrócona data powrotu do JDG:{' '}
+                <strong className="font-mono text-[#1C244B]">
+                  {formatPolishDate(milestones.returnToWorkDate)}
+                </strong>
+              </p>
+            </dl>
+          </div>
+        </section>
+      )}
+
       {/* Podsumowanie sumy za cały okres urlopu */}
       <section
         data-testid="phase-totals-section"
@@ -691,14 +817,16 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
               Podsumowanie sumy za cały okres urlopu
             </h2>
             <p className="mt-0.5 text-xs text-[#525B66]">
-              Łączne kwoty z pełnego harmonogramu wypłat dla aktywnego wariantu ({activeShortLabel})
-              — rozbicie na urlop macierzyński, rodzicielski i sumę całości.
+              {resignationEqualization.enabled
+                ? 'Łączne kwoty po rezygnacji z urlopu rodzicielskiego (81,5% + jednorazowe wyrównanie do 100%).'
+                : `Łączne kwoty z pełnego harmonogramu wypłat dla aktywnego wariantu (${activeShortLabel}) — rozbicie na urlop macierzyński, rodzicielski i sumę całości.`}
             </p>
           </div>
           <p className="text-xs font-medium text-[#1C244B]">
             Łączny wymiar:{' '}
             <span className="font-mono tabular-nums text-[#0141E4]">
-              {durations.totalPrimaryWeeks} tyg. ({durations.totalPrimaryDays} dni)
+              {selected.phaseTotals.totalPrimary.weeks} tyg. (
+              {selected.phaseTotals.totalPrimary.days} dni)
             </span>
           </p>
         </div>
@@ -772,7 +900,11 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
                   <tr className="bg-white">
                     <td className="px-4 py-3">
                       <span className="font-medium text-[#1C244B]">Urlop rodzicielski</span>
-                      <span className="ml-2 text-[#525B66]">stawka {phase2Pct}</span>
+                      <span className="ml-2 text-[#525B66]">
+                        {resignationEqualization.enabled
+                          ? 'rezygnacja (0 tyg.)'
+                          : `stawka ${phase2Pct}`}
+                      </span>
                     </td>
                     <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-[#525B66]">
                       {parental.weeks} tyg. ({parental.days} dni)
@@ -844,7 +976,8 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
                       <tr className="bg-[#1C244B] font-semibold text-white">
                         <td className="px-4 py-3">Łącznie rodzina (cały urlop + 9 tyg.)</td>
                         <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-white/90">
-                          {durations.totalFamilyWeeks} tyg. ({durations.totalFamilyDays} dni)
+                          {totalPrimary.weeks + secondParent.weeks} tyg. (
+                          {totalPrimary.days + secondParent.days} dni)
                         </td>
                         <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-white">
                           {formatPLN(familyGross)}
@@ -930,8 +1063,28 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
                     ? `${formatShortPolishDate(milestones.secondParentStart)} – ${formatShortPolishDate(milestones.secondParentEnd)} · `
                     : ''}
                   Łącznie rodzina: {formatPLN(selected.totalWithSecondParentNet)} (
-                  {durations.totalFamilyWeeks} tyg.)
+                  {selected.phaseTotals.totalPrimary.weeks + durations.secondParentWeeks} tyg.)
                 </p>
+                {input.useSeparateSecondParentBasis && (
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-[#1C244B]">
+                    Odrębna podstawa 2. rodzica:{' '}
+                    <span className="font-mono tabular-nums">
+                      {formatPLN(input.secondParentMonthlyBase ?? 0, 0)}
+                    </span>{' '}
+                    (przed −13,71%) · stawka PIT{' '}
+                    <span className="font-mono tabular-nums">
+                      {Math.round((input.secondParentPitRate ?? 0.12) * 100)}%
+                    </span>{' '}
+                    · niezależny próg podwyższenia 1&nbsp;000&nbsp;zł.
+                  </p>
+                )}
+                {resignationEqualization.enabled && (
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-[#525B66]">
+                    Niezależnie od rezygnacji matki z rodzicielskiego, 9 tygodni drugiego rodzica
+                    pozostaje odrębnym prawem do wykorzystania do końca roku kalendarzowego, w
+                    którym dziecko kończy 6 lat.
+                  </p>
+                )}
               </div>
             )}
 
@@ -992,27 +1145,54 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
           <Info className="h-4 w-4 shrink-0 text-[#0141E4]" aria-hidden="true" />
           Prowadzenie JDG na zasiłku i składki ZUS — ważne zasady praktyczne
         </h2>
-        <ul className="mt-2.5 space-y-1.5 text-xs leading-relaxed text-[#1F242E]">
+        <ul className="mt-2.5 space-y-2 text-xs leading-relaxed text-[#1F242E]">
           <li>
-            • <strong>L4 w ciąży (zasiłek chorobowy):</strong> obowiązuje zakaz wykonywania pracy
-            zarobkowej i fakturowania własnej pracy w trakcie zwolnienia lekarskiego (grozi utratą
-            zasiłku za cały okres L4).
+            • <strong>L4 w ciąży (reforma 2026/2027, t.j. Dz.U. 2026 poz. 854):</strong> obowiązuje
+            zakaz pracy zarobkowej i fakturowania własnej pracy w trakcie L4, z ustawowym wyjątkiem
+            dla <strong>czynności incydentalnych</strong> (art. 17 ust. 1a–1b). Od 1.01.2027 r. przy
+            zbiegu wielu tytułów możliwe jest <strong>wybiórcze L4</strong> (art. 17 ust. 1d–1e),
+            obowiązuje <strong>jeden okres zasiłkowy</strong> (art. 9 ust. 4), termin{' '}
+            <strong>3 dni</strong> na zgłoszenie zmiany adresu pobytu w trakcie L4 (art. 59 ust. 5e)
+            oraz <strong>7 dni</strong> na wniesienie zastrzeżeń do kontroli ZUS (art. 68e ust. 4).
           </li>
           <li>
             • <strong>Zasiłek macierzyński i rodzicielski:</strong> można nadal prowadzić JDG i
             wystawiać faktury bez utraty ani proporcjonalnego zmniejszania zasiłku z ZUS.
           </li>
           <li>
-            • <strong>Składki społeczne i zdrowotna na macierzyńskim:</strong> w trakcie pobierania
-            zasiłku macierzyńskiego z JDG nie opłaca się składek na ubezpieczenia społeczne (są
-            finansowane z budżetu państwa) — opłaca się wyłącznie składkę zdrowotną, chyba że
-            przysługuje zwolnienie ze składki zdrowotnej (gdy miesięczny zasiłek macierzyński nie
-            przekracza 1&nbsp;000&nbsp;zł — kwoty świadczenia rodzicielskiego).
+            • <strong>Składki społeczne, zdrowotna i kody 05 80 / 05 81:</strong> na macierzyńskim
+            składki społeczne finansuje budżet państwa (art. 9 ust. 1c i art. 16 ust. 8 u.s.u.s.). W
+            zakresie składki zdrowotnej obowiązują dwie reguły:
+            <ul className="mt-1 space-y-1 pl-4 text-[#1F242E]">
+              <li>
+                – <strong>Miesiące niepełne lub zasiłek &gt; 1&nbsp;000&nbsp;zł netto:</strong>{' '}
+                wyrejestrowanie <span className="font-mono">ZUS ZWUA</span> + ponowne zgłoszenie do
+                zdrowotnej <span className="font-mono">ZUS ZZA</span> z{' '}
+                <strong>kodem bazowym</strong> — składka zdrowotna jest należna.
+              </li>
+              <li>
+                – <strong>Pełne miesiące z zasiłkiem ≤ 1&nbsp;000&nbsp;zł netto:</strong>{' '}
+                <span className="font-mono">ZUS ZWUA</span> +{' '}
+                <span className="font-mono">ZUS ZZA</span> z kodem{' '}
+                <strong className="font-mono">05 80</strong> (JDG) albo{' '}
+                <strong className="font-mono">05 81</strong> (osoba współpracująca — Załącznik nr 24
+                rozp. Dz.U. 2026 poz. 518); na mocy <strong>art. 82 ust. 9a</strong> ustawy
+                zdrowotnej w <span className="font-mono">DRA</span>/<span className="font-mono">RCA</span>{' '}
+                składka zdrowotna wynosi <strong>0,00&nbsp;zł</strong>.
+              </li>
+              <li>
+                – <strong>Alert dla kodów 05 70 i 05 90:</strong> przy ZUS preferencyjnym / Małym ZUS
+                Plus wypłata netto często oscyluje wokół 1&nbsp;000&nbsp;zł (zależnie od liczby dni
+                28–31 i dopłaty) — co miesiąc weryfikuj w <span className="font-mono">DRA</span>/
+                <span className="font-mono">RCA</span> prawo do kodu{' '}
+                <span className="font-mono">05 80</span> / <span className="font-mono">05 81</span>.
+              </li>
+            </ul>
           </li>
         </ul>
         <p className="mt-3 border-t border-[#E1E6EF] pt-2.5 text-xs leading-relaxed text-[#525B66]">
           <strong className="font-semibold text-[#1C244B]">
-            Uzupełniający urlop macierzyński (od 19 marca 2025 r.):
+            Uzupełniający urlop macierzyński (od 19 marca 2025 r., art. 180² KP):
           </strong>{' '}
           rodzicom wcześniaków lub dzieci hospitalizowanych po porodzie przysługuje dodatkowo do 8
           albo 15 tygodni zasiłku w stawce 100% podstawy — kalkulator nie dolicza tego okresu
@@ -1103,10 +1283,13 @@ export const ResultsSummaryPanel: React.FC<ResultsSummaryPanelProps> = ({
         className="border border-[#E1E6EF] bg-white px-4 py-3 text-[11px] leading-relaxed text-[#525B66]"
       >
         <strong className="font-semibold text-[#1C244B]">Zastrzeżenie informacyjne:</strong>{' '}
-        Kalkulacja ma charakter symulacji pomocniczej sporządzonej zgodnie z Komentarzem ZUS do
-        ustawy zasiłkowej (sierpień 2023 r.) na podstawie danych wprowadzonych przez użytkownika.
-        Wiążącą wysokość świadczenia ustala Zakład Ubezpieczeń Społecznych na podstawie rozliczeń na
-        indywidualnym koncie płatnika i złożonych dokumentów (Z-3b).
+        Kalkulacja ma charakter symulacji pomocniczej sporządzonej według stanu prawnego na{' '}
+        <strong className="text-[#1C244B]">1 stycznia 2027 r.</strong> (ustawa zasiłkowa t.j. Dz.U.
+        2026 poz. 854, Kodeks pracy, ustawa o PIT i rozp. Dz.U. 2026 poz. 1316) na podstawie danych
+        wprowadzonych przez użytkownika. Wiążącą wysokość świadczenia ustala Zakład Ubezpieczeń
+        Społecznych na podstawie rozliczeń na koncie płatnika i dokumentów złożonych w{' '}
+        <strong className="text-[#1C244B]">eZUS</strong> (<span className="font-mono">ZAM</span> /{' '}
+        <span className="font-mono">ZAS-53</span>).
       </p>
     </div>
   );
